@@ -23,10 +23,13 @@ public class TutorialManger : MonoBehaviour
         get { return _state; }
     }
 
-    [SerializeField, Header("ƒXƒe[ƒg•Ï‰»‚Ü‚Å‚ÌŠÔ")]
+    [SerializeField, Header("ã‚¹ãƒ†ãƒ¼ãƒˆå¤‰åŒ–ã¾ã§ã®æ™‚é–“")]
     private float _transitionTime = 2.0f;
 
     private GameObject _shootDecoy = default;
+    private GameObject _checkObject = default;
+    private Slider _stickSlider = default;
+    private Slider _moveStickSlider = default;
 
     private Gamepad _gamepad = default;
     private const float INPUTLIMITTIME = 2;
@@ -37,8 +40,8 @@ public class TutorialManger : MonoBehaviour
     private bool _isInputRightStick = false;
     private readonly string DECOYENEMYTAGNAME = "Decoy";
     private readonly string ENEMYTAGNAME = "Enemy";
-    private bool _hasFoundChargeEnemy = false; // ˆê“x‚Å‚à“G‚ğŒ©‚Â‚¯‚½‚©H
-    private bool _hasFoundUltEnemy = false; // ˆê“x‚Å‚àƒEƒ‹ƒg‚ğ‚Ô‚¿‚Ü‚ê‚é“G‚ğŒ©‚Â‚¯‚½‚©
+    private bool _hasFoundChargeEnemy = false; // ä¸€åº¦ã§ã‚‚æ•µã‚’è¦‹ã¤ã‘ãŸã‹ï¼Ÿ
+    private bool _hasFoundUltEnemy = false; // ä¸€åº¦ã§ã‚‚ã‚¦ãƒ«ãƒˆã‚’ã¶ã¡è¾¼ã¾ã‚Œã‚‹æ•µã‚’è¦‹ã¤ã‘ãŸã‹
     private void Start()
     {
         if(Gamepad.current != null)
@@ -59,14 +62,18 @@ public class TutorialManger : MonoBehaviour
         switch (_state)
         {
             case TutorialState.Shoot:
-                _shootDecoy = GameObject.FindWithTag(DECOYENEMYTAGNAME);
-                GameObject check = GameObject.Find("Check");
-                if (check.activeInHierarchy)
+                if (_shootDecoy == null) _shootDecoy = GameObject.FindWithTag(DECOYENEMYTAGNAME);
+                if (_checkObject == null) _checkObject = GameObject.Find("Check");
+                if (_checkObject != null && _checkObject.activeInHierarchy)
                 {
-                    check.SetActive(false);
+                    _checkObject.SetActive(false);
                 }
-                Slider stickSliderValue = GameObject.Find("Slider").GetComponent<Slider>();
-                stickSliderValue.maxValue = INPUTLIMITTIME;
+                if (_stickSlider == null)
+                {
+                    GameObject sliderObj = GameObject.Find("Slider");
+                    if (sliderObj != null) _stickSlider = sliderObj.GetComponent<Slider>();
+                }
+                if (_stickSlider != null) _stickSlider.maxValue = INPUTLIMITTIME;
                 if (_gamepad.rightStick.ReadValue() != Vector2.zero)
                 {
                     _isInputRightStick = true;
@@ -78,12 +85,12 @@ public class TutorialManger : MonoBehaviour
                 if (_isInputRightStick)
                 {
                     _rightStickInputTime += Time.deltaTime;
-                    stickSliderValue.value = _rightStickInputTime;
+                    if (_stickSlider != null) _stickSlider.value = _rightStickInputTime;
                 }
 
                 if (_rightStickInputTime > INPUTLIMITTIME)
                 {
-                    check.gameObject.SetActive(true);
+                    if (_checkObject != null) _checkObject.SetActive(true);
                     _nextState = TutorialState.Move;
                     _state = TutorialState.Transition;
                 }
@@ -91,10 +98,14 @@ public class TutorialManger : MonoBehaviour
 
 
             case TutorialState.Move:
-                _shootDecoy = GameObject.FindWithTag(DECOYENEMYTAGNAME);
-                check = GameObject.Find("Check");
-                stickSliderValue = GameObject.FindGameObjectWithTag("Slider").GetComponent<Slider>();
-                stickSliderValue.maxValue = INPUTLIMITTIME;
+                if (_shootDecoy == null) _shootDecoy = GameObject.FindWithTag(DECOYENEMYTAGNAME);
+                if (_checkObject == null) _checkObject = GameObject.Find("Check");
+                if (_moveStickSlider == null)
+                {
+                    GameObject sliderObj = GameObject.FindGameObjectWithTag("Slider");
+                    if (sliderObj != null) _moveStickSlider = sliderObj.GetComponent<Slider>();
+                }
+                if (_moveStickSlider != null) _moveStickSlider.maxValue = INPUTLIMITTIME;
                 if (_gamepad.leftStick.ReadValue() != Vector2.zero)
                 {
                     _isInputLeftStick = true;
@@ -119,11 +130,11 @@ public class TutorialManger : MonoBehaviour
                 GameObject chargeEnemy = GameObject.FindWithTag(ENEMYTAGNAME);
                 if (chargeEnemy != null)
                 {
-                    _hasFoundChargeEnemy = true; // ˆê“x‚Å‚àŒ©‚Â‚¯‚½
+                    _hasFoundChargeEnemy = true; // ä¸€åº¦ã§ã‚‚è¦‹ã¤ã‘ãŸ
                 }
                 else if (_hasFoundChargeEnemy)
                 {
-                    _state = TutorialState.Ultimate; // ˆê“xŒ©‚Â‚¯‚½Œã‚Énull‚É‚È‚Á‚½“|‚³‚ê‚½
+                    _state = TutorialState.Ultimate; // ä¸€åº¦è¦‹ã¤ã‘ãŸå¾Œã«nullã«ãªã£ãŸï¼å€’ã•ã‚ŒãŸ
                 }
                 break;
 
