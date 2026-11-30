@@ -3,10 +3,10 @@ using UnityEngine;
 
 public class BossHPUI : EnemyDamageUI
 {
-    [SerializeField, Header("ƒEƒF[ƒuæ“¾—p‚ÌƒXƒNƒŠƒvƒg")]
+    [SerializeField, Header("ã‚¦ã‚§ãƒ¼ãƒ–å–å¾—ç”¨ã®ã‚¹ã‚¯ãƒªãƒ—ãƒˆ")]
     private WaveManager _waveManager = default;
 
-    [SerializeField, Header("ƒ{ƒX‚ÌHP•\¦—p‚ÌƒLƒƒƒ“ƒoƒX")]
+    [SerializeField, Header("ãƒœã‚¹ã®HPè¡¨ç¤ºç”¨ã®ã‚­ãƒ£ãƒ³ãƒã‚¹")]
     private GameObject _canvas = default;
 
     private GameObject _bossObject = default;
@@ -27,63 +27,91 @@ public class BossHPUI : EnemyDamageUI
     }
 
     /// <summary>
-    /// ƒ{ƒX’T‚µ‚Ä‘ã“ü
+    /// ãƒœã‚¹æ¢ã—ã¦ä»£å…¥
     /// </summary>
     public void FindBoss()
     {
         _bossObject = GameObject.FindWithTag("Boss");
         if (_bossObject != null)
         {
+            UnsubscribeBossHP();
             _isSearchBossWave = true;
             _canvas.SetActive(true);
             _bossHP = _bossObject.GetComponent<BossHP>();
 
-            // ‰Šú‰»‚ÆƒCƒxƒ“ƒg“o˜^
-            Initialize();
+            // åˆæœŸåŒ–ã¨ã‚¤ãƒ™ãƒ³ãƒˆç™»éŒ²
+            if (_bossHP != null)
+            {
+                Initialize();
+            }
         }
-
     }
 
     private void Initialize()
     {
-        _hpSlider.maxValue = _bossHP.EnemyHP.Value;
+        float maxHp = _bossHP.MaxHP.Value > 0 ? _bossHP.MaxHP.Value : _bossHP.EnemyHP.Value;
+        _hpSlider.maxValue = maxHp;
         _hpSlider.value = _bossHP.EnemyHP.Value;
 
-        // ’l‚ª•ÏX‚³‚ê‚½‚¾‚¯©“®‚Å”­‰Î‚·‚éƒCƒxƒ“ƒg‚ğ“o˜^
+        // å€¤ãŒå¤‰æ›´ã•ã‚ŒãŸæ™‚ã ã‘è‡ªå‹•ã§ç™ºç«ã™ã‚‹ã‚¤ãƒ™ãƒ³ãƒˆã‚’ç™»éŒ²
         _bossHP.EnemyHP.OnValueChanged += OnHPChanged;
+        _bossHP.MaxHP.OnValueChanged += OnMaxHPChanged;
     }
 
-    // HP‚ª•Ï‰»‚µ‚½‚¾‚¯Às‚³‚ê‚éŒy—Ê‚Èˆ—
+    // HPãŒå¤‰åŒ–ã—ãŸæ™‚ã ã‘å®Ÿè¡Œã•ã‚Œã‚‹è»½é‡ãªå‡¦ç†
     private void OnHPChanged(float previousValue, float newValue)
     {
-        _isSearchBossWave = false;
         UpdateHP(newValue);
     }
+
+    private void OnMaxHPChanged(float previousValue, float newValue)
+    {
+        if (newValue > 0)
+        {
+            UpdateHP(_bossHP != null ? _bossHP.EnemyHP.Value : _hpSlider.value, newValue);
+        }
+    }
+
     [ClientRpc]
     public void CanvasDeactiveClientRpc()
     {
         Debug.Log(
-      $"CanvasDeactiveClientRpcÀs IsServer:{IsServer} IsClient:{IsClient}"
+      $"CanvasDeactiveClientRpcå®Ÿè¡Œ IsServer:{IsServer} IsClient:{IsClient}"
   );
+
+        UnsubscribeBossHP();
+        _isSearchBossWave = false;
 
         if (_canvas == null)
         {
-            Debug.LogError("Canvas‚ªnull‚Å‚·");
+            Debug.LogError("CanvasãŒnullã§ã™");
             return;
         }
 
         _canvas.SetActive(false);
 
-        Debug.Log($"Canvas‚ÌActiveó‘ÔF{_canvas.activeSelf}");
+        Debug.Log($"Canvasã®ActiveçŠ¶æ…‹ï¼š{_canvas.activeSelf}");
         //_canvas.SetActive(false);
+    }
+
+    private void UnsubscribeBossHP()
+    {
+        if (_bossHP != null)
+        {
+            if (_bossHP.EnemyHP != null)
+            {
+                _bossHP.EnemyHP.OnValueChanged -= OnHPChanged;
+            }
+            if (_bossHP.MaxHP != null)
+            {
+                _bossHP.MaxHP.OnValueChanged -= OnMaxHPChanged;
+            }
+        }
     }
 
     private void OnDestroy()
     {
-        // ƒIƒuƒWƒFƒNƒg”jŠü‚ÉƒCƒxƒ“ƒg‰ğœiƒƒ‚ƒŠƒŠ[ƒN–h~j
-        if (_bossHP != null && _bossHP.EnemyHP != null)
-        {
-            _bossHP.EnemyHP.OnValueChanged -= OnHPChanged;
-        }
+        // ã‚ªãƒ–ã‚¸ã‚§ã‚¯ãƒˆç ´æ£„æ™‚ã«ã‚¤ãƒ™ãƒ³ãƒˆè§£é™¤ï¼ˆãƒ¡ãƒ¢ãƒªãƒªãƒ¼ã‚¯é˜²æ­¢ï¼‰
+        UnsubscribeBossHP();
     }
 }
