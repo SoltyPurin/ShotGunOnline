@@ -4,23 +4,32 @@ using UnityEngine;
 
 public class OnVisibleEnemyInCamera : MonoBehaviour
 {
-    [SerializeField, Header("敵の方向を示す矢印")]
+    [SerializeField, Header("謨ｵ縺ｮ譁ｹ蜷代ｒ遉ｺ縺咏泙蜊ｰ")]
     private GameObject _arrow = default;
-    [SerializeField, Header("矢印のスクリプト")]
+    [SerializeField, Header("遏｢蜊ｰ縺ｮ繧ｹ繧ｯ繝ｪ繝励ヨ")]
     private DirectionArrow _directionArrow = default;
+    private Camera _mainCamera;
+
+    private void Awake()
+    {
+        _mainCamera = Camera.main;
+    }
 
     private void Update()
     {
-        Vector3 pos = Camera.main.WorldToViewportPoint(_directionArrow.EnemyPosition);
-        bool isOnScreen = pos.z > 0 && pos.x >= 0 && pos.x <= 1 && pos.y >= 0 && pos.y <= 1;
-
-        if (isOnScreen)
+        if (_mainCamera == null)
         {
-            _arrow.SetActive(false);
+            _mainCamera = Camera.main;
+            if (_mainCamera == null) return;
         }
-        else
+
+        Vector3 pos = _mainCamera.WorldToViewportPoint(_directionArrow.EnemyPosition);
+        bool isOnScreen = pos.z > 0 && pos.x >= 0 && pos.x <= 1 && pos.y >= 0 && pos.y <= 1;
+        bool shouldShow = !isOnScreen;
+
+        if (_arrow != null && _arrow.activeSelf != shouldShow)
         {
-            _arrow.SetActive(true);
+            _arrow.SetActive(shouldShow);
         }
     }
 }

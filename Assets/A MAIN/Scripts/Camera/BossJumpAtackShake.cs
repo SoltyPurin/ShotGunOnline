@@ -5,10 +5,10 @@ using UnityEngine;
 
 public class BossJumpAtackShake : NetworkBehaviour
 {
-    //k‚¦‚³‚¹‚Ä‚à‚¢‚¢‚©‚Ìƒtƒ‰ƒO
-    internal bool _beShake = false;
+    //éœ‡ãˆã•ã›ã¦ã‚‚ã„ã„ã‹ã®ãƒ•ãƒ©ã‚°
+    [System.NonSerialized] public bool _beShake = false;
 
-    [SerializeField, Header("ƒJƒƒ‰‚ğ—h‚ç‚·’l")]
+    [SerializeField, Header("ã‚«ãƒ¡ãƒ©ã‚’æºã‚‰ã™å€¤")]
     private float _cameraChakeValue = 1.5f;
     private void LateUpdate()
     {
@@ -19,7 +19,7 @@ public class BossJumpAtackShake : NetworkBehaviour
     }
 
     /// <summary>
-    /// ƒJƒƒ‰‚ğk‚¦‚³‚¹‚éƒƒ\ƒbƒhBƒJƒƒ‰‚ÌÀ•WˆÚ“®‚Å—h‚ç‚µ‚Ä‚é
+    /// ã‚«ãƒ¡ãƒ©ã‚’éœ‡ãˆã•ã›ã‚‹ãƒ¡ã‚½ãƒƒãƒ‰ã€‚ã‚«ãƒ¡ãƒ©ã®åº§æ¨™ç§»å‹•ã§æºã‚‰ã—ã¦ã‚‹
     /// </summary>
     private void CameraShake()
     {
@@ -31,16 +31,16 @@ public class BossJumpAtackShake : NetworkBehaviour
         this.transform.position = initPos;
     }
 
-    internal void Shake()
+    public void Shake()
     {
         StartCoroutine(ShakeCoroutine());
     }
 
-    internal void ShakeStart()
+    public void ShakeStart()
     {
         _beShake = true;
     }
-    internal void ShakeEnd()
+    public void ShakeEnd()
     {
         _beShake = false;
     }

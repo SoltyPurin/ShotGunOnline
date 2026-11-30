@@ -13,17 +13,66 @@ using UnityEngine.SceneManagement;
 public class FreezeWatchdogLogger : MonoBehaviour
 {
     /// <summary>
-    /// コードの各重要ポイントで通過チェックポイントを記録できるメソッド（本番ビルドでは空スタブ）
+    /// コードの各重要ポイントで通過チェックポイントを記録できるメソッド（本番ビルド・監視無効時は何もしない）
     /// </summary>
     public static void Checkpoint(string tag)
     {
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
+        if (!_isRunning) return;
         _lastCheckpoint = tag;
         LogDirect($"[Checkpoint] {tag}");
 #endif
     }
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR
+    private const string EditorEnabledPrefKey = "ShotGunOnline_FreezeWatchdog_Enabled";
+    private const string ToggleMenuPath = "Tools/Debug/Freeze Watchdog 監視を有効化";
+
+    public static bool IsEditorMonitoringEnabled
+    {
+        get => UnityEditor.EditorPrefs.GetBool(EditorEnabledPrefKey, false);
+        set => UnityEditor.EditorPrefs.SetBool(EditorEnabledPrefKey, value);
+    }
+
+    [UnityEditor.MenuItem(ToggleMenuPath)]
+    private static void ToggleEditorMonitoring()
+    {
+        bool next = !IsEditorMonitoringEnabled;
+        IsEditorMonitoringEnabled = next;
+        UnityEditor.Menu.SetChecked(ToggleMenuPath, next);
+
+        if (Application.isPlaying)
+        {
+            if (next)
+            {
+                Initialize();
+            }
+            else
+            {
+                ShutdownWatchdog();
+                if (_instance != null)
+                {
+                    Destroy(_instance.gameObject);
+                    _instance = null;
+                }
+                Debug.Log("[FreezeWatchdog] エディタ監視を無効化しました。");
+            }
+        }
+        else
+        {
+            Debug.Log($"[FreezeWatchdog] エディタ監視を {(next ? "有効" : "無効")} に設定しました（次回プレイ時から反映）。");
+        }
+    }
+
+    [UnityEditor.MenuItem(ToggleMenuPath, true)]
+    private static bool ToggleEditorMonitoringValidate()
+    {
+        UnityEditor.Menu.SetChecked(ToggleMenuPath, IsEditorMonitoringEnabled);
+        return true;
+    }
+#endif
+
     private static FreezeWatchdogLogger _instance;
     private static string _realtimeLogPath;
     private static string _freezeDumpPath;
@@ -63,6 +112,9 @@ public class FreezeWatchdogLogger : MonoBehaviour
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     private static void Initialize()
     {
+#if UNITY_EDITOR
+        if (!IsEditorMonitoringEnabled) return;
+#endif
         if (_instance != null) return;
 
 #if UNITY_EDITOR
@@ -134,7 +186,7 @@ public class FreezeWatchdogLogger : MonoBehaviour
                 try
                 {
                     _logWriter.WriteLine(entry);
-                    if (type == LogType.Exception || type == LogType.Error || !string.IsNullOrEmpty(stackTrace))
+                    if ((type == LogType.Exception || type == LogType.Error) && !string.IsNullOrEmpty(stackTrace))
                     {
                         _logWriter.WriteLine(stackTrace);
                     }

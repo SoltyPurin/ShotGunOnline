@@ -7,6 +7,7 @@ public class FollowingCameraToBurrel : MonoBehaviour
     [SerializeField] private GameObject _burrel = default;
     [SerializeField] private GameObject _player = default;
     private GameObject _boss = default;
+    private BossStateManagement _cachedBossStateMgmt = default;
     private GameObject _midiumBoss = default;
     [SerializeField] private float _followSpeed = 2;
     [SerializeField] private float _bossFollowSpeed = 20.0f;
@@ -177,21 +178,27 @@ public class FollowingCameraToBurrel : MonoBehaviour
             if (_boss == null)
             {
                 _boss = GameObject.FindGameObjectWithTag("Boss") ?? GameObject.FindGameObjectWithTag("BossSprite");
+                _cachedBossStateMgmt = null;
             }
 
             // ボスが存在しない（既に倒されて破棄された）場合、ボス追従を解除して通常カメラに戻す
             if (_boss == null)
             {
                 _isBossWave = false;
+                _cachedBossStateMgmt = null;
                 return;
             }
 
             // ボスのステートを確認（死亡ステートなら追従を解除して通常カメラに戻す）
-            var bossStateMgmt = _boss.GetComponent<BossStateManagement>() ?? _boss.GetComponentInParent<BossStateManagement>();
-            if (bossStateMgmt != null && bossStateMgmt.CurrentState == BossStateManagement.BossState.Death)
+            if (_cachedBossStateMgmt == null)
+            {
+                _cachedBossStateMgmt = _boss.GetComponent<BossStateManagement>() ?? _boss.GetComponentInParent<BossStateManagement>();
+            }
+            if (_cachedBossStateMgmt != null && _cachedBossStateMgmt.CurrentState == BossStateManagement.BossState.Death)
             {
                 _isBossWave = false;
                 _boss = null;
+                _cachedBossStateMgmt = null;
                 return;
             }
 
