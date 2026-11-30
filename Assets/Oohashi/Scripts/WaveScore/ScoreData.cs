@@ -242,14 +242,16 @@ public class ScoreData : MonoBehaviour
     int normalCount,
     int middleCount,
     int bossCount,
-    int totalEnemyCount)
+    int totalEnemyCount,
+    int damageTakenCount,
+    int totalTakenDamage)
     {
         _enemyKillCounts.normalEnemyCount = normalCount;
         _enemyKillCounts.middleEnemyCount = middleCount;
         _enemyKillCounts.bossEnemyCount = bossCount;
-
+        _damageTakenCount = damageTakenCount;
+        _totalTakenDamage = totalTakenDamage;
         _totalEnemyCount = totalEnemyCount;
-
         _isZombiMode = true;
 
     }

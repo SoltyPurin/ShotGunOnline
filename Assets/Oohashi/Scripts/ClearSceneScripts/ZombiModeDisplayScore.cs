@@ -1,4 +1,5 @@
 using System.Collections;
+using System.IO.Compression;
 using System.Net;
 using Unity.Netcode;
 using UnityEngine;
@@ -16,6 +17,21 @@ public class ZombiModeDisplayScore : MonoBehaviour
     private GameObject _multiPlayImage = default;
     [SerializeField, Header("スコア表示をするテキスト")]
     private Text _totalScoreShowText = default;
+    [SerializeField, Header("被弾回数を表示するテキスト")]
+    private Text _hitsTakenText = default;
+    [SerializeField,Header("タイム表示の説明テキスト")]
+    private Text _timeText = default;
+    [SerializeField, Header("非表示にするタイマーのテキスト")]
+    private Text _timerText = default;
+    [SerializeField, Header("倒した敵の数を書き込むテキスト")]
+    private Text _killEnemyCountText = default;
+
+    [SerializeField, Header("雑魚敵のカウント")]
+    private Text _normalEnText = default;
+    [SerializeField, Header("中ボスのカウント")]
+    private Text _middleEnText = default;
+    [SerializeField, Header("ボスのカウント")]
+    private Text _bossEnText = default;
 
     [SerializeField, Header("中ボスは雑魚何体分としてカウントするか")]
     private int _middleMultiplier = 5;
@@ -114,7 +130,19 @@ public class ZombiModeDisplayScore : MonoBehaviour
                 }
 
             }
+            if (_hitsTakenText != null && _scoreData != null)
+            {
+                _hitsTakenText.text = _scoreData.TotalTakenDamage.ToString();
+            }
 
+            if(_timeText != null && _killEnemyCountText != null)
+            {
+                _killEnemyCountText.enabled = true;
+                _timerText.enabled = false;
+                _timeText.text = "殺した数";
+                int pureEnemyKillCount = _normalEnemyKillCount + _middleEnemyKillCount + _bossKillCount ;
+                _killEnemyCountText.text = pureEnemyKillCount.ToString();
+            }
 
         }
 

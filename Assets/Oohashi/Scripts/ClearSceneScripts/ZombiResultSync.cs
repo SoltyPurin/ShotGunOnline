@@ -143,7 +143,9 @@ public class ZombiResultSync : NetworkBehaviour
             normal,
             middle,
             boss,
-            totalEnemy
+            totalEnemy,
+            damage,
+            totalDamage
         );
 
         Debug.Log($"全プレイヤー合計討伐数: {normal + middle + boss}");
