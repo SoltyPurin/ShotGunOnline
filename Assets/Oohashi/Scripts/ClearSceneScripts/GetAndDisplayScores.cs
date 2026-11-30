@@ -9,6 +9,7 @@ public class GetAndDisplayScores : MonoBehaviour
 {
     [SerializeField, Header("細かいスコアを表示するスクリプト")]
     private CreateWavesTexts _nextScores = default;
+
     [SerializeField, Header("Sランクのイラスト")]
     private GameObject _sRankImage = default;
     [SerializeField, Header("Aランクのイラスト")]
@@ -21,8 +22,6 @@ public class GetAndDisplayScores : MonoBehaviour
     [SerializeField, Header("＋のテキスト")]
     private GameObject _plusText = default;
 
-    [SerializeField, Header("最初に表示するスコア")]
-    private GameObject _firstScores = default;
     //sランクを取るのに必要な点数、ウェーブ数から求める
     private int _sRankValue = 0;
     //aランクを取るのに必要な点数
@@ -40,14 +39,6 @@ public class GetAndDisplayScores : MonoBehaviour
     [SerializeField, Header("被弾数を表示するテキスト")]
     private Text _hitsTakenText = default;
 
-    [SerializeField, Header("戻るボタン")]
-    private GameObject _returnButton = default;
-
-    [SerializeField, Header("詳細を表示するボタン")]
-    private GameObject _showDetailButton = default;
-
-    [SerializeField, Header("タイトルに戻るボタン")]
-    private Button _titleButton = default;
 
     private int _maxPoint = 3;
     private ScoreData _scoreData = default;
@@ -84,6 +75,11 @@ public class GetAndDisplayScores : MonoBehaviour
         if (scoreObject != null)
         {
             _scoreData = scoreObject.GetComponent<ScoreData>();
+            //ゾンビモードの場合は通常の処理を行わない
+            if (_scoreData.IsZombiMode)
+            {
+                return;
+            }
             if (_scoreData != null && _scoreData.ScoreList != null && _scoreData.ScoreList.Length > 0)
             {
                 _scoreSize = _scoreData.ScoreList.Length;
@@ -232,37 +228,4 @@ public class GetAndDisplayScores : MonoBehaviour
         FreezeWatchdogLogger.Checkpoint("GetAndDisplayScores: 残存プレイヤー無効化完了");
     }
 
-    /// <summary>
-    /// ボタンを押したら実行。
-    /// 各ウェーブのスコア表示を行う、最初に表示してるやつらを非表示にして詳細情報を表示する
-    /// </summary>
-    public void NextScoreShow()
-    {
-        _returnButton.SetActive(true);
-        _firstScores.SetActive(false);
-        _nextScores.ShowWaveScores();
-        Navigation nav = _titleButton.navigation;
-        Button button = _returnButton.GetComponent<Button>();
-        nav.selectOnUp = button;
-        nav.selectOnDown = button;
-        _titleButton.navigation = nav;
-        EventSystem.current.SetSelectedGameObject(_returnButton);
-    }
-
-    /// <summary>
-    /// ボタンを押したら実行。
-    /// 各ウェーブのスコアを非表示にして最初のトータルスコアを表示
-    /// </summary>
-    public void FirstScoreShow()
-    {
-        _returnButton.SetActive(false);
-        _firstScores.SetActive(true);
-        _nextScores.HideWaveScores();
-        Navigation nav = _titleButton.navigation;
-        Button button = _showDetailButton.GetComponent<Button>();
-        nav.selectOnUp = button;
-        nav.selectOnDown = button;
-        _titleButton.navigation = nav;
-        EventSystem.current.SetSelectedGameObject(_showDetailButton);
-    }
 }
