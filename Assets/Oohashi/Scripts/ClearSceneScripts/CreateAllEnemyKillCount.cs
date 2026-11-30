@@ -17,7 +17,7 @@ public class CreateAllEnemyKillCount : MonoBehaviour
         ScoreData scoreData = scoreObject.GetComponent<ScoreData>();
         _normalEnemyCount.text = "ザコのキル数 : " + scoreData.GetEnemyKillCount.normalEnemyCount;
         _middleEnemyCount.text = "中ボスのキル数 : " + scoreData.GetEnemyKillCount.middleEnemyCount;
-        _bossEnemyCount.text = "ボスのキル数 : " + scoreData?.GetEnemyKillCount.bossEnemyCount;
+        _bossEnemyCount.text = "ボスのキル数 : " + scoreData.GetEnemyKillCount.bossEnemyCount;
 
         _normalEnemyCount.enabled = false;
         _middleEnemyCount.enabled = false;
