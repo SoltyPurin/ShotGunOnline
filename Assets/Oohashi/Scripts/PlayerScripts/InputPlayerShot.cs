@@ -142,8 +142,6 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
     private bool _isKeyboardShootDown = false;
     private float _lastShotRpcTime = 0f;
     private const float MIN_SHOT_RPC_INTERVAL = 0.05f;
-    private float _lastNormalShotTime = -999f;
-    private const float MIN_NORMAL_SHOT_INTERVAL = 0.22f;
     private bool _localPushShootButton = false;
     private bool _suppressMouseFireUntilRelease = false;
     private bool _ultShootRequested = false;
@@ -259,9 +257,8 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
             switch (_stateManager.PlayerState)
             {
                 case PlayerState.Normal:
-                    // デバッグ連射中・連射クールタイム中・チャージ減算中は通常チャージ入力を抑制する
-                    bool isNormalShotCooldown = (Time.time - _lastNormalShotTime) < MIN_NORMAL_SHOT_INTERVAL;
-                    currentPushState = !IsRapidFireActive && !isNormalShotCooldown && isShootPressed && !_isDecChargeTime;
+                    // デバッグ連射中はその間の通常チャージ入力を抑制する
+                    currentPushState = !IsRapidFireActive && isShootPressed && !_isDecChargeTime;
                     break;
 
                 case PlayerState.Ultimate:
@@ -592,7 +589,6 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
         _canDecChargeValue = false;
         _canCriticalShoot = false;
         _isCharge = false;
-        _lastNormalShotTime = Time.time;
 
         // オーバーヒート加算
         if (!ignoreOverheat && _overHeat != null)
