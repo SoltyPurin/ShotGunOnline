@@ -630,6 +630,18 @@ MonoBehaviour:
   - DownSprite: {fileID: -8560152775907755022, guid: b03f4715185cb9640b8184ae979c3f5e, type: 3}
     KnockBackSprite: {fileID: -8209726490841238937, guid: 2cbe84aff2bfeda408439f9700fb640c, type: 3}
     IdleSprite: {fileID: -6268037493484981051, guid: e86d30af9fbba43438a11ede285f1b9f, type: 3}
+  - DownSprite: {fileID: 1603890381311791203, guid: 1332e9d3653582441b12a4d6dc93fda4, type: 3}
+    KnockBackSprite: {fileID: 2341521922160223080, guid: d8fb1d3701a2fee4690060a1c5df340d, type: 3}
+    IdleSprite: {fileID: -8199880427810087746, guid: dcf5ddc5ae2be1443b9046f0f7c2d186, type: 3}
+  - DownSprite: {fileID: -9061613526301642330, guid: b604d49dbe881674b9144397ea192e4b, type: 3}
+    KnockBackSprite: {fileID: 7793571528419558238, guid: 3e724ba4eb31589438a6874d154bd53b, type: 3}
+    IdleSprite: {fileID: 1672475230467174030, guid: bca20775a5e166747bec689a8c46c7dc, type: 3}
+  - DownSprite: {fileID: -6197242975386093681, guid: 86ef0fd6e27565f4492141af1cfd6112, type: 3}
+    KnockBackSprite: {fileID: -6868253326242868256, guid: 9d39619daf20c684c943f7c902235bf2, type: 3}
+    IdleSprite: {fileID: -8747029709285127700, guid: 204493a7f93c81e43a3b5ea1cf65f25b, type: 3}
+  - DownSprite: {fileID: 6482476447947493281, guid: 97d88ff103f27dd4b9c8b7d716b7a77a, type: 3}
+    KnockBackSprite: {fileID: 3196750830555942453, guid: 935ed9d2ed907cb4d80a03bc5510a4eb, type: 3}
+    IdleSprite: {fileID: -9046696469461960873, guid: ea1e0a7b81e5c1e4699b43d90dd5b85b, type: 3}
   _playerSpritesTransform: {fileID: 0}
   _burrelObject: {fileID: 0}
   _lineRendererObject: {fileID: 0}
