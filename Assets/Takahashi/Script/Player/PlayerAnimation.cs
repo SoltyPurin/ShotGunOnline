@@ -23,9 +23,11 @@ public class PlayerAnimation : MonoBehaviour
         _frontAnim.SetBool("KnockBack", false);
         _frontAnim.SetBool("Run", false);
         _frontAnim.SetBool("Wait", false);
+        _frontAnim.SetBool("isDown", false);
         _backAnim.SetBool("KnockBack", false);
         _backAnim.SetBool("Run", false);
         _backAnim.SetBool("Wait", false);
+        _backAnim.SetBool("isDown", false);
     }
 
     /// <summary>
@@ -67,5 +69,11 @@ public class PlayerAnimation : MonoBehaviour
     {
         _soulGetEffect.SetTrigger("Get");
         _spriteManagerAnim.SetTrigger("Flash");
+    }
+
+    public void Down()
+    {
+        _frontAnim.SetBool("isDown", true);
+        _backAnim.SetBool("isDown", true);
     }
 }
