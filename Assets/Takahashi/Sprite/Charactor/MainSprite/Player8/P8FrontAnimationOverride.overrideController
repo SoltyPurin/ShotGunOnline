@@ -1,0 +1,19 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!221 &22100000
+AnimatorOverrideController:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: P8FrontAnimationOverride
+  m_Controller: {fileID: 9100000, guid: 6a9cbc0695134734aaf9f3cc56682070, type: 2}
+  m_Clips:
+  - m_OriginalClip: {fileID: 7400000, guid: 199d290f3403d8243ad2ac2de1ffc07e, type: 2}
+    m_OverrideClip: {fileID: 7400000, guid: c3f992fca4e127c4fb17ad95c4bb08ef, type: 2}
+  - m_OriginalClip: {fileID: 7400000, guid: 47c511fe2bce2114ea3ef636b6b00183, type: 2}
+    m_OverrideClip: {fileID: 7400000, guid: 0afc45495b988bf4384d870b57d0d57a, type: 2}
+  - m_OriginalClip: {fileID: 7400000, guid: 1d4a6bfbb4f98904b8422bc0c8cdee2a, type: 2}
+    m_OverrideClip: {fileID: 7400000, guid: 54019d08274f3754ca3b9c72e63d709d, type: 2}
+  - m_OriginalClip: {fileID: 7400000, guid: 254b869397610274cb8d48404f6b5708, type: 2}
+    m_OverrideClip: {fileID: 7400000, guid: c16821ba79198104393211b337bfdc43, type: 2}
