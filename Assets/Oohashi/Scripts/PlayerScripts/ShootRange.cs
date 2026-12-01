@@ -194,8 +194,8 @@ public class ShootRange : MonoBehaviour
             }
 
             // ロビー（MP_GameManager不在時）では他プレイヤーに対してダメージなしのノックバックのみ与える
-            if (MP_GameManager.Instance == null)
-            {
+            //if (MP_GameManager.Instance == null)
+            //{
                 var targetPlayerKb = hit.GetComponentInParent<PlayerDamageKnockBack>();
                 if (targetPlayerKb != null && targetPlayerKb.gameObject != this.gameObject)
                 {
@@ -205,7 +205,7 @@ public class ShootRange : MonoBehaviour
                     }
                     _isHit = true;
                     continue;
-                }
+                //}
             }
 
             if (!_hitTargets.Add(hitObject))

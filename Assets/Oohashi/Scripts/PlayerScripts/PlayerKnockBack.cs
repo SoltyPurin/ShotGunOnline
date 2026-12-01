@@ -82,7 +82,6 @@ public class PlayerKnockBack : NetworkBehaviour
         {
             return;
         }
-
         // 現在見ている方向と逆の方向を出す
         _minusDiretion = (direction * -1f).normalized;
         _powValue = Mathf.Pow(chargeTime, 5f);

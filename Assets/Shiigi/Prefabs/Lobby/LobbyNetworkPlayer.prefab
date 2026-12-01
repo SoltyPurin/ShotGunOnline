@@ -823,7 +823,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d5a57f767e5e46a458fc5d3c628d0cbb, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Unity.Netcode.Runtime::Unity.Netcode.NetworkObject
-  GlobalObjectIdHash: 2132486104
+  GlobalObjectIdHash: 2161477861
   InScenePlacedSourceGlobalObjectIdHash: 0
   DeferredDespawnTick: 0
   Ownership: 1
@@ -983,11 +983,19 @@ MonoBehaviour:
   - {fileID: 22100000, guid: 6a1ea86f7f2dccc4fa980eb703c29ec1, type: 2}
   - {fileID: 22100000, guid: 42d47376544fade42a9b79a6916b9faa, type: 2}
   - {fileID: 22100000, guid: f184b98f08a3dae4cab9f47de2c0eca0, type: 2}
+  - {fileID: 22100000, guid: d2726ba2ddfb66143bddc4beb2303d11, type: 2}
+  - {fileID: 22100000, guid: 656a90f6944dc0949ae335345dd4f2ad, type: 2}
+  - {fileID: 22100000, guid: d3e556b4f97296840851dd92d529a63c, type: 2}
+  - {fileID: 22100000, guid: 8ae191d7d971a244fa7e61db632c58b1, type: 2}
   _backSkinOverrideControllers:
   - {fileID: 22100000, guid: 202965c12078cba448c3b22cf21b6b66, type: 2}
   - {fileID: 22100000, guid: 5f9816d527185a14ba202dc089716582, type: 2}
   - {fileID: 22100000, guid: c57c9cf96f2c443499f42cd19f32e707, type: 2}
   - {fileID: 22100000, guid: 5d4844c6791911f4093d5dc501e27d83, type: 2}
+  - {fileID: 22100000, guid: 2bedc18d7ef55ad4b87f9476b1586154, type: 2}
+  - {fileID: 22100000, guid: 6bfe1f743e768d5419ef62e718f06262, type: 2}
+  - {fileID: 22100000, guid: 4ab9c343c0c61e7439f62993e8e9e621, type: 2}
+  - {fileID: 22100000, guid: bee19b4e72f49c740a696e86c3ce07d7, type: 2}
 --- !u!1 &6821646168632116311
 GameObject:
   m_ObjectHideFlags: 0
@@ -1192,7 +1200,7 @@ SpriteRenderer:
   m_Size: {x: 1, y: 1}
   m_AdaptiveModeThreshold: 0.5
   m_SpriteTileMode: 0
-  m_WasSpriteAssigned: 1
+  m_WasSpriteAssigned: 0
   m_SpriteSortPoint: 0
 --- !u!95 &7517840967819741432
 Animator:
