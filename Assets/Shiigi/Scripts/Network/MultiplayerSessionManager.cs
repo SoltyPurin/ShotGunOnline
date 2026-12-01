@@ -262,10 +262,10 @@ public class MultiplayerSessionManager : MonoBehaviour, ILobbySessionService
     /// <summary>
     /// ホストとして新しいルームを作成する
     /// </summary>
-    public UniTask<bool> CreateRoomSessionAsync(string roomName, int maxPlayers, RelayProtocol protocol = RelayProtocol.DTLS)
+    public UniTask<bool> CreateRoomSessionAsync(string roomName, int maxPlayers, RelayProtocol protocol = RelayProtocol.DTLS, string gameModeId = null)
     {
         EnsureSubsystemsInitialized();
-        return _sessionService.CreateRoomSessionAsync(roomName, maxPlayers, protocol);
+        return _sessionService.CreateRoomSessionAsync(roomName, maxPlayers, protocol, gameModeId);
     }
 
     /// <summary>
@@ -344,12 +344,28 @@ public class MultiplayerSessionManager : MonoBehaviour, ILobbySessionService
     }
 
     /// <summary>
-    /// ホストがゲームを開始する
+    /// セッションのゲームモードを更新する（ホスト専用）
+    /// </summary>
+    public UniTask UpdateSessionGameModeAsync(string gameModeId)
+    {
+        EnsureSubsystemsInitialized();
+        return _sessionService.UpdateSessionGameModeAsync(gameModeId);
+    }
+
+    /// <summary>
+    /// ホストがゲームを開始する（選択中ゲームモードに対応するシーンへ遷移）
     /// </summary>
     public void StartMultiplayGame()
     {
         EnsureSubsystemsInitialized();
+
+        var activeMode = CurrentSession != null
+            ? GameModeRuntimeContext.SyncFromSession(CurrentSession)
+            : GameModeRuntimeContext.CurrentMode;
+        string targetSceneName = activeMode != null ? activeMode.SceneName : GameSceneName;
+        string modeId = activeMode != null ? activeMode.ModeId : GameModeCatalogSO.DefaultWaveModeId;
+
         _sessionService.UpdateSessionGameStatusAsync(true).Forget();
-        _sceneTransitionHandler.StartMultiplayGame(NetworkManager.Singleton);
+        _sceneTransitionHandler.StartMultiplayGame(NetworkManager.Singleton, targetSceneName, modeId);
     }
 }

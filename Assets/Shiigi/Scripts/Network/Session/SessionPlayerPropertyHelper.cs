@@ -20,6 +20,7 @@ public static class SessionPlayerPropertyHelper
 {
     public const string RelayProtocolPropertyKey = "RelayProtocol";
     public const string GameStatusPropertyKey = "GameStatus";
+    public const string GameModeIdPropertyKey = "GameModeId";
     public const string GameStatusWaitingValue = "Waiting";
     public const string GameStatusInGameValue = "InGame";
     public const string ReadyPropertyKey = "IsReady";
@@ -32,14 +33,88 @@ public static class SessionPlayerPropertyHelper
     /// <summary>
     /// ルーム作成時に公開するセッションプロパティ辞書を生成する
     /// </summary>
-    public static Dictionary<string, SessionProperty> CreateSessionProperties(RelayProtocol protocol, bool isInGame = false)
+    public static Dictionary<string, SessionProperty> CreateSessionProperties(
+        RelayProtocol protocol,
+        bool isInGame = false,
+        string gameModeId = null)
     {
         var gameStatusValue = isInGame ? GameStatusInGameValue : GameStatusWaitingValue;
+        var resolvedMode = GameModeCatalogSO.Instance.GetModeById(gameModeId);
+        var resolvedModeId = resolvedMode != null
+            ? resolvedMode.ModeId
+            : GameModeCatalogSO.DefaultWaveModeId;
+
         return new Dictionary<string, SessionProperty>
         {
             { RelayProtocolPropertyKey, new SessionProperty(protocol.ToString(), VisibilityPropertyOptions.Public) },
-            { GameStatusPropertyKey, new SessionProperty(gameStatusValue, VisibilityPropertyOptions.Public) }
+            { GameStatusPropertyKey, new SessionProperty(gameStatusValue, VisibilityPropertyOptions.Public) },
+            { GameModeIdPropertyKey, new SessionProperty(resolvedModeId, VisibilityPropertyOptions.Public) }
         };
+    }
+
+    /// <summary>
+    /// ルーム情報（ISessionInfo）から選択中のゲームモードIDを取得する（未設定・不正時はデフォルトを返す）
+    /// </summary>
+    public static string GetSessionGameModeId(ISessionInfo sessionInfo)
+    {
+        if (sessionInfo?.Properties != null &&
+            sessionInfo.Properties.TryGetValue(GameModeIdPropertyKey, out var prop) &&
+            !string.IsNullOrWhiteSpace(prop?.Value))
+        {
+            var resolved = GameModeCatalogSO.Instance.GetModeById(prop.Value);
+            if (resolved != null)
+            {
+                return resolved.ModeId;
+            }
+        }
+
+        var fallback = GameModeCatalogSO.Instance.GetDefaultMode();
+        return fallback != null ? fallback.ModeId : GameModeCatalogSO.DefaultWaveModeId;
+    }
+
+    /// <summary>
+    /// 参加中セッション（ISession）から選択中のゲームモードIDを取得する
+    /// </summary>
+    public static string GetSessionGameModeId(ISession session)
+    {
+        if (session?.Properties != null &&
+            session.Properties.TryGetValue(GameModeIdPropertyKey, out var prop) &&
+            !string.IsNullOrWhiteSpace(prop?.Value))
+        {
+            var resolved = GameModeCatalogSO.Instance.GetModeById(prop.Value);
+            if (resolved != null)
+            {
+                return resolved.ModeId;
+            }
+        }
+
+        var fallback = GameModeCatalogSO.Instance.GetDefaultMode();
+        return fallback != null ? fallback.ModeId : GameModeCatalogSO.DefaultWaveModeId;
+    }
+
+    /// <summary>
+    /// ルーム情報（ISessionInfo）から選択中のゲームモード定義を取得する
+    /// </summary>
+    public static GameModeEntry GetSessionGameMode(ISessionInfo sessionInfo)
+    {
+        return GameModeCatalogSO.Instance.GetModeById(GetSessionGameModeId(sessionInfo));
+    }
+
+    /// <summary>
+    /// 参加中セッション（ISession）から選択中のゲームモード定義を取得する
+    /// </summary>
+    public static GameModeEntry GetSessionGameMode(ISession session)
+    {
+        return GameModeCatalogSO.Instance.GetModeById(GetSessionGameModeId(session));
+    }
+
+    /// <summary>
+    /// ルーム情報（ISessionInfo）から表示用のゲームモード名を取得する
+    /// </summary>
+    public static string GetSessionGameModeDisplayName(ISessionInfo sessionInfo)
+    {
+        var mode = GetSessionGameMode(sessionInfo);
+        return mode != null ? mode.DisplayName : "通常モード";
     }
 
     /// <summary>

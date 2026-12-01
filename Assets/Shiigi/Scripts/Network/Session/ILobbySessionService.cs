@@ -8,7 +8,7 @@ using Unity.Services.Multiplayer;
 /// </summary>
 public interface IRoomMatchmakingService
 {
-    UniTask<bool> CreateRoomSessionAsync(string roomName, int maxPlayers, RelayProtocol protocol = RelayProtocol.DTLS);
+    UniTask<bool> CreateRoomSessionAsync(string roomName, int maxPlayers, RelayProtocol protocol = RelayProtocol.DTLS, string gameModeId = null);
     UniTask<List<ISessionInfo>> SearchRoomSessionsAsync();
     UniTask<bool> JoinRoomSessionAsync(ISessionInfo targetRoom);
 }
@@ -33,6 +33,7 @@ public interface ISessionMetadataUpdater
     UniTask UpdatePlayerNameAsync(string playerName);
     UniTask UpdatePlayerSkinIdAsync(int skinId);
     UniTask UpdateSessionGameStatusAsync(bool isInGame);
+    UniTask UpdateSessionGameModeAsync(string gameModeId);
 }
 
 /// <summary>
