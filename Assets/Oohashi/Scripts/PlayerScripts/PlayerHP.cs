@@ -6,7 +6,7 @@ using Unity.Netcode;
 public class PlayerHP : NetworkBehaviour
 {
     [SerializeField, Header("ダウンしてるアニメを再生するためのアニメーター")]
-    private Animator _downAnimator = default;
+    private PlayerAnimation _animationClass = default;
     [SerializeField,Header("体力")]
     private int _hpValue = 5;
 
@@ -31,17 +31,16 @@ public class PlayerHP : NetworkBehaviour
 
     public void TakeDamage()
     {
-            _hpValue--;
-            if (_hpValue <= 0)
-            {
-                _inputShot.DeathMethod();
-                _playerMove.DeathMethod();
-                StartCoroutine(DeathMethod());
+        if (!_isZombiMode)
+        {
+            return;
         }
-    }
-
-    private IEnumerator DeathMethod()
-    {
-        yield return null;
+        _hpValue--;
+        if (_hpValue <= 0)
+        {
+            _inputShot.DeathMethod();
+            _playerMove.DeathMethod();
+            _animationClass.Down();
+        }
     }
 }
