@@ -3,7 +3,7 @@ using System.Collections;
 using UnityEngine.SceneManagement;
 using Unity.Netcode;
 
-public class PlayerHP : MonoBehaviour
+public class PlayerHP : NetworkBehaviour
 {
     [SerializeField, Header("ダウンしてるアニメを再生するためのアニメーター")]
     private Animator _downAnimator = default;
@@ -16,43 +16,21 @@ public class PlayerHP : MonoBehaviour
 
     private InputPlayerShot _inputShot = default;
 
-    private readonly string TITLE = "Title";
-    private void Start()
+    private bool _isZombiMode = false;
+
+    public override void OnNetworkSpawn()
     {
-        if (!_playerObject)
+        base.OnNetworkSpawn();
+        _playerObject = this.gameObject;
+        ZombiWave zombi = FindAnyObjectByType<ZombiWave>();
+        if( zombi != null)
         {
-            //NetworkManager.Singleton.OnServerStarted += 
+            _isZombiMode = true;
         }
     }
 
-    private void GetPlayerProtocol()
-    {
-        // ネットワーク上の全プレイヤーオブジェクトを探す
-        GameObject[] players = GameObject.FindGameObjectsWithTag("Player");
-        foreach (GameObject p in players)
-        {
-            NetworkObject netObj = p.GetComponent<NetworkObject>();
-            // マルチプレイの場合、自分自身のキャラクター（LocalPlayer）のみをカメラの追従対象にする
-            if (netObj != null && netObj.IsLocalPlayer)
-            {
-                _playerObject = GameObject.FindWithTag("Player");
-                _playerMove = _playerObject.GetComponent<PlayerMove>();
-                _inputShot = _playerObject.GetComponent<InputPlayerShot>();
-                _hpValue = SaveHardOptionSetting._heartValue;
-
-                break;
-            }
-        }
-
-
-    }
     public void TakeDamage()
     {
-        if (_playerObject == null) 
-        {
-            GetPlayerProtocol();
-            return;
-        }
             _hpValue--;
             if (_hpValue <= 0)
             {

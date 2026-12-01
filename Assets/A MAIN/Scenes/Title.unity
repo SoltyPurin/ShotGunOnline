@@ -2356,6 +2356,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: be2779b44b90af44480df17c4c0911ff, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::TitleManager
+  _optionUI: {fileID: 0}
 --- !u!1 &438109222
 GameObject:
   m_ObjectHideFlags: 0
