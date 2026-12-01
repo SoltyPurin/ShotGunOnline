@@ -3,32 +3,41 @@ using System.Collections.Generic;
 using Unity.Netcode;
 using UnityEngine;
 /// <summary>
-/// ƒ]ƒ“ƒrƒ‚[ƒh‚ÌƒNƒ‰ƒX
-/// –ˆ‰ñ“¯‚¶“WŠJ‚É“¯‚¶“WŠJ‚É‚µ‚È‚¢‚½‚ß‚ÉObjList‚©‚çƒ‰ƒ“ƒ_ƒ€‚É“G‚ğ”²‚«o‚·
+/// ã‚¾ãƒ³ãƒ“ãƒ¢ãƒ¼ãƒ‰ã®ã‚¯ãƒ©ã‚¹
+/// æ¯å›åŒã˜å±•é–‹ã«åŒã˜å±•é–‹ã«ã—ãªã„ãŸã‚ã«ObjListã‹ã‚‰ãƒ©ãƒ³ãƒ€ãƒ ã«æ•µã‚’æŠœãå‡ºã™
 /// </summary>
 public class ZombiWave : Wave
 {
     [System.Serializable]
     public struct BossSpawnStruct
     {
-        [Tooltip("oŒ»‚³‚¹‚éƒ{ƒX‚ÌƒXƒ|ƒi[")]
+        [Tooltip("å‡ºç¾ã•ã›ã‚‹ãƒœã‚¹ã®ã‚¹ãƒãƒŠãƒ¼")]
         public GameObject bossSpawner;
-        [Tooltip("‰½ƒEƒF[ƒu‚Éˆê‰ñoŒ»‚³‚¹‚é?")]
+        [Tooltip("ä½•ã‚¦ã‚§ãƒ¼ãƒ–ã«ä¸€å›å‡ºç¾ã•ã›ã‚‹?")]
         public int spawnWaveCount;
     }
-    [SerializeField, Header("ƒ{ƒXoŒ»Œã‰½•bŠÔG‹›‚ÌƒXƒ|[ƒ“‚ğ~‚ß‚é‚©")]
+    [SerializeField, Header("ãƒœã‚¹å‡ºç¾å¾Œä½•ç§’é–“é›‘é­šã®ã‚¹ãƒãƒ¼ãƒ³ã‚’æ­¢ã‚ã‚‹ã‹")]
     private float _mobSpawnStopTime = 5.0f;
-    [SerializeField,Header("ƒ{ƒX‚ÌƒXƒ|ƒi[‚Æ‰½ƒEƒF[ƒu‚Éˆê‰ñoŒ»‚³‚¹‚é‚©")]
+    [SerializeField,Header("ãƒœã‚¹ã®ã‚¹ãƒãƒŠãƒ¼ã¨ä½•ã‚¦ã‚§ãƒ¼ãƒ–ã«ä¸€å›å‡ºç¾ã•ã›ã‚‹ã‹")]
     private List<BossSpawnStruct> _bossSpawnWaves = new List<BossSpawnStruct>();
     protected List<ZombiModeSummonEnemy> _summonEnemys = new List<ZombiModeSummonEnemy>();
     private int _currentWaveCount = 0;
 
-    [SerializeField, Header("‰½•b‚Åƒ]ƒ“ƒrƒ‚[ƒh‚ğI—¹‚·‚é‚©")]
+    [SerializeField, Header("ä½•ç§’ã§ã‚¾ãƒ³ãƒ“ãƒ¢ãƒ¼ãƒ‰ã‚’çµ‚äº†ã™ã‚‹ã‹")]
     private float _zombiModeEndTime = 120.0f;
+    private bool _hasFinishedSurvival = false;
 
     public override void Start()
     {
         base.Start();
+        _hasFinishedSurvival = false;
+
+        // ã‚µãƒã‚¤ãƒãƒ«ãƒ¢ãƒ¼ãƒ‰ã§åˆ¶é™æ™‚é–“è¨­å®šãŒã‚ã‚‹å ´åˆã¯ãã¡ã‚‰ã‚’åæ˜ 
+        if (SurvivalModeManager.Instance != null && SurvivalModeManager.Instance.TimeLimitSeconds > 0f)
+        {
+            _zombiModeEndTime = SurvivalModeManager.Instance.TimeLimitSeconds;
+        }
+
         foreach (GimmickData data in _gimmickList)
         {
             ZombiModeSummonEnemy zombi = data._waveGimmick.GetComponent<ZombiModeSummonEnemy>();
@@ -49,30 +58,57 @@ public class ZombiWave : Wave
     public override void FixedUpdate()
     {
         base.FixedUpdate();
-        _zombiModeEndTime -= Time.fixedDeltaTime;
-        if(_zombiModeEndTime <= 0)
+        if (_hasFinishedSurvival) return;
+
+        // ã‚µãƒã‚¤ãƒãƒ«ãƒ¢ãƒ¼ãƒ‰ã§ã€Œå…¨å“¡ã®ä½“åŠ›ãŒ0ã«ãªã£ãŸã‚‰çµ‚äº†ï¼ˆåˆ¶é™æ™‚é–“ãªã—ï¼‰ã€ã®å ´åˆã¯æ™‚é–“çµŒéã§çµ‚äº†ã—ãªã„
+        bool endByAllDeadOnly = SurvivalModeManager.Instance != null &&
+                                SurvivalModeManager.Instance.EndOnAllPlayersDead &&
+                                SurvivalModeManager.Instance.TimeLimitSeconds <= 0f;
+        if (endByAllDeadOnly)
         {
-            SceneTransitionManager sceneTransition = FindAnyObjectByType<SceneTransitionManager>(); 
-            if(sceneTransition != null)
-            {
-                int totalEnemyCount = 0;
-                foreach(ZombiModeSummonEnemy summons in _summonEnemys)
-                {
-                    summons.SpawnStop();
-                    totalEnemyCount += summons.SpawnCount;
-                }
-                _zombiModeEndTime = 120f;
-                sceneTransition.StartSceneTransition();
-                ScoreData scoreData = FindAnyObjectByType<ScoreData>();
-                scoreData.GetTotalEnemyCount(totalEnemyCount);
-            }
+            return;
+        }
+
+        _zombiModeEndTime -= Time.fixedDeltaTime;
+        if (_zombiModeEndTime <= 0)
+        {
+            FinishSurvivalMode();
+        }
+    }
+
+    /// <summary>
+    /// ã‚µãƒã‚¤ãƒãƒ«ãƒ¢ãƒ¼ãƒ‰ã‚’çµ‚äº†ã—ã€æ•µã‚¹ãƒãƒ¼ãƒ³åœæ­¢ãƒ»ã‚¹ã‚³ã‚¢é›†è¨ˆãƒ»ãƒªã‚¶ãƒ«ãƒˆé·ç§»ã‚’å®Ÿè¡Œã™ã‚‹ã€‚
+    /// </summary>
+    public void FinishSurvivalMode()
+    {
+        if (_hasFinishedSurvival) return;
+        _hasFinishedSurvival = true;
+
+        int totalEnemyCount = 0;
+        foreach (ZombiModeSummonEnemy summons in _summonEnemys)
+        {
+            if (summons == null) continue;
+            summons.SpawnStop();
+            totalEnemyCount += summons.SpawnCount;
+        }
+
+        ScoreData scoreData = ScoreData._scoreData != null ? ScoreData._scoreData : FindAnyObjectByType<ScoreData>();
+        if (scoreData != null)
+        {
+            scoreData.GetTotalEnemyCount(totalEnemyCount);
+        }
+
+        SceneTransitionManager sceneTransition = FindAnyObjectByType<SceneTransitionManager>();
+        if (sceneTransition != null)
+        {
+            sceneTransition.StartSceneTransition();
         }
     }
     public override void ObjSetFalse()
     {
         if (_objList != null)
         {
-            //“G‚ğˆê’U‘S‚Ä–³Œø‰»
+            //æ•µã‚’ä¸€æ—¦å…¨ã¦ç„¡åŠ¹åŒ–
             for (int i = 0; i < _objList.Count; i++)
             {
                 if (_objList[i]._waveObj != null)

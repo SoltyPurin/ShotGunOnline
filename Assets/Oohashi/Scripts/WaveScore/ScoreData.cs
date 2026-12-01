@@ -79,6 +79,11 @@ public class ScoreData : MonoBehaviour
     {
         get { return _isZombiMode; }
     }
+
+    public void SetZombiMode(bool isZombiMode)
+    {
+        _isZombiMode = isZombiMode;
+    }
     public int TotalEnemyCount
     {
         get { return _totalEnemyCount; }
