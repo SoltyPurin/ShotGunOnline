@@ -392,7 +392,7 @@ public class ShootRange : MonoBehaviour
     }
 
     /// <summary>
-    /// ロビー等で他プレイヤーに当たったときのメソッド（ダメージ・被弾アニメなし・軽いノックバックのみ）
+    /// ロビー等で他プレイヤーに当たったときのメソッド（ダメージなし・軽いノックバックのみ）
     /// </summary>
     private void PlayerHitObject(PlayerDamageKnockBack targetPlayerKb, float chargeTime, bool isCritical)
     {

@@ -91,10 +91,10 @@ public class PlayerDamageKnockBack : NetworkBehaviour
     private PlayerSEControlScript _playerSE = default;
     private InputPlayerShot _inputPlayerShot = default;
 
-    // ロビー等でのダメージ・被弾アニメなしの簡易ノックバック用
-    private bool _isMildKnockBacking = false;
-    private float _mildKnockBackForce = 0f;
-    private Vector2 _mildKnockBackDirection = Vector2.zero;
+    //// ロビー等でのダメージ・被弾アニメなしの簡易ノックバック用
+    //private bool _isMildKnockBacking = false;
+    //private float _mildKnockBackForce = 0f;
+    //private Vector2 _mildKnockBackDirection = Vector2.zero;
     #endregion
 
     #region 定数
@@ -295,6 +295,21 @@ public class PlayerDamageKnockBack : NetworkBehaviour
     }
 
     /// <summary>
+    /// 味方ショットガン被弾時のノックバックとアニメーションをサーバー側へ同期するRPC
+    /// こっちじゃないと状態が戻らない
+    /// </summary>
+    [ServerRpc]
+    private void SyncShotgunKnockBackServerRpc(Vector2 direction, float force)
+    {
+        if (_playerState != null && _playerState.PlayerState == PlayerState.Fall) return;
+
+        _contactNormal = direction;
+        _force = force;
+        _isKnockBacking = true;
+    }
+
+
+    /// <summary>
     /// サーバー側で敵の爆発等が命中した際、対象プレイヤーのOwner端末へ確実に被弾ノックバックを適用する
     /// </summary>
     public void ApplyServerExplosionHit(Vector3 direction, float power)
@@ -469,8 +484,9 @@ public class PlayerDamageKnockBack : NetworkBehaviour
     public void CollisionWall()
     {
         _force = 0;
-        _mildKnockBackForce = 0f;
-        _isMildKnockBacking = false;
+        _isKnockBacking = false;
+        //_mildKnockBackForce = 0f;
+        //_isMildKnockBacking = false;
     }
 
     /// <summary>
@@ -496,7 +512,8 @@ public class PlayerDamageKnockBack : NetworkBehaviour
     }
 
     /// <summary>
-    /// ダメージや無敵・被弾アニメーションを伴わず、チャージ度合いに応じて軽く押し出すノックバックを適用する
+    /// ダメージや無敵を伴わず、チャージ度合いに応じて押し出すノックバックを適用する
+    /// FF用
     /// </summary>
     public void ApplyShotgunKnockBackLocal(Vector2 shooterPos, float chargeTime, bool isCritical)
     {
@@ -504,12 +521,19 @@ public class PlayerDamageKnockBack : NetworkBehaviour
         if (_playerState != null && _playerState.PlayerState == PlayerState.Fall) return;
 
         Vector2 diff = (Vector2)transform.position - shooterPos;
-        _mildKnockBackDirection = diff.sqrMagnitude > 0.0001f ? diff.normalized : Vector2.right;
+        //_mildKnockBackDirection = diff.sqrMagnitude > 0.0001f ? diff.normalized : Vector2.right;
+        _contactNormal = diff.sqrMagnitude > 0.0001f ? diff.normalized : Vector2.right;
 
         float chargeRatio = Mathf.Clamp01(chargeTime / 2f);
-        _mildKnockBackForce = isCritical ? 11.0f : Mathf.Lerp(4.0f, 9.0f, chargeRatio);
-        _isMildKnockBacking = true;
+        _force = isCritical ? 25.0f : Mathf.Lerp(chargeTime, 27.0f, chargeRatio);
+        _isKnockBacking = true;
+        if(!IsServer && IsSpawned)
+        {
+            //SyncKnockBackServerRpc(_contactNormal,_force);
+            SyncShotgunKnockBackServerRpc(_contactNormal, _force);
+        }
     }
+
 
     /// <summary>
     /// 爆発でノックバックするスクリプト
@@ -615,8 +639,8 @@ public class PlayerDamageKnockBack : NetworkBehaviour
         }
         _force = 0;
         _isKnockBacking = false;
-        _mildKnockBackForce = 0f;
-        _isMildKnockBacking = false;
+        //_mildKnockBackForce = 0f;
+        //_isMildKnockBacking = false;
     }
 
     /// <summary>
@@ -631,8 +655,8 @@ public class PlayerDamageKnockBack : NetworkBehaviour
         }
         _force = 0f;
         _isKnockBacking = false;
-        _mildKnockBackForce = 0f;
-        _isMildKnockBacking = false;
+        //_mildKnockBackForce = 0f;
+        //_isMildKnockBacking = false;
     }
 
     private void FixedUpdate()
@@ -642,17 +666,17 @@ public class PlayerDamageKnockBack : NetworkBehaviour
         {
             return;
         }
-        // ロビー等でのダメージ・被弾アニメなしの簡易ノックバック
-        if (_isMildKnockBacking)
-        {
-            transform.position += (Vector3)_mildKnockBackDirection * _mildKnockBackForce * Time.fixedDeltaTime;
-            _mildKnockBackForce -= 28f * Time.fixedDeltaTime;
-            if (_mildKnockBackForce <= 0f)
-            {
-                _mildKnockBackForce = 0f;
-                _isMildKnockBacking = false;
-            }
-        }
+        //// ロビー等でのダメージ・被弾アニメなしの簡易ノックバック
+        //if (_isMildKnockBacking)
+        //{
+        //    transform.position += (Vector3)_mildKnockBackDirection * _mildKnockBackForce * Time.fixedDeltaTime;
+        //    _mildKnockBackForce -= 28f * Time.fixedDeltaTime;
+        //    if (_mildKnockBackForce <= 0f)
+        //    {
+        //        _mildKnockBackForce = 0f;
+        //        _isMildKnockBacking = false;
+        //    }
+        //}
         //ノックバック中だったら処理
         if (_isKnockBacking)
         {
