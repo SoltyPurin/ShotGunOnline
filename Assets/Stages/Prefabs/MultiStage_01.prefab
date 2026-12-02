@@ -1582,7 +1582,7 @@ GameObject:
   - component: {fileID: 6573649627564529287}
   - component: {fileID: 926533088965126162}
   m_Layer: 3
-  m_Name: Map1
+  m_Name: Map
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -6400,7 +6400,7 @@ GameObject:
   - component: {fileID: 5088112818026267915}
   - component: {fileID: 8857340318892630739}
   m_Layer: 3
-  m_Name: Decolation1
+  m_Name: Decolation
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0

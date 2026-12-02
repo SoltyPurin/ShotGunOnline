@@ -1885,7 +1885,7 @@ GameObject:
   - component: {fileID: 7369237707263861277}
   - component: {fileID: 4826837073061020609}
   m_Layer: 3
-  m_Name: Wall
+  m_Name: WallMap
   m_TagString: Wall
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -3145,7 +3145,7 @@ Transform:
   m_GameObject: {fileID: 4533120399166094488}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: -8, y: -15, z: 0}
+  m_LocalPosition: {x: -8, y: -10, z: 0}
   m_LocalScale: {x: 0.5, y: 0.5, z: 0.5}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -3917,7 +3917,7 @@ GameObject:
   - component: {fileID: 6989793140537485097}
   - component: {fileID: 3177382652486823231}
   m_Layer: 3
-  m_Name: Map7
+  m_Name: Map
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -14064,7 +14064,7 @@ Transform:
   m_GameObject: {fileID: 8679731088111109243}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: -35, y: -15, z: 0}
+  m_LocalPosition: {x: -35, y: -10, z: 0}
   m_LocalScale: {x: 0.5, y: 0.5, z: 0.5}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -14134,7 +14134,7 @@ GameObject:
   - component: {fileID: 6418546985933516174}
   - component: {fileID: 3240961832181651855}
   m_Layer: 3
-  m_Name: Decolation7
+  m_Name: Decolation
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
