@@ -63,10 +63,13 @@ public class BossFallToCliffAndHole : EnemyFallToCliff
     /// </summary>
     public override void FallMethod()
     {
-        if(_state.CurrentState == BossStateManagement.BossState.Drop && _state != null)
+        if(_state != null)
         {
-            //既に落下中の場合は処理しない
-            return;
+            if (_state.CurrentState == BossStateManagement.BossState.Drop)
+            {
+                //既に落下中の場合は処理しない
+                return;
+            }
         }
         if (_spawnTimer < _spawnProtectTime)
         {
