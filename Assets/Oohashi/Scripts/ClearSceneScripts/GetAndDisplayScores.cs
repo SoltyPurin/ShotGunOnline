@@ -17,6 +17,8 @@ public class GetAndDisplayScores : MonoBehaviour
     [SerializeField, Header("Bランクのイラスト")]
     private GameObject _bRankImage = default;
 
+    [SerializeField, Header("キル数のテキスト")]
+    private Text _killCountText = default;
     [SerializeField, Header("マルチプレイの時のイラスト")]
     private GameObject _multiPlayImage = default;
     [SerializeField, Header("＋のテキスト")]
@@ -80,6 +82,7 @@ public class GetAndDisplayScores : MonoBehaviour
             {
                 return;
             }
+            _killCountText.enabled = false;
             if (_scoreData != null && _scoreData.ScoreList != null && _scoreData.ScoreList.Length > 0)
             {
                 _scoreSize = _scoreData.ScoreList.Length;

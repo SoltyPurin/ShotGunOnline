@@ -640,6 +640,7 @@ MonoBehaviour:
   _sRankImage: {fileID: 2075943949}
   _aRankImage: {fileID: 245825833}
   _bRankImage: {fileID: 323772881}
+  _killCountText: {fileID: 800911454}
   _multiPlayImage: {fileID: 134787300}
   _plusText: {fileID: 1481976134}
   _sRankRatio: 8

@@ -59,6 +59,9 @@ public class BossStateManagement : EnemyMove
     [SerializeField]
     private int _canAttackTimes = 0;
 
+    // デバッグ用フィールド
+    private Vector3 _prevPos;
+
 
     //---stringなどの文字---------------------------------
 
@@ -144,6 +147,7 @@ public class BossStateManagement : EnemyMove
             _changed = true;
             if (_changeSecondForm != null)
             {
+                CancelAttack();
                 _changeSecondForm.ToBESecondFormClientRpc();
             }
             _currentState = BossState.Stop;
@@ -154,6 +158,18 @@ public class BossStateManagement : EnemyMove
         {
             _playerObject = GameObject.FindWithTag(PLAYERTAGNAME);
         }
+
+        float moved = Vector2.Distance(_prevPos, transform.position);
+        if (moved > 5.0f) // 1フレームで5m以上飛んだら警告
+        {
+            var rb = GetComponent<Rigidbody2D>();
+            Debug.LogError(
+                $"[BossWarp] moved={moved:F2} from={_prevPos} to={transform.position} " +
+                $"state={_currentState} rbVel={(rb != null ? rb.linearVelocity.ToString() : "none")} " +
+                $"playerPos={(_playerObject != null ? _playerObject.transform.position.ToString() : "null")}"
+            );
+        }
+        _prevPos = transform.position;
     }
 
     protected void BossStateChange()
@@ -331,7 +347,7 @@ public class BossStateManagement : EnemyMove
         {
             CancelAttack();
             transform.rotation = Quaternion.identity;
-            _currentState = BossState.Approach;
+            _currentState = BossState.Cooldown;
         }
     }
 
