@@ -128,10 +128,10 @@ public class BossStateManagement : EnemyMove
     public override void FixedUpdate()
     {
         if (!IsServer) return;
-        if (_playerObject == null)
+        if (_playerObject == null || SurvivalPlayerAgent.IsIncapacitated(_playerObject))
         {
             FindPlayer();
-            return;
+            if (_playerObject == null) return;
         }
 
         _enemyToPlayerDistance = Vector2.Distance(_playerObject.transform.position,

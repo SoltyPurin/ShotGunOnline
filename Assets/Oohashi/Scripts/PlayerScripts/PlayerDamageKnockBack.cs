@@ -95,50 +95,6 @@ public class PlayerDamageKnockBack : NetworkBehaviour
     private bool _isMildKnockBacking = false;
     private float _mildKnockBackForce = 0f;
     private Vector2 _mildKnockBackDirection = Vector2.zero;
-
-    // --- サバイバルモード用 体力・死亡ネットワーク同期 ---
-    private static readonly List<PlayerDamageKnockBack> s_activePlayers = new List<PlayerDamageKnockBack>();
-    public static IReadOnlyList<PlayerDamageKnockBack> ActivePlayers => s_activePlayers;
-    public static event System.Action OnActivePlayersChanged;
-    public static event System.Action<PlayerDamageKnockBack, int, int> OnAnySurvivalHealthChanged;
-    public static event System.Action<PlayerDamageKnockBack> OnAnySurvivalPlayerDied;
-
-    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    private static void ResetSurvivalStaticState()
-    {
-        s_activePlayers.Clear();
-        OnActivePlayersChanged = null;
-        OnAnySurvivalHealthChanged = null;
-        OnAnySurvivalPlayerDied = null;
-    }
-
-    private readonly NetworkVariable<int> _survivalMaxHp = new NetworkVariable<int>(
-        100,
-        NetworkVariableReadPermission.Everyone,
-        NetworkVariableWritePermission.Server);
-
-    private readonly NetworkVariable<int> _survivalCurrentHp = new NetworkVariable<int>(
-        100,
-        NetworkVariableReadPermission.Everyone,
-        NetworkVariableWritePermission.Server);
-
-    private readonly NetworkVariable<bool> _isSurvivalDead = new NetworkVariable<bool>(
-        false,
-        NetworkVariableReadPermission.Everyone,
-        NetworkVariableWritePermission.Server);
-
-    private PlayerMove _playerMove = default;
-    private int _localOfflineHp = 100;
-    private int _localOfflineMaxHp = 100;
-    private bool _localOfflineDead = false;
-    private bool _hasAppliedDeathVisual = false;
-
-    public int SurvivalMaxHp => IsSpawned ? _survivalMaxHp.Value : _localOfflineMaxHp;
-    public int SurvivalCurrentHp => IsSpawned ? _survivalCurrentHp.Value : _localOfflineHp;
-    public bool IsSurvivalDead => IsSpawned ? _isSurvivalDead.Value : _localOfflineDead;
-
-    public static bool IsSurvivalHealthModeActive =>
-        SurvivalModeManager.Instance != null && SurvivalModeManager.Instance.EnablePlayerHealth;
     #endregion
 
     #region 定数
@@ -170,16 +126,12 @@ public class PlayerDamageKnockBack : NetworkBehaviour
         _knockBack = GetComponent<PlayerKnockBack>();
         _playerSE = GetComponent<PlayerSEControlScript>();
         _inputPlayerShot = GetComponent<InputPlayerShot>();
-        _playerMove = GetComponent<PlayerMove>();
         _trenble = GetComponent<PlayerTrenble>();
         _originForce = _force; //最初のforceを保存
 
-        RegisterActivePlayer();
-        if (!IsSpawned && IsSurvivalHealthModeActive)
+        if (SurvivalModeManager.Instance != null)
         {
-            _localOfflineMaxHp = SurvivalModeManager.Instance.MaxPlayerHealth;
-            _localOfflineHp = _localOfflineMaxHp;
-            _localOfflineDead = false;
+            SurvivalPlayerAgent.EnsureAttached(gameObject);
         }
 
         GameObject score = GameObject.FindWithTag(SCOREDATA);
@@ -194,165 +146,53 @@ public class PlayerDamageKnockBack : NetworkBehaviour
     public override void OnNetworkSpawn()
     {
         base.OnNetworkSpawn();
-        RegisterActivePlayer();
-
-        _survivalCurrentHp.OnValueChanged -= HandleSurvivalHpChanged;
-        _survivalCurrentHp.OnValueChanged += HandleSurvivalHpChanged;
-        _survivalMaxHp.OnValueChanged -= HandleSurvivalMaxHpChanged;
-        _survivalMaxHp.OnValueChanged += HandleSurvivalMaxHpChanged;
-        _isSurvivalDead.OnValueChanged -= HandleSurvivalDeadChanged;
-        _isSurvivalDead.OnValueChanged += HandleSurvivalDeadChanged;
-
-        if (IsServer && IsSurvivalHealthModeActive)
+        if (SurvivalModeManager.Instance != null)
         {
-            InitializeSurvivalHealthServer(SurvivalModeManager.Instance.MaxPlayerHealth);
-        }
-
-        if (_isSurvivalDead.Value)
-        {
-            ApplySurvivalDeathVisualAndLock(true);
-        }
-
-        OnAnySurvivalHealthChanged?.Invoke(this, SurvivalCurrentHp, SurvivalMaxHp);
-    }
-
-    public override void OnNetworkDespawn()
-    {
-        _survivalCurrentHp.OnValueChanged -= HandleSurvivalHpChanged;
-        _survivalMaxHp.OnValueChanged -= HandleSurvivalMaxHpChanged;
-        _isSurvivalDead.OnValueChanged -= HandleSurvivalDeadChanged;
-        UnregisterActivePlayer();
-        base.OnNetworkDespawn();
-    }
-
-    public override void OnDestroy()
-    {
-        UnregisterActivePlayer();
-        base.OnDestroy();
-    }
-
-    private void RegisterActivePlayer()
-    {
-        if (!s_activePlayers.Contains(this))
-        {
-            s_activePlayers.Add(this);
-            OnActivePlayersChanged?.Invoke();
+            SurvivalPlayerAgent.EnsureAttached(gameObject);
         }
     }
 
-    private void UnregisterActivePlayer()
+    public void ResetKnockbackState()
     {
-        if (s_activePlayers.Remove(this))
-        {
-            OnActivePlayersChanged?.Invoke();
-        }
-    }
-
-    /// <summary>
-    /// サーバー側でサバイバルモード用の最大体力・現在体力を初期化する。
-    /// </summary>
-    public void InitializeSurvivalHealthServer(int maxHp)
-    {
-        int clampedMax = Mathf.Max(1, maxHp);
-        _localOfflineMaxHp = clampedMax;
-        _localOfflineHp = clampedMax;
-        _localOfflineDead = false;
-
-        if (IsSpawned && IsServer)
-        {
-            _survivalMaxHp.Value = clampedMax;
-            _survivalCurrentHp.Value = clampedMax;
-            _isSurvivalDead.Value = false;
-        }
-
-        OnAnySurvivalHealthChanged?.Invoke(this, SurvivalCurrentHp, SurvivalMaxHp);
-    }
-
-    private void HandleSurvivalHpChanged(int previousValue, int newValue)
-    {
-        OnAnySurvivalHealthChanged?.Invoke(this, newValue, SurvivalMaxHp);
-    }
-
-    private void HandleSurvivalMaxHpChanged(int previousValue, int newValue)
-    {
-        OnAnySurvivalHealthChanged?.Invoke(this, SurvivalCurrentHp, newValue);
-    }
-
-    private void HandleSurvivalDeadChanged(bool previousValue, bool newValue)
-    {
-        if (newValue)
-        {
-            ApplySurvivalDeathVisualAndLock(true);
-            OnAnySurvivalPlayerDied?.Invoke(this);
-        }
-    }
-
-    [ServerRpc]
-    private void RequestSurvivalDamageServerRpc(int damageAmount)
-    {
-        ApplySurvivalDamageServer(damageAmount);
-    }
-
-    private void ApplySurvivalDamageServer(int damageAmount)
-    {
-        if (!IsSurvivalHealthModeActive) return;
-
-        int damage = Mathf.Max(1, damageAmount);
-
-        if (IsSpawned)
-        {
-            if (!IsServer || _isSurvivalDead.Value) return;
-
-            int nextHp = Mathf.Max(0, _survivalCurrentHp.Value - damage);
-            _survivalCurrentHp.Value = nextHp;
-
-            if (nextHp <= 0 && !_isSurvivalDead.Value)
-            {
-                _isSurvivalDead.Value = true;
-            }
-        }
-        else
-        {
-            if (_localOfflineDead) return;
-            _localOfflineHp = Mathf.Max(0, _localOfflineHp - damage);
-            OnAnySurvivalHealthChanged?.Invoke(this, _localOfflineHp, _localOfflineMaxHp);
-
-            if (_localOfflineHp <= 0)
-            {
-                _localOfflineDead = true;
-                ApplySurvivalDeathVisualAndLock(true);
-                OnAnySurvivalPlayerDied?.Invoke(this);
-            }
-        }
-    }
-
-    private void ApplySurvivalDeathVisualAndLock(bool isDead)
-    {
-        if (!isDead || _hasAppliedDeathVisual) return;
-        _hasAppliedDeathVisual = true;
-
         _isKnockBacking = false;
         _isInvincible = false;
         _force = 0f;
-
-        if (_playerMove == null) _playerMove = GetComponent<PlayerMove>();
-        if (_inputPlayerShot == null) _inputPlayerShot = GetComponent<InputPlayerShot>();
-
-        _playerMove?.DeathMethod();
-        if (_inputPlayerShot != null)
+        if (_playerState != null &&
+            (_playerState.PlayerState == PlayerState.DamageKnockBack || _playerState.PlayerState == PlayerState.KnockBack))
         {
-            _inputPlayerShot.CancelCharge();
-            _inputPlayerShot.DeathMethod();
+            _playerState.NormalState();
         }
+    }
 
+    public void SetColliderEnabled(bool enabled)
+    {
         if (_collider != null)
         {
-            _collider.enabled = false;
+            _collider.enabled = enabled;
         }
+    }
 
-        Color deadTint = new Color(0.42f, 0.42f, 0.42f, 0.55f);
-        if (_frontPlayerSprite != null) _frontPlayerSprite.color = deadTint;
-        if (_backPlayerSprite != null) _backPlayerSprite.color = deadTint;
+    public void SetSpriteTint(Color color)
+    {
+        if (_frontPlayerSprite != null) _frontPlayerSprite.color = color;
+        if (_backPlayerSprite != null) _backPlayerSprite.color = color;
+    }
+
+    public void GrantTemporaryInvincibility(float durationSeconds)
+    {
+        if (gameObject.activeInHierarchy)
+        {
+            StartCoroutine(TemporaryInvincibilityRoutine(Mathf.Max(0.1f, durationSeconds)));
+        }
+    }
+
+    private IEnumerator TemporaryInvincibilityRoutine(float durationSeconds)
+    {
+        _isInvincible = true;
+        yield return new WaitForSeconds(durationSeconds);
+        _isInvincible = false;
+        if (_frontPlayerSprite != null) _frontPlayerSprite.enabled = true;
+        if (_backPlayerSprite != null) _backPlayerSprite.enabled = true;
     }
 
     /// <summary>
@@ -646,6 +486,9 @@ public class PlayerDamageKnockBack : NetworkBehaviour
     /// </summary>
     private void SpawnCoinsServer()
     {
+        // サバイバルモードでは被弾時にソウルを落とさない（アルティメットはアップグレードで管理）
+        if (SurvivalModeManager.Instance != null) return;
+
         if (_soulKeep == null)
         {
             _soulKeep = GetComponent<SoulKeep>();
@@ -744,8 +587,9 @@ public class PlayerDamageKnockBack : NetworkBehaviour
             return;
         }
 
-        // サバイバルモードで既に体力0（死亡）なら被弾・ノックバックを行わない
-        if (IsSurvivalHealthModeActive && IsSurvivalDead)
+        // サバイバルモードで既にダウン中または死亡なら被弾・ノックバックを行わない
+        var survivalManager = SurvivalModeManager.Instance;
+        if (survivalManager != null && survivalManager.EnablePlayerHealth && survivalManager.IsPlayerIncapacitated(OwnerClientId))
         {
             return;
         }
@@ -765,20 +609,14 @@ public class PlayerDamageKnockBack : NetworkBehaviour
         _isInvincible = true;
         this.gameObject.layer = 10;
 
-        // サバイバルモード（HP制有効時）は敵の種類・攻撃に応じたダメージをサーバー権限で減算
-        if (IsSurvivalHealthModeActive)
+        // サバイバルモード（HP制有効時）はダメージ判定を SurvivalModeManager へ委譲する
+        if (survivalManager != null && survivalManager.EnablePlayerHealth)
         {
-            int damageAmount = SurvivalDamageResolver.ResolveDamage(
-                collision,
-                attackTypeHint,
-                SurvivalModeManager.Instance.DamageTable);
-            if (!IsSpawned || IsServer)
+            survivalManager.ReportPlayerHit(OwnerClientId, collision, attackTypeHint);
+            // この被弾で即座にダウン・死亡した場合はノックバックステートへ遷移しない（復活後移動不能バグ防止）
+            if (survivalManager.IsPlayerIncapacitated(OwnerClientId))
             {
-                ApplySurvivalDamageServer(damageAmount);
-            }
-            else
-            {
-                RequestSurvivalDamageServerRpc(damageAmount);
+                return;
             }
         }
 

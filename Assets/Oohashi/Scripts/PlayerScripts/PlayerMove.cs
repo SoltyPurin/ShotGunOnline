@@ -213,6 +213,25 @@ public class PlayerMove : Unity.Netcode.NetworkBehaviour
         _isAlive = false;
     }
 
+    private float _survivalSpeedMultiplier = 1f;
+    private bool _isSurvivalDowned = false;
+
+    public void ReviveMethod()
+    {
+        _isAlive = true;
+        _isSurvivalDowned = false;
+    }
+
+    public void SetSurvivalMoveSpeedMultiplier(float multiplier)
+    {
+        _survivalSpeedMultiplier = Mathf.Max(0.2f, multiplier);
+    }
+
+    public void SetSurvivalDowned(bool isDowned)
+    {
+        _isSurvivalDowned = isDowned;
+    }
+
     private void Update()
     {
         // 被弾ノックバック中、またはショットガンの反動ノックバック中は歩き/待機アニメの適用を一時停止
@@ -345,7 +364,8 @@ public class PlayerMove : Unity.Netcode.NetworkBehaviour
     {
 
         ////ベロシティを移動方向*スピードで直接変更
-        Vector2 targetVelocity = _moveDirection * _playerMoveSpeed * _chargeMoveMultiplier;
+        float downFactor = _isSurvivalDowned ? 0.35f : 1f;
+        Vector2 targetVelocity = _moveDirection * _playerMoveSpeed * _chargeMoveMultiplier * _survivalSpeedMultiplier * downFactor;
         if (_moveDirection != Vector2.zero)
         {
             _saveDirection = _rigidbody.linearVelocity;

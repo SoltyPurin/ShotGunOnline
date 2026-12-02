@@ -5,14 +5,15 @@ public class MiddleBossCharacterSpawner : NetworkBehaviour
 {
     #region protected]
     protected GameObject _spawnBoss = default;
+    public GameObject LastSpawnedBoss => _spawnBoss;
     #endregion
 
-    [SerializeField, Header("ƒXƒ|[ƒ“‚³‚¹‚éƒ{ƒX")]
+    [SerializeField, Header("ã‚¹ãƒãƒ¼ãƒ³ã•ã›ã‚‹ãƒœã‚¹")]
     private GameObject _spawnBossPrefab = default;
 
-    [SerializeField, Header("‰“oêŒãAG‹›‚Ì’†‚É¬‚º‚éH")]
+    [SerializeField, Header("åˆç™»å ´å¾Œã€é›‘é­šã®ä¸­ã«æ··ãœã‚‹ï¼Ÿ")]
     private bool _isSpawnWithZako = false;
-    [SerializeField, Header("(G‹›‚Ì’†‚É¬‚º‚éê‡)oŒ»Šm—¦")]
+    [SerializeField, Header("(é›‘é­šã®ä¸­ã«æ··ãœã‚‹å ´åˆ)å‡ºç¾ç¢ºç‡")]
     private int _spawnOdds = 10;
 
     public virtual void SpawnBoss()
@@ -38,8 +39,13 @@ public class MiddleBossCharacterSpawner : NetworkBehaviour
         {
             return;
         }
-        ZombiModeSummonEnemy[] summoner = FindObjectsByType<ZombiModeSummonEnemy>();
-        foreach(ZombiModeSummonEnemy useSummon in  summoner)
+        // SurvivalWaveConfig ã§æ•µãƒ†ãƒ¼ãƒ–ãƒ«ã‚’ç®¡ç†ã—ã¦ã„ã‚‹å ´åˆã¯ã‚·ãƒ¼ãƒ³å…¨ä½“æ¢ç´¢ã‚’è¡Œã‚ãªã„
+        if (SurvivalModeManager.Instance != null && SurvivalModeManager.Instance.WaveConfig != null)
+        {
+            return;
+        }
+        ZombiModeSummonEnemy[] summoner = FindObjectsByType<ZombiModeSummonEnemy>(FindObjectsSortMode.None);
+        foreach (ZombiModeSummonEnemy useSummon in summoner)
         {
             useSummon.AdditionBossInList(_spawnBossPrefab, _spawnOdds);
         }

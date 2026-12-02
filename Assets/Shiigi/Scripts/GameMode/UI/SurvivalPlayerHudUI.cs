@@ -8,7 +8,6 @@ using UnityEngine.UI;
 /// </summary>
 public class SurvivalPlayerHudUI : MonoBehaviour
 {
-    // ロビーUIの遺跡・真鍮・翡翠パレットと調和する8人分のスロットアクセントカラー
     private static readonly Color[] DefaultSlotColors =
     {
         new Color(0.94f, 0.42f, 0.35f, 1f), // P1: コーラルクリムゾン
@@ -29,31 +28,39 @@ public class SurvivalPlayerHudUI : MonoBehaviour
     [SerializeField] private bool _autoResizeCardsByPlayerCount = true;
     [SerializeField] private Color[] _slotAccentColors = DefaultSlotColors;
 
-    private readonly List<PlayerDamageKnockBack> _sortedPlayers = new List<PlayerDamageKnockBack>(8);
+    private readonly List<SurvivalPlayerAgent> _sortedAgents = new List<SurvivalPlayerAgent>(8);
     private int _boundPlayerCount;
 
     private void OnEnable()
     {
-        PlayerDamageKnockBack.OnActivePlayersChanged -= RefreshAllCards;
-        PlayerDamageKnockBack.OnActivePlayersChanged += RefreshAllCards;
-        PlayerDamageKnockBack.OnAnySurvivalHealthChanged -= HandleAnyHealthChanged;
-        PlayerDamageKnockBack.OnAnySurvivalHealthChanged += HandleAnyHealthChanged;
-        PlayerDamageKnockBack.OnAnySurvivalPlayerDied -= HandleAnyPlayerDied;
-        PlayerDamageKnockBack.OnAnySurvivalPlayerDied += HandleAnyPlayerDied;
+        SurvivalPlayerAgent.OnActiveAgentsChanged -= RefreshAllCards;
+        SurvivalPlayerAgent.OnActiveAgentsChanged += RefreshAllCards;
+
+        if (SurvivalModeManager.Instance != null)
+        {
+            SurvivalModeManager.Instance.OnPlayerHealthChanged -= HandleAnyHealthChanged;
+            SurvivalModeManager.Instance.OnPlayerHealthChanged += HandleAnyHealthChanged;
+            SurvivalModeManager.Instance.OnPlayerStatesChanged -= HandleAnyStateChanged;
+            SurvivalModeManager.Instance.OnPlayerStatesChanged += HandleAnyStateChanged;
+        }
 
         RefreshAllCards();
     }
 
     private void OnDisable()
     {
-        PlayerDamageKnockBack.OnActivePlayersChanged -= RefreshAllCards;
-        PlayerDamageKnockBack.OnAnySurvivalHealthChanged -= HandleAnyHealthChanged;
-        PlayerDamageKnockBack.OnAnySurvivalPlayerDied -= HandleAnyPlayerDied;
+        SurvivalPlayerAgent.OnActiveAgentsChanged -= RefreshAllCards;
+
+        if (SurvivalModeManager.Instance != null)
+        {
+            SurvivalModeManager.Instance.OnPlayerHealthChanged -= HandleAnyHealthChanged;
+            SurvivalModeManager.Instance.OnPlayerStatesChanged -= HandleAnyStateChanged;
+        }
     }
 
     private void Update()
     {
-        if (_boundPlayerCount != PlayerDamageKnockBack.ActivePlayers.Count)
+        if (_boundPlayerCount != SurvivalPlayerAgent.ActiveAgents.Count)
         {
             RefreshAllCards();
         }
@@ -74,20 +81,20 @@ public class SurvivalPlayerHudUI : MonoBehaviour
     {
         if (_playerCards == null || _playerCards.Length == 0) return;
 
-        _sortedPlayers.Clear();
-        var active = PlayerDamageKnockBack.ActivePlayers;
+        _sortedAgents.Clear();
+        var active = SurvivalPlayerAgent.ActiveAgents;
         for (int i = 0; i < active.Count; i++)
         {
             if (active[i] != null)
             {
-                _sortedPlayers.Add(active[i]);
+                _sortedAgents.Add(active[i]);
             }
         }
 
-        _sortedPlayers.Sort((a, b) => a.OwnerClientId.CompareTo(b.OwnerClientId));
-        _boundPlayerCount = _sortedPlayers.Count;
+        _sortedAgents.Sort((a, b) => a.OwnerClientId.CompareTo(b.OwnerClientId));
+        _boundPlayerCount = _sortedAgents.Count;
 
-        int displayCount = Mathf.Min(_sortedPlayers.Count, _playerCards.Length);
+        int displayCount = Mathf.Min(_sortedAgents.Count, _playerCards.Length);
 
         if (_autoResizeCardsByPlayerCount && displayCount > 0)
         {
@@ -121,7 +128,7 @@ public class SurvivalPlayerHudUI : MonoBehaviour
                 {
                     card.gameObject.SetActive(true);
                 }
-                card.BindPlayer(_sortedPlayers[i], i, accent);
+                card.BindPlayer(_sortedAgents[i], i, accent);
             }
             else
             {
@@ -134,14 +141,14 @@ public class SurvivalPlayerHudUI : MonoBehaviour
         }
     }
 
-    private void HandleAnyHealthChanged(PlayerDamageKnockBack player, int currentHp, int maxHp)
+    private void HandleAnyHealthChanged(ulong clientId, int currentHp, int maxHp)
     {
-        if (player == null || _playerCards == null) return;
+        if (_playerCards == null) return;
 
         for (int i = 0; i < _playerCards.Length; i++)
         {
             var card = _playerCards[i];
-            if (card != null && card.Target == player)
+            if (card != null && card.Target != null && card.Target.OwnerClientId == clientId)
             {
                 card.RefreshHealthImmediate(triggerDamageEffect: true);
                 return;
@@ -151,17 +158,15 @@ public class SurvivalPlayerHudUI : MonoBehaviour
         RefreshAllCards();
     }
 
-    private void HandleAnyPlayerDied(PlayerDamageKnockBack player)
+    private void HandleAnyStateChanged()
     {
-        if (player == null || _playerCards == null) return;
-
+        if (_playerCards == null) return;
         for (int i = 0; i < _playerCards.Length; i++)
         {
             var card = _playerCards[i];
-            if (card != null && card.Target == player)
+            if (card != null && card.gameObject.activeSelf && card.Target != null)
             {
-                card.RefreshHealthImmediate(triggerDamageEffect: true);
-                return;
+                card.RefreshHealthImmediate(triggerDamageEffect: false);
             }
         }
     }

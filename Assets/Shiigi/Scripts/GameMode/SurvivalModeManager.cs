@@ -1,17 +1,32 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using Unity.Netcode;
 using UnityEngine;
 
 /// <summary>
-/// MP_SurvivalMode シーンに直接配置し、サバイバルモード固有のルール（体力制・敵攻撃力・全滅終了・下部HP HUD）を管理するクラス。
-/// 通常モードのシーン（MP_GameScene）には配置しないため、シーン単位で完全に分離される。
+/// MP_SurvivalMode シーンに直接配置し、サバイバルモード全体の進行を統括するコーディネーター。
+/// 各責務（プレイヤー状態・蘇生・経験値・回復オーブ）は専用クラスへ分離して委譲する。
 /// </summary>
 public class SurvivalModeManager : MonoBehaviour
 {
     public static SurvivalModeManager Instance { get; private set; }
 
-    private const float AllDeadTransitionDelaySeconds = 1.5f;
+    private const string BestWavePrefsKey = "SurvivalBestWave";
+    private const string SyncStateMsg = "SurvivalSyncState";
+    private const string SyncPlayersMsg = "SurvivalSyncPlayers";
+    private const string PlayerRevivedMsg = "SurvivalPlayerRevived";
+    private const string ReportHitMsg = "SurvivalReportHit";
+    private const string RequestUpgradeMsg = "SurvivalRequestUpgrade";
+    private const string LevelUpMsg = "SurvivalLevelUp";
+    private const string OrbSpawnMsg = "SurvivalOrbSpawn";
+    private const string OrbCollectMsg = "SurvivalOrbCollect";
+    private const string ExpSoulSpawnMsg = "SurvivalExpSoulSpawn";
+    private const string ExpSoulCollectMsg = "SurvivalExpSoulCollect";
+    private const string BannerMsg = "SurvivalBanner";
+    private const string SwitchBgmMsg = "SurvivalSwitchBgm";
+    private const string ShowResultMsg = "SurvivalShowResult";
+    private const float AllDeadTransitionDelaySeconds = 4.5f;
 
     [Header("サバイバル基本ルール")]
     [Tooltip("プレイヤーの体力（HP）制を有効にするか")]
@@ -26,25 +41,169 @@ public class SurvivalModeManager : MonoBehaviour
     [Tooltip("制限時間（秒）。0 以下の場合は制限時間なし（全滅するまで継続）")]
     [Min(0f)] [SerializeField] private float _timeLimitSeconds = 0f;
 
+    [Header("ダウン・蘇生ルール")]
+    [SerializeField] private bool _enableReviveSystem = true;
+    [Min(1f)] [SerializeField] private float _reviveRadius = 2.6f;
+    [Min(0.5f)] [SerializeField] private float _reviveDurationSeconds = 2.5f;
+    [Min(5f)] [SerializeField] private float _bleedoutSeconds = 20f;
+
+    [Header("ウェーブ進行・敵テーブル設定（ScriptableObject）")]
+    [Tooltip("割り当てるとポップ間隔・ティアごとの敵種類・強さ倍率をこの設定アセットから制御する")]
+    [SerializeField] private SurvivalWaveConfig _waveConfig;
+
+    [Header("レベルアップ強化カタログ（ScriptableObject）")]
+    [Tooltip("Inspector でアップグレード項目を追加・調整するとランダム3択に自動反映される")]
+    [SerializeField] private SurvivalUpgradeCatalogConfig _upgradeCatalog;
+
+    [Header("敵ポップ制御・スケーリング（WaveConfig 未割り当て時のフォールバック）")]
+    [Tooltip("フィールド上に同時に存在できる敵の上限数")]
+    [Min(5)] [SerializeField] private int _maxAliveEnemies = 35;
+
+    [Tooltip("1回のポップで出現する敵の最大数")]
+    [Min(1)] [SerializeField] private int _maxEnemiesPerPop = 12;
+
+    [Tooltip("敵が湧く範囲の最大半径")]
+    [Min(4)] [SerializeField] private int _maxSpawnRadius = 12;
+
+    [Tooltip("敵ポップ間隔の最小値（秒）")]
+    [Min(1f)] [SerializeField] private float _minPopIntervalSeconds = 4.0f;
+
+    [Range(0f, 1f)] [SerializeField] private float _enemyHpScalingPerWave = 0.15f;
+    [Range(0f, 1f)] [SerializeField] private float _enemyDamageScalingPerWave = 0.10f;
+    [Range(0.3f, 1f)] [SerializeField] private float _soloEnemyHpMultiplier = 0.75f;
+
+    [Header("経験値・レベルアップ強化")]
+    [Min(1)] [SerializeField] private int _baseExpToNextLevel = 5;
+    [Min(0)] [SerializeField] private int _expIncreasePerLevel = 3;
+    [Min(1)] [SerializeField] private int _expNormalEnemy = 1;
+    [Min(1)] [SerializeField] private int _expMiddleBoss = 5;
+    [Min(1)] [SerializeField] private int _expBoss = 12;
+    [Min(0)] [SerializeField] private int _levelUpHealAmount = 15;
+
+    [Header("経験値ソウルドロップ")]
+    [Min(0.5f)] [SerializeField] private float _expSoulPickupRadius = 1.6f;
+    [Tooltip("経験値ソウルが消滅するまでの時間（秒）")]
+    [Min(2f)] [SerializeField] private float _expSoulLifetimeSeconds = 12.0f;
+    [Tooltip("未指定の場合は自動で光るソウル画像を生成する")]
+    [SerializeField] private Sprite _expSoulSprite;
+
+    [Header("回復オーブ")]
+    [Range(0f, 1f)] [SerializeField] private float _normalEnemyOrbChance = 0.15f;
+    [Min(1)] [SerializeField] private int _healOrbAmount = 20;
+    [Min(0.5f)] [SerializeField] private float _healOrbPickupRadius = 1.5f;
+
     [Header("敵の種類・攻撃ごとのデフォルト攻撃力")]
     [SerializeField] private SurvivalDamageTable _damageTable = SurvivalDamageTable.Default;
 
-    [Header("シーン内参照")]
-    [Tooltip("シーン内の WaveManager（ZombiModeSequence を再生）")]
-    [SerializeField] private WaveManager _waveManager;
+    [Header("BGM設定（BGMManager のプレイリスト番号）")]
+    [SerializeField] private int _normalBgmIndex = 0;
+    [SerializeField] private int _bossBgmIndex = 1;
 
-    [Tooltip("シーン内の画面下部マルチプレイヤーHP HUD（最大8人分）")]
+    [Header("シーン内参照")]
+    [SerializeField] private WaveManager _waveManager;
     [SerializeField] private SurvivalPlayerHudUI _playerHudUI;
+    [SerializeField] private SurvivalWaveHudUI _waveHudUI;
+    [SerializeField] private SurvivalUpgradePanelUI _upgradePanelUI;
+    [SerializeField] private SurvivalResultOverlayUI _resultOverlayUI;
+
+    private readonly Dictionary<ulong, SurvivalPlayerState> _playerStates = new Dictionary<ulong, SurvivalPlayerState>();
+    private readonly SurvivalReviveSystem _reviveSystem = new SurvivalReviveSystem();
+    private readonly SurvivalHealOrbSystem _healOrbSystem = new SurvivalHealOrbSystem();
+    private readonly SurvivalExpSoulSystem _expSoulSystem = new SurvivalExpSoulSystem();
+    private SurvivalExperienceSystem _experienceSystem;
 
     private bool _isGameActive;
     private bool _hasTriggeredAllDeadEnd;
+    private bool _hasInitialWavePopped;
     private Coroutine _endCoroutine;
+
+    private int _currentWaveNumber = 1;
+    private int _bestWaveNumber = 1;
+    private float _popRemainingSeconds = 5f;
+    private float _popIntervalSeconds = 5f;
+    private bool _isSpawnerPaused;
+    private bool _isWaitingForStartBanner;
+    private float _startBannerDelayRemaining;
+    private bool _isWaitingForClearAll;
+    private int _aliveEnemyCount;
+    private float _lastSyncSendTime;
+    private float _lastPlayerSyncSendTime;
+    private bool _playerStatesDirty;
+    private readonly Queue<int> _pendingLevelUpChoices = new Queue<int>();
+    private readonly Dictionary<int, int> _localUpgradeStacks = new Dictionary<int, int>();
+    private readonly List<GameObject> _activeTrackedBosses = new List<GameObject>();
+    private bool _isPlayingBossBgm;
+    private BGMControl_Ver2 _bgmControl;
+    private bool _messagingRegistered;
 
     public bool EnablePlayerHealth => _enablePlayerHealth;
     public int MaxPlayerHealth => Mathf.Max(1, _maxPlayerHealth);
     public bool EndOnAllPlayersDead => _endOnAllPlayersDead;
     public float TimeLimitSeconds => _timeLimitSeconds;
     public SurvivalDamageTable DamageTable => _damageTable;
+
+    public bool EnableReviveSystem => _enableReviveSystem;
+    public float ReviveRadius => _reviveRadius;
+    public float ReviveDurationSeconds => _reviveDurationSeconds;
+    public float BleedoutSeconds => _bleedoutSeconds;
+
+    public SurvivalWaveConfig WaveConfig => _waveConfig;
+    public int MaxAliveEnemies => _waveConfig != null ? CurrentResolvedTier.MaxAliveEnemies : _maxAliveEnemies;
+    public int MaxEnemiesPerPop => _waveConfig != null ? CurrentResolvedTier.MaxEnemiesPerPop : _maxEnemiesPerPop;
+    public int MaxSpawnRadius => _waveConfig != null ? CurrentResolvedTier.SpawnRadius : _maxSpawnRadius;
+    public float MinPopIntervalSeconds => _minPopIntervalSeconds;
+
+    public int CurrentWaveNumber => _currentWaveNumber;
+    public int BestWaveNumber => _bestWaveNumber;
+    public bool IsSpawnerPaused => _isSpawnerPaused;
+    public bool IsWaitingForStartBanner => _isWaitingForStartBanner;
+    public int CurrentTierLevel => _waveConfig != null
+        ? _waveConfig.EvaluateForPopCount(Mathf.Max(0, _currentWaveNumber - 1)).TierLevel
+        : (Mathf.Max(0, _currentWaveNumber - 1) / 5) + 1;
+
+    public SurvivalResolvedTier CurrentResolvedTier => _waveConfig != null
+        ? _waveConfig.EvaluateForPopCount(Mathf.Max(0, _currentWaveNumber - 1))
+        : new SurvivalResolvedTier
+        {
+            TierLevel = CurrentTierLevel,
+            TierName = $"TIER {CurrentTierLevel}",
+            PopIntervalSeconds = Mathf.Max(_minPopIntervalSeconds, 5f),
+            MaxEnemiesPerPop = _maxEnemiesPerPop,
+            MaxAliveEnemies = _maxAliveEnemies,
+            SpawnRadius = _maxSpawnRadius,
+            EnemyHpMultiplier = 1f + Mathf.Max(0, _currentWaveNumber - 1) * _enemyHpScalingPerWave,
+            EnemyDamageMultiplier = 1f + Mathf.Max(0, _currentWaveNumber - 1) * _enemyDamageScalingPerWave,
+            EnemyTable = null,
+        };
+    public int CurrentLevel
+    {
+        get
+        {
+            var localAgent = SurvivalPlayerAgent.FindLocalAgent();
+            var st = localAgent != null ? GetPlayerState(localAgent.OwnerClientId) : null;
+            return st != null ? st.Level : 1;
+        }
+    }
+
+    public int CurrentExp
+    {
+        get
+        {
+            var localAgent = SurvivalPlayerAgent.FindLocalAgent();
+            var st = localAgent != null ? GetPlayerState(localAgent.OwnerClientId) : null;
+            return st != null ? st.Exp : 0;
+        }
+    }
+
+    public int ExpToNextLevel
+    {
+        get
+        {
+            var localAgent = SurvivalPlayerAgent.FindLocalAgent();
+            var st = localAgent != null ? GetPlayerState(localAgent.OwnerClientId) : null;
+            return st != null ? st.ExpToNextLevel : _baseExpToNextLevel;
+        }
+    }
 
     public ZombiWave ActiveSurvivalWave =>
         _waveManager != null && _waveManager.CurrentStageInstance != null
@@ -53,6 +212,13 @@ public class SurvivalModeManager : MonoBehaviour
 
     public event Action<SurvivalModeManager> OnSurvivalStarted;
     public event Action<SurvivalModeManager> OnAllPlayersDead;
+    public event Action OnPlayerStatesChanged;
+    public event Action<ulong, int, int> OnPlayerHealthChanged;
+
+    private bool IsServerAuthority =>
+        NetworkManager.Singleton == null ||
+        !NetworkManager.Singleton.IsListening ||
+        NetworkManager.Singleton.IsServer;
 
     private void Awake()
     {
@@ -71,33 +237,41 @@ public class SurvivalModeManager : MonoBehaviour
             _waveManager = FindAnyObjectByType<WaveManager>();
         }
 
+        _experienceSystem = new SurvivalExperienceSystem(
+            _baseExpToNextLevel,
+            _expIncreasePerLevel,
+            _expNormalEnemy,
+            _expMiddleBoss,
+            _expBoss);
+
+        _bestWaveNumber = Mathf.Max(1, PlayerPrefs.GetInt(BestWavePrefsKey, 1));
         ApplyScoreDataSurvivalFlag(true);
 
-        // 開始ムービー中は下部HP HUDを非表示にし、ゲームプレイ開始時に表示する
-        if (_playerHudUI != null)
-        {
-            _playerHudUI.gameObject.SetActive(false);
-        }
+        if (_playerHudUI != null) _playerHudUI.gameObject.SetActive(false);
+        if (_waveHudUI != null) _waveHudUI.gameObject.SetActive(false);
     }
 
     private void OnEnable()
     {
-        PlayerDamageKnockBack.OnAnySurvivalPlayerDied -= HandleAnyPlayerDied;
-        PlayerDamageKnockBack.OnAnySurvivalPlayerDied += HandleAnyPlayerDied;
-        PlayerDamageKnockBack.OnActivePlayersChanged -= HandleActivePlayersChanged;
-        PlayerDamageKnockBack.OnActivePlayersChanged += HandleActivePlayersChanged;
+        SurvivalPlayerAgent.OnActiveAgentsChanged -= HandleActiveAgentsChanged;
+        SurvivalPlayerAgent.OnActiveAgentsChanged += HandleActiveAgentsChanged;
+        ZombiModeSummonEnemy.OnAnyPopped -= HandleEnemyPopped;
+        ZombiModeSummonEnemy.OnAnyPopped += HandleEnemyPopped;
+        RegisterNetworkMessages();
     }
 
     private void OnDisable()
     {
-        PlayerDamageKnockBack.OnAnySurvivalPlayerDied -= HandleAnyPlayerDied;
-        PlayerDamageKnockBack.OnActivePlayersChanged -= HandleActivePlayersChanged;
+        SurvivalPlayerAgent.OnActiveAgentsChanged -= HandleActiveAgentsChanged;
+        ZombiModeSummonEnemy.OnAnyPopped -= HandleEnemyPopped;
+        UnregisterNetworkMessages();
     }
 
     private void OnDestroy()
     {
-        PlayerDamageKnockBack.OnAnySurvivalPlayerDied -= HandleAnyPlayerDied;
-        PlayerDamageKnockBack.OnActivePlayersChanged -= HandleActivePlayersChanged;
+        SurvivalPlayerAgent.OnActiveAgentsChanged -= HandleActiveAgentsChanged;
+        ZombiModeSummonEnemy.OnAnyPopped -= HandleEnemyPopped;
+        UnregisterNetworkMessages();
 
         if (_endCoroutine != null)
         {
@@ -105,32 +279,179 @@ public class SurvivalModeManager : MonoBehaviour
             _endCoroutine = null;
         }
 
+        _healOrbSystem.ClearAllLocalViews();
+        _expSoulSystem.ClearAllLocalViews();
         if (Instance == this)
         {
             Instance = null;
         }
     }
 
+    #region プレイヤー状態クエリ・操作API
+    public SurvivalPlayerState GetPlayerState(ulong clientId)
+    {
+        return _playerStates.TryGetValue(clientId, out var state) ? state : null;
+    }
+
+    public SurvivalPlayerState EnsurePlayerState(ulong clientId)
+    {
+        if (!_playerStates.TryGetValue(clientId, out var state))
+        {
+            state = new SurvivalPlayerState(clientId, MaxPlayerHealth, _bleedoutSeconds, _baseExpToNextLevel);
+            _playerStates[clientId] = state;
+        }
+        return state;
+    }
+
+    public bool IsPlayerIncapacitated(ulong clientId)
+    {
+        return _playerStates.TryGetValue(clientId, out var state) && state.IsIncapacitated;
+    }
+
+    public int GetTotalTeamKills()
+    {
+        int total = 0;
+        foreach (var kv in _playerStates)
+        {
+            total += kv.Value.Stats.Kills;
+        }
+        return total;
+    }
+
+    public float GetPlayerAttackMultiplier(GameObject attackerObject)
+    {
+        if (attackerObject == null) return 1f;
+        if (attackerObject.TryGetComponent<SurvivalPlayerAgent>(out var agent))
+        {
+            var state = GetPlayerState(agent.OwnerClientId);
+            if (state != null) return state.Upgrades.AttackMultiplier;
+        }
+        else if (attackerObject.TryGetComponent<NetworkObject>(out var netObj))
+        {
+            var state = GetPlayerState(netObj.OwnerClientId);
+            if (state != null) return state.Upgrades.AttackMultiplier;
+        }
+        return 1f;
+    }
+
+    public void RecordPlayerKillServer(GameObject attackerObject)
+    {
+        if (!IsServerAuthority || !_isGameActive || _hasTriggeredAllDeadEnd || attackerObject == null) return;
+
+        ulong clientId = 0UL;
+        if (attackerObject.TryGetComponent<SurvivalPlayerAgent>(out var agent))
+        {
+            clientId = agent.OwnerClientId;
+        }
+        else if (attackerObject.TryGetComponent<NetworkObject>(out var netObj))
+        {
+            clientId = netObj.OwnerClientId;
+        }
+        else
+        {
+            return;
+        }
+
+        var state = EnsurePlayerState(clientId);
+        state.Stats.Kills++;
+        _playerStatesDirty = true;
+    }
+
+    /// <summary>
+    /// PlayerDamageKnockBack から呼ばれる被弾通知。ダメージ計算とサーバー権威適用を行う。
+    /// </summary>
+    public void ReportPlayerHit(ulong clientId, GameObject collision, EnemyAttackType attackTypeHint)
+    {
+        if (!_enablePlayerHealth || !_isGameActive || _hasTriggeredAllDeadEnd) return;
+        if (IsPlayerIncapacitated(clientId)) return;
+
+        int baseDamage = SurvivalDamageResolver.ResolveDamage(collision, attackTypeHint, _damageTable);
+        int damageAmount = Mathf.Max(1, Mathf.RoundToInt(baseDamage * GetEnemyDamageMultiplier()));
+
+        if (IsServerAuthority)
+        {
+            ApplyPlayerDamageServer(clientId, damageAmount);
+        }
+        else
+        {
+            SendReportHitToServer(damageAmount);
+        }
+    }
+
+    public float GetEnemyHpMultiplier()
+    {
+        int playerCount = Mathf.Max(1, SurvivalPlayerAgent.ActiveAgents.Count);
+        float soloScale = _waveConfig != null ? _waveConfig.SoloEnemyHpMultiplier : _soloEnemyHpMultiplier;
+        float playerScale = playerCount == 1 ? soloScale : 1f;
+
+        if (_waveConfig != null)
+        {
+            return CurrentResolvedTier.EnemyHpMultiplier * playerScale;
+        }
+
+        float waveMul = 1f + Mathf.Max(0, _currentWaveNumber - 1) * _enemyHpScalingPerWave;
+        return waveMul * playerScale;
+    }
+
+    public float GetEnemyDamageMultiplier()
+    {
+        if (_waveConfig != null)
+        {
+            return CurrentResolvedTier.EnemyDamageMultiplier;
+        }
+        return 1f + Mathf.Max(0, _currentWaveNumber - 1) * _enemyDamageScalingPerWave;
+    }
+    #endregion
+
+    #region ゲーム開始・フレーム更新
     /// <summary>
     /// MP_GameManager から開始ムービー終了時にサーバー側で呼ばれる。
     /// </summary>
     public void OnGameplayStartServer()
     {
+        RegisterNetworkMessages();
         ApplyScoreDataSurvivalFlag(true);
         _isGameActive = true;
         _hasTriggeredAllDeadEnd = false;
+        _hasInitialWavePopped = false;
+        _currentWaveNumber = 1;
+        _experienceSystem.Reset();
+        _pendingLevelUpChoices.Clear();
+        _localUpgradeStacks.Clear();
+        _activeTrackedBosses.Clear();
+        _isPlayingBossBgm = false;
+        _healOrbSystem.ResetServer();
+        _expSoulSystem.ResetServer();
+        _expSoulSystem.ClearAllLocalViews();
+
+        AttachAgentsToExistingPlayers();
+
+        _isWaitingForStartBanner = true;
+        _startBannerDelayRemaining = SurvivalWaveHudUI.BannerTotalDuration;
+        _popIntervalSeconds = CurrentResolvedTier.PopIntervalSeconds;
+        _popRemainingSeconds = _popIntervalSeconds;
 
         if (_enablePlayerHealth)
         {
-            var players = PlayerDamageKnockBack.ActivePlayers;
-            for (int i = 0; i < players.Count; i++)
+            var agents = SurvivalPlayerAgent.ActiveAgents;
+            for (int i = 0; i < agents.Count; i++)
             {
-                if (players[i] != null)
-                {
-                    players[i].InitializeSurvivalHealthServer(MaxPlayerHealth);
-                }
+                var agent = agents[i];
+                if (agent == null) continue;
+                var state = EnsurePlayerState(agent.OwnerClientId);
+                state.Reset(MaxPlayerHealth, _bleedoutSeconds, _baseExpToNextLevel);
+                agent.ApplyState(state);
             }
         }
+
+        UpdateBestWaveIfHigher(_currentWaveNumber);
+        BroadcastSyncState();
+        BroadcastPlayerStates();
+        OnPlayerStatesChanged?.Invoke();
+
+        string startTitle = _waveConfig != null ? _waveConfig.StartBannerTitle : "サバイバル スタート";
+        string startSub = _waveConfig != null ? _waveConfig.StartBannerSubTitle : "TIER 1";
+        ShowBannerAllServer(startTitle, startSub, 0);
     }
 
     /// <summary>
@@ -138,8 +459,20 @@ public class SurvivalModeManager : MonoBehaviour
     /// </summary>
     public void OnGameplayStartClient()
     {
+        RegisterNetworkMessages();
         ApplyScoreDataSurvivalFlag(true);
         _isGameActive = true;
+
+        AttachAgentsToExistingPlayers();
+        var agents = SurvivalPlayerAgent.ActiveAgents;
+        for (int i = 0; i < agents.Count; i++)
+        {
+            if (agents[i] != null)
+            {
+                var state = EnsurePlayerState(agents[i].OwnerClientId);
+                agents[i].ApplyState(state);
+            }
+        }
 
         if (_enablePlayerHealth && _playerHudUI != null)
         {
@@ -147,49 +480,608 @@ public class SurvivalModeManager : MonoBehaviour
             _playerHudUI.RefreshAllCards();
         }
 
+        if (_waveHudUI != null)
+        {
+            _waveHudUI.gameObject.SetActive(true);
+            RefreshWaveHudLocal();
+        }
+
         OnSurvivalStarted?.Invoke(this);
     }
 
-    private void HandleAnyPlayerDied(PlayerDamageKnockBack deadPlayer)
+    private void AttachAgentsToExistingPlayers()
     {
+        var knockbacks = FindObjectsByType<PlayerDamageKnockBack>(FindObjectsSortMode.None);
+        for (int i = 0; i < knockbacks.Length; i++)
+        {
+            if (knockbacks[i] != null)
+            {
+                SurvivalPlayerAgent.EnsureAttached(knockbacks[i].gameObject);
+            }
+        }
+    }
+
+    private void Update()
+    {
+        if (!_isGameActive || _hasTriggeredAllDeadEnd) return;
+
+        if (IsServerAuthority)
+        {
+            if (_isWaitingForStartBanner)
+            {
+                _startBannerDelayRemaining -= Time.deltaTime;
+                if (_startBannerDelayRemaining <= 0f)
+                {
+                    _isWaitingForStartBanner = false;
+                    BroadcastSyncState();
+                }
+            }
+
+            var primary = ZombiModeSummonEnemy.Primary;
+            if (primary != null)
+            {
+                _popRemainingSeconds = primary.PopRemainingSeconds;
+                _popIntervalSeconds = primary.PopIntervalSeconds;
+                _isSpawnerPaused = primary.IsSpawnStopped;
+                _isWaitingForClearAll = primary.IsWaitingForClearAll;
+                _aliveEnemyCount = ZombiModeSummonEnemy.AliveSpawnedCount;
+            }
+
+            if (_enableReviveSystem && _enablePlayerHealth)
+            {
+                bool reviveChanged = _reviveSystem.Tick(
+                    Time.deltaTime,
+                    _reviveRadius,
+                    _reviveDurationSeconds,
+                    _bleedoutSeconds,
+                    SurvivalPlayerAgent.ActiveAgents,
+                    GetPlayerState,
+                    HandlePlayerRevivedServer,
+                    HandlePlayerBledOutServer);
+
+                if (reviveChanged)
+                {
+                    _playerStatesDirty = true;
+                }
+            }
+
+            _expSoulSystem.TickServer(
+                _expSoulPickupRadius,
+                _expSoulLifetimeSeconds,
+                SurvivalPlayerAgent.ActiveAgents,
+                GetPlayerState,
+                HandleExpSoulCollectedServer,
+                HandleExpSoulExpiredServer);
+
+            if (Time.unscaledTime - _lastSyncSendTime >= 0.25f)
+            {
+                BroadcastSyncState();
+            }
+
+            if (_playerStatesDirty && Time.unscaledTime - _lastPlayerSyncSendTime >= 0.08f)
+            {
+                ApplyAllAgentStatesLocal();
+                BroadcastPlayerStates();
+                OnPlayerStatesChanged?.Invoke();
+            }
+
+            UpdateBossBgmReturnOnServer();
+        }
+        else
+        {
+            if (!_isSpawnerPaused && !_isWaitingForStartBanner)
+            {
+                _popRemainingSeconds = Mathf.Max(0f, _popRemainingSeconds - Time.deltaTime);
+            }
+        }
+
+        RefreshWaveHudLocal();
+    }
+    #endregion
+
+    #region サーバー側ゲームロジック（ダメージ・回復・蘇生・強化・経験値・オーブ）
+    private void ApplyPlayerDamageServer(ulong clientId, int damageAmount)
+    {
+        if (!IsServerAuthority || !_enablePlayerHealth) return;
+        var state = EnsurePlayerState(clientId);
+        if (state.IsIncapacitated) return;
+
+        state.ApplyDamage(damageAmount);
+
+        if (state.CurrentHp <= 0)
+        {
+            bool hasStandingAlly = _reviveSystem.HasOtherStandingAlly(
+                clientId,
+                SurvivalPlayerAgent.ActiveAgents,
+                GetPlayerState);
+
+            if (_enableReviveSystem && hasStandingAlly)
+            {
+                state.ReviveProgress = 0f;
+                state.BleedoutRemaining = _bleedoutSeconds;
+                state.IsDowned = true;
+            }
+            else
+            {
+                state.IsDead = true;
+            }
+        }
+
+        ApplyAgentStateLocal(clientId, state);
+        OnPlayerHealthChanged?.Invoke(clientId, state.CurrentHp, state.MaxHp);
+        OnPlayerStatesChanged?.Invoke();
+        BroadcastPlayerStates();
+
+        if (state.IsIncapacitated)
+        {
+            EvaluateAllPlayersDeadOnServer();
+        }
+    }
+
+    private readonly List<SurvivalPlayerState> _allStatesBuffer = new List<SurvivalPlayerState>(8);
+
+    private void ApplyPlayerUpgradeIndexServer(ulong clientId, int upgradeIndex)
+    {
+        if (!IsServerAuthority || !_enablePlayerHealth) return;
+
+        if (_upgradeCatalog != null && _upgradeCatalog.Upgrades != null && _upgradeCatalog.Upgrades.Count > 0)
+        {
+            ISurvivalUpgradeEffect effect = _upgradeCatalog.FindByIndex(upgradeIndex);
+            if (effect == null) return;
+
+            var targetState = EnsurePlayerState(clientId);
+            var targetAgent = SurvivalPlayerAgent.FindByClientId(clientId);
+
+            _allStatesBuffer.Clear();
+            var agents = SurvivalPlayerAgent.ActiveAgents;
+            for (int i = 0; i < agents.Count; i++)
+            {
+                if (agents[i] != null)
+                {
+                    _allStatesBuffer.Add(EnsurePlayerState(agents[i].OwnerClientId));
+                }
+            }
+
+            var context = new SurvivalUpgradeContext(
+                clientId,
+                targetState,
+                targetAgent,
+                _allStatesBuffer,
+                NotifyPlayerHealthChangedServer);
+
+            effect.Apply(context);
+
+            ApplyAllAgentStatesLocal();
+            OnPlayerStatesChanged?.Invoke();
+            BroadcastPlayerStates();
+            return;
+        }
+
+        if (Enum.IsDefined(typeof(SurvivalUpgradeKind), upgradeIndex))
+        {
+            ApplyPlayerUpgradeServer(clientId, (SurvivalUpgradeKind)upgradeIndex);
+        }
+    }
+
+    private void NotifyPlayerHealthChangedServer(ulong clientId)
+    {
+        var st = GetPlayerState(clientId);
+        if (st != null)
+        {
+            OnPlayerHealthChanged?.Invoke(clientId, st.CurrentHp, st.MaxHp);
+        }
+    }
+
+    private void ApplyPlayerUpgradeServer(ulong clientId, SurvivalUpgradeKind kind)
+    {
+        if (!IsServerAuthority || !_enablePlayerHealth) return;
+        var state = EnsurePlayerState(clientId);
+        int prevHp = state.CurrentHp;
+        int prevMax = state.MaxHp;
+
+        state.ApplyUpgrade(kind);
+        ApplyAgentStateLocal(clientId, state);
+
+        if (state.CurrentHp != prevHp || state.MaxHp != prevMax)
+        {
+            OnPlayerHealthChanged?.Invoke(clientId, state.CurrentHp, state.MaxHp);
+        }
+        OnPlayerStatesChanged?.Invoke();
+        BroadcastPlayerStates();
+    }
+
+    private void HandlePlayerRevivedServer(ulong clientId)
+    {
+        var state = EnsurePlayerState(clientId);
+        ApplyAgentStateLocal(clientId, state);
+        var agent = SurvivalPlayerAgent.FindByClientId(clientId);
+        agent?.OnRevivedEffect(2.0f);
+
+        OnPlayerHealthChanged?.Invoke(clientId, state.CurrentHp, state.MaxHp);
+        OnPlayerStatesChanged?.Invoke();
+        BroadcastPlayerStates();
+        BroadcastPlayerRevived(clientId);
+    }
+
+    private void HandlePlayerBledOutServer(ulong clientId)
+    {
+        var state = EnsurePlayerState(clientId);
+        ApplyAgentStateLocal(clientId, state);
+        OnPlayerStatesChanged?.Invoke();
+        BroadcastPlayerStates();
         EvaluateAllPlayersDeadOnServer();
     }
 
-    private void HandleActivePlayersChanged()
+    private void HandleHealOrbCollectedServer(ulong collectorClientId, int orbId)
     {
-        EvaluateAllPlayersDeadOnServer();
+        var state = EnsurePlayerState(collectorClientId);
+        if (state.Heal(_healOrbAmount))
+        {
+            OnPlayerHealthChanged?.Invoke(collectorClientId, state.CurrentHp, state.MaxHp);
+            OnPlayerStatesChanged?.Invoke();
+            BroadcastPlayerStates();
+        }
+        BroadcastOrbCollect(orbId);
+    }
+
+    private void HandleEnemyPopped(ZombiModeSummonEnemy spawner)
+    {
+        if (!_isGameActive || _hasTriggeredAllDeadEnd || !IsServerAuthority) return;
+        if (spawner != ZombiModeSummonEnemy.Primary) return;
+
+        int previousTier = CurrentTierLevel;
+        if (!_hasInitialWavePopped)
+        {
+            // 初回ポップは WAVE 01 の敵出現として扱い、ウェーブ番号を 1 のまま維持する
+            _hasInitialWavePopped = true;
+        }
+        else
+        {
+            _currentWaveNumber++;
+        }
+        int nextTier = CurrentTierLevel;
+
+        spawner.ApplySurvivalWaveConfigIfPresent();
+        _popRemainingSeconds = spawner.PopRemainingSeconds;
+        _popIntervalSeconds = spawner.PopIntervalSeconds;
+        _isSpawnerPaused = spawner.IsSpawnStopped;
+        _isWaitingForClearAll = spawner.IsWaitingForClearAll;
+        _aliveEnemyCount = ZombiModeSummonEnemy.AliveSpawnedCount;
+        UpdateBestWaveIfHigher(_currentWaveNumber);
+
+        if (nextTier > previousTier)
+        {
+            string tierTitle = CurrentResolvedTier.TierName;
+            string tierSub = _waveConfig != null ? _waveConfig.TierUpBannerSubTitle : "てきがつよくなった!";
+            ShowBannerAllServer(tierTitle, tierSub, 1);
+        }
+
+        ActiveSurvivalWave?.SpawnBossesForWave(_currentWaveNumber);
+        BroadcastSyncState();
+    }
+
+    public void NotifyBossSpawnedServer(bool isMainBoss, GameObject spawnedBoss = null)
+    {
+        if (!_isGameActive || _hasTriggeredAllDeadEnd || !IsServerAuthority) return;
+        string title = isMainBoss
+            ? (_waveConfig != null ? _waveConfig.BossBannerTitle : "ボス しゅつげん!")
+            : (_waveConfig != null ? _waveConfig.MiddleBossBannerTitle : "ちゅうボス しゅつげん!");
+        string sub = $"WAVE {_currentWaveNumber:00}";
+        ShowBannerAllServer(title, sub, 2);
+
+        if (spawnedBoss != null && !_activeTrackedBosses.Contains(spawnedBoss))
+        {
+            _activeTrackedBosses.Add(spawnedBoss);
+        }
+
+        if (!_isPlayingBossBgm)
+        {
+            _isPlayingBossBgm = true;
+            SwitchBgmAllServer(_bossBgmIndex);
+        }
+    }
+
+    private void UpdateBossBgmReturnOnServer()
+    {
+        if (!_isPlayingBossBgm) return;
+
+        for (int i = _activeTrackedBosses.Count - 1; i >= 0; i--)
+        {
+            if (_activeTrackedBosses[i] == null)
+            {
+                _activeTrackedBosses.RemoveAt(i);
+            }
+        }
+
+        if (_activeTrackedBosses.Count == 0)
+        {
+            _isPlayingBossBgm = false;
+            SwitchBgmAllServer(_normalBgmIndex);
+        }
+    }
+
+    private void SwitchBgmAllServer(int bgmIndex)
+    {
+        SwitchBgmLocal(bgmIndex);
+        BroadcastSwitchBgm(bgmIndex);
+    }
+
+    private void SwitchBgmLocal(int bgmIndex)
+    {
+        if (_bgmControl == null)
+        {
+            var bgmObj = GameObject.FindGameObjectWithTag("BGMManager");
+            if (bgmObj != null)
+            {
+                _bgmControl = bgmObj.GetComponent<BGMControl_Ver2>();
+            }
+            if (_bgmControl == null)
+            {
+                _bgmControl = FindAnyObjectByType<BGMControl_Ver2>();
+            }
+        }
+
+        _bgmControl?.PlayBgmIfDifferent(bgmIndex);
+    }
+
+    private void ShowBannerAllServer(string title, string subTitle, int styleType)
+    {
+        _waveHudUI?.ShowCenterBanner(title, subTitle, styleType);
+        BroadcastBanner(title, subTitle, styleType);
+    }
+
+    public void SpawnExpSoulServer(Vector3 position, EnemyType enemyType)
+    {
+        if (!_isGameActive || _hasTriggeredAllDeadEnd || !IsServerAuthority) return;
+        int expValue = _experienceSystem.GetExpForEnemy(enemyType);
+        int soulId = _expSoulSystem.SpawnServer(position, expValue, _expSoulLifetimeSeconds, _expSoulSprite, out int removedOldestId);
+        if (removedOldestId > 0)
+        {
+            BroadcastExpSoulCollect(removedOldestId, ulong.MaxValue);
+        }
+        BroadcastExpSoulSpawn(soulId, position, expValue);
+    }
+
+    private void HandleExpSoulCollectedServer(ulong collectorClientId, int soulId, int expValue)
+    {
+        PlaySoulPickupFeedbackLocal(collectorClientId);
+        BroadcastExpSoulCollect(soulId, collectorClientId);
+
+        // 拾ったプレイヤー本人の経験値だけを加算し、レベルアップ選択もその本人にのみ表示する
+        var state = EnsurePlayerState(collectorClientId);
+        state.AddExperience(expValue, _baseExpToNextLevel, _expIncreasePerLevel, newLevel =>
+        {
+            HandlePlayerLevelUpReachedServer(collectorClientId, newLevel);
+        });
+
+        BroadcastPlayerStates();
+        OnPlayerStatesChanged?.Invoke();
+    }
+
+    private void HandleExpSoulExpiredServer(int soulId)
+    {
+        BroadcastExpSoulCollect(soulId, ulong.MaxValue);
+    }
+
+    private void HandlePlayerLevelUpReachedServer(ulong clientId, int newLevel)
+    {
+        var nm = NetworkManager.Singleton;
+        bool isHostLocal = nm == null || !nm.IsListening || clientId == nm.LocalClientId;
+        if (isHostLocal)
+        {
+            EnqueueLevelUpChoiceLocally(newLevel);
+        }
+        else
+        {
+            SendLevelUpToClient(clientId, newLevel);
+        }
+    }
+
+    private void PlaySoulPickupFeedbackLocal(ulong collectorClientId)
+    {
+        if (collectorClientId == ulong.MaxValue) return;
+        var agent = SurvivalPlayerAgent.FindByClientId(collectorClientId);
+        if (agent == null) return;
+        var se = agent.GetComponent<PlayerSEControlScript>();
+        se?.PlayGetSoulSE();
+    }
+
+    public void AddExperienceServer(EnemyType enemyType)
+    {
+        if (!_isGameActive || _hasTriggeredAllDeadEnd || !IsServerAuthority) return;
+
+        bool leveledUp = _experienceSystem.AddExperience(enemyType, HandleLevelUpReachedServer);
+        if (leveledUp)
+        {
+            BroadcastSyncState();
+            BroadcastPlayerStates();
+        }
+    }
+
+    private void HandleLevelUpReachedServer(int newLevel)
+    {
+        HealAndReviveOnLevelUpServer();
+        EnqueueLevelUpChoiceLocally(newLevel);
+        BroadcastLevelUp(newLevel);
+    }
+
+    private void HealAndReviveOnLevelUpServer()
+    {
+        var agents = SurvivalPlayerAgent.ActiveAgents;
+        for (int i = 0; i < agents.Count; i++)
+        {
+            var agent = agents[i];
+            if (agent == null) continue;
+            var state = EnsurePlayerState(agent.OwnerClientId);
+
+            if (state.IsIncapacitated)
+            {
+                state.Revive(0.5f, _bleedoutSeconds);
+                agent.ApplyState(state);
+                agent.OnRevivedEffect(2.0f);
+                BroadcastPlayerRevived(agent.OwnerClientId);
+                OnPlayerHealthChanged?.Invoke(agent.OwnerClientId, state.CurrentHp, state.MaxHp);
+            }
+            else if (_levelUpHealAmount > 0 && state.Heal(_levelUpHealAmount))
+            {
+                OnPlayerHealthChanged?.Invoke(agent.OwnerClientId, state.CurrentHp, state.MaxHp);
+            }
+        }
+        OnPlayerStatesChanged?.Invoke();
+    }
+
+    private void EnqueueLevelUpChoiceLocally(int levelReached)
+    {
+        _pendingLevelUpChoices.Enqueue(levelReached);
+        TryShowNextPendingUpgradeChoice();
+    }
+
+    private void TryShowNextPendingUpgradeChoice()
+    {
+        if (_upgradePanelUI == null || _upgradePanelUI.IsShowing) return;
+        if (_pendingLevelUpChoices.Count == 0) return;
+
+        int level = _pendingLevelUpChoices.Dequeue();
+        _upgradePanelUI.ShowChoices(level, _pendingLevelUpChoices.Count + 1, _upgradeCatalog, _localUpgradeStacks, HandleLocalUpgradeSelected);
+    }
+
+    private void HandleLocalUpgradeSelected(int upgradeIndex)
+    {
+        if (_localUpgradeStacks.TryGetValue(upgradeIndex, out int count))
+        {
+            _localUpgradeStacks[upgradeIndex] = count + 1;
+        }
+        else
+        {
+            _localUpgradeStacks[upgradeIndex] = 1;
+        }
+
+        if (IsServerAuthority)
+        {
+            var localAgent = SurvivalPlayerAgent.FindLocalAgent();
+            ulong clientId = localAgent != null ? localAgent.OwnerClientId : 0UL;
+            ApplyPlayerUpgradeIndexServer(clientId, upgradeIndex);
+        }
+        else
+        {
+            SendRequestUpgradeToServer(upgradeIndex);
+        }
+
+        TryShowNextPendingUpgradeChoice();
+    }
+
+    public void TrySpawnHealOrbFromServer(Vector3 position, EnemyType enemyType)
+    {
+        if (!_isGameActive || _hasTriggeredAllDeadEnd || !IsServerAuthority) return;
+        if (_healOrbSystem.TrySpawnServer(position, enemyType, _normalEnemyOrbChance, out int orbId))
+        {
+            BroadcastOrbSpawn(orbId, position);
+        }
+    }
+    #endregion
+
+    #region エージェント同期・全滅判定・HUD更新
+    private void ApplyAgentStateLocal(ulong clientId, SurvivalPlayerState state)
+    {
+        var agent = SurvivalPlayerAgent.FindByClientId(clientId);
+        agent?.ApplyState(state);
+    }
+
+    private void ApplyAllAgentStatesLocal()
+    {
+        var agents = SurvivalPlayerAgent.ActiveAgents;
+        for (int i = 0; i < agents.Count; i++)
+        {
+            var agent = agents[i];
+            if (agent == null) continue;
+            if (_playerStates.TryGetValue(agent.OwnerClientId, out var state))
+            {
+                agent.ApplyState(state);
+            }
+        }
+    }
+
+    private void RefreshWaveHudLocal()
+    {
+        if (_waveHudUI == null) return;
+        _waveHudUI.RefreshState(
+            _currentWaveNumber,
+            _bestWaveNumber,
+            CurrentTierLevel,
+            _popRemainingSeconds,
+            _popIntervalSeconds,
+            _isSpawnerPaused,
+            _isWaitingForClearAll,
+            _aliveEnemyCount,
+            GetEnemyHpMultiplier(),
+            GetEnemyDamageMultiplier(),
+            CurrentLevel,
+            CurrentExp,
+            ExpToNextLevel);
+    }
+
+    private void UpdateBestWaveIfHigher(int wave)
+    {
+        if (wave > _bestWaveNumber)
+        {
+            _bestWaveNumber = wave;
+            PlayerPrefs.SetInt(BestWavePrefsKey, _bestWaveNumber);
+            PlayerPrefs.Save();
+        }
+    }
+
+    private void HandleActiveAgentsChanged()
+    {
+        var agents = SurvivalPlayerAgent.ActiveAgents;
+        for (int i = 0; i < agents.Count; i++)
+        {
+            var agent = agents[i];
+            if (agent == null) continue;
+            var state = EnsurePlayerState(agent.OwnerClientId);
+            agent.ApplyState(state);
+        }
+
+        if (IsServerAuthority)
+        {
+            BroadcastPlayerStates();
+            EvaluateAllPlayersDeadOnServer();
+        }
     }
 
     private void EvaluateAllPlayersDeadOnServer()
     {
         if (!_isGameActive || _hasTriggeredAllDeadEnd) return;
-        if (!_enablePlayerHealth || !_endOnAllPlayersDead) return;
+        if (!_enablePlayerHealth || !_endOnAllPlayersDead || !IsServerAuthority) return;
 
-        bool isServerAuthority = NetworkManager.Singleton == null ||
-                                 !NetworkManager.Singleton.IsListening ||
-                                 NetworkManager.Singleton.IsServer;
-        if (!isServerAuthority) return;
-
-        var players = PlayerDamageKnockBack.ActivePlayers;
+        var agents = SurvivalPlayerAgent.ActiveAgents;
         int validCount = 0;
-        int aliveCount = 0;
+        int standingCount = 0;
 
-        for (int i = 0; i < players.Count; i++)
+        for (int i = 0; i < agents.Count; i++)
         {
-            var p = players[i];
-            if (p == null) continue;
+            var agent = agents[i];
+            if (agent == null) continue;
             validCount++;
-            if (!p.IsSurvivalDead)
+
+            var state = EnsurePlayerState(agent.OwnerClientId);
+            if (!state.IsIncapacitated)
             {
-                aliveCount++;
+                standingCount++;
             }
         }
 
-        if (validCount > 0 && aliveCount == 0)
+        if (validCount > 0 && standingCount == 0)
         {
             _hasTriggeredAllDeadEnd = true;
-            Debug.Log("[SurvivalModeManager] 全プレイヤーの体力が 0 になりました。サバイバルモードを終了します。");
+            Debug.Log("[SurvivalModeManager] 全プレイヤーが行動不能になりました。サバイバルモードを終了します。");
             OnAllPlayersDead?.Invoke(this);
+
+            int previousBest = PlayerPrefs.GetInt(BestWavePrefsKey, 1);
+            bool isNewRecord = _currentWaveNumber > previousBest || (_currentWaveNumber == _bestWaveNumber && _currentWaveNumber > 1);
+            UpdateBestWaveIfHigher(_currentWaveNumber);
+
+            ShowResultLocal(_currentWaveNumber, _bestWaveNumber, isNewRecord);
+            BroadcastShowResult(_currentWaveNumber, _bestWaveNumber, isNewRecord);
 
             if (_endCoroutine != null)
             {
@@ -197,6 +1089,17 @@ public class SurvivalModeManager : MonoBehaviour
             }
             _endCoroutine = StartCoroutine(FinishAfterDelayRoutine());
         }
+    }
+
+    private void ShowResultLocal(int reachedWave, int bestWave, bool isNewRecord)
+    {
+        _pendingLevelUpChoices.Clear();
+        _upgradePanelUI?.Hide();
+        if (ScoreData._scoreData != null)
+        {
+            ScoreData._scoreData.SetSurvivalWaveRecord(reachedWave, bestWave);
+        }
+        _resultOverlayUI?.ShowResult(reachedWave, bestWave, isNewRecord);
     }
 
     private IEnumerator FinishAfterDelayRoutine()
@@ -215,6 +1118,387 @@ public class SurvivalModeManager : MonoBehaviour
             transition?.StartSceneTransition();
         }
     }
+    #endregion
+
+    #region ネットワークメッセージ同期
+    private void RegisterNetworkMessages()
+    {
+        if (_messagingRegistered) return;
+        var nm = NetworkManager.Singleton;
+        if (nm == null || nm.CustomMessagingManager == null) return;
+
+        nm.CustomMessagingManager.RegisterNamedMessageHandler(SyncStateMsg, OnSyncStateReceived);
+        nm.CustomMessagingManager.RegisterNamedMessageHandler(SyncPlayersMsg, OnSyncPlayersReceived);
+        nm.CustomMessagingManager.RegisterNamedMessageHandler(PlayerRevivedMsg, OnPlayerRevivedReceived);
+        nm.CustomMessagingManager.RegisterNamedMessageHandler(ReportHitMsg, OnReportHitReceived);
+        nm.CustomMessagingManager.RegisterNamedMessageHandler(RequestUpgradeMsg, OnRequestUpgradeReceived);
+        nm.CustomMessagingManager.RegisterNamedMessageHandler(LevelUpMsg, OnLevelUpReceived);
+        nm.CustomMessagingManager.RegisterNamedMessageHandler(OrbSpawnMsg, OnOrbSpawnReceived);
+        nm.CustomMessagingManager.RegisterNamedMessageHandler(OrbCollectMsg, OnOrbCollectReceived);
+        nm.CustomMessagingManager.RegisterNamedMessageHandler(ExpSoulSpawnMsg, OnExpSoulSpawnReceived);
+        nm.CustomMessagingManager.RegisterNamedMessageHandler(ExpSoulCollectMsg, OnExpSoulCollectReceived);
+        nm.CustomMessagingManager.RegisterNamedMessageHandler(BannerMsg, OnBannerReceived);
+        nm.CustomMessagingManager.RegisterNamedMessageHandler(SwitchBgmMsg, OnSwitchBgmReceived);
+        nm.CustomMessagingManager.RegisterNamedMessageHandler(ShowResultMsg, OnShowResultReceived);
+        _messagingRegistered = true;
+    }
+
+    private void UnregisterNetworkMessages()
+    {
+        if (!_messagingRegistered) return;
+        _messagingRegistered = false;
+        var nm = NetworkManager.Singleton;
+        if (nm == null || nm.CustomMessagingManager == null) return;
+
+        nm.CustomMessagingManager.UnregisterNamedMessageHandler(SyncStateMsg);
+        nm.CustomMessagingManager.UnregisterNamedMessageHandler(SyncPlayersMsg);
+        nm.CustomMessagingManager.UnregisterNamedMessageHandler(PlayerRevivedMsg);
+        nm.CustomMessagingManager.UnregisterNamedMessageHandler(ReportHitMsg);
+        nm.CustomMessagingManager.UnregisterNamedMessageHandler(RequestUpgradeMsg);
+        nm.CustomMessagingManager.UnregisterNamedMessageHandler(LevelUpMsg);
+        nm.CustomMessagingManager.UnregisterNamedMessageHandler(OrbSpawnMsg);
+        nm.CustomMessagingManager.UnregisterNamedMessageHandler(OrbCollectMsg);
+        nm.CustomMessagingManager.UnregisterNamedMessageHandler(ExpSoulSpawnMsg);
+        nm.CustomMessagingManager.UnregisterNamedMessageHandler(ExpSoulCollectMsg);
+        nm.CustomMessagingManager.UnregisterNamedMessageHandler(BannerMsg);
+        nm.CustomMessagingManager.UnregisterNamedMessageHandler(SwitchBgmMsg);
+        nm.CustomMessagingManager.UnregisterNamedMessageHandler(ShowResultMsg);
+    }
+
+    private void BroadcastSyncState()
+    {
+        _lastSyncSendTime = Time.unscaledTime;
+        var nm = NetworkManager.Singleton;
+        if (nm == null || !nm.IsServer || nm.CustomMessagingManager == null) return;
+
+        using var writer = new FastBufferWriter(56, Unity.Collections.Allocator.Temp);
+        writer.WriteValueSafe(_currentWaveNumber);
+        writer.WriteValueSafe(_popRemainingSeconds);
+        writer.WriteValueSafe(_popIntervalSeconds);
+        writer.WriteValueSafe(_isSpawnerPaused);
+        writer.WriteValueSafe(_isWaitingForStartBanner);
+        writer.WriteValueSafe(_isWaitingForClearAll);
+        writer.WriteValueSafe(_aliveEnemyCount);
+        writer.WriteValueSafe(CurrentLevel);
+        writer.WriteValueSafe(CurrentExp);
+        writer.WriteValueSafe(ExpToNextLevel);
+        SendToNonHostClients(nm, SyncStateMsg, writer);
+    }
+
+    private void OnSyncStateReceived(ulong senderId, FastBufferReader reader)
+    {
+        var nm = NetworkManager.Singleton;
+        if (nm != null && nm.IsServer) return;
+
+        reader.ReadValueSafe(out int wave);
+        reader.ReadValueSafe(out float remaining);
+        reader.ReadValueSafe(out float interval);
+        reader.ReadValueSafe(out bool isSpawnerPaused);
+        reader.ReadValueSafe(out bool isWaitingForStartBanner);
+        reader.ReadValueSafe(out bool isWaitingForClearAll);
+        reader.ReadValueSafe(out int aliveEnemyCount);
+        reader.ReadValueSafe(out int level);
+        reader.ReadValueSafe(out int exp);
+        reader.ReadValueSafe(out int expNext);
+
+        _currentWaveNumber = wave;
+        _popRemainingSeconds = remaining;
+        _popIntervalSeconds = interval;
+        _isSpawnerPaused = isSpawnerPaused;
+        _isWaitingForStartBanner = isWaitingForStartBanner;
+        _isWaitingForClearAll = isWaitingForClearAll;
+        _aliveEnemyCount = aliveEnemyCount;
+        _experienceSystem.ApplySyncedSnapshot(level, exp, expNext);
+        UpdateBestWaveIfHigher(_currentWaveNumber);
+        RefreshWaveHudLocal();
+    }
+
+    private void BroadcastPlayerStates()
+    {
+        _playerStatesDirty = false;
+        _lastPlayerSyncSendTime = Time.unscaledTime;
+        var nm = NetworkManager.Singleton;
+        if (nm == null || !nm.IsServer || nm.CustomMessagingManager == null) return;
+
+        int count = _playerStates.Count;
+        int capacity = 16 + count * 80;
+        using var writer = new FastBufferWriter(capacity, Unity.Collections.Allocator.Temp);
+        writer.WriteValueSafe(count);
+        foreach (var kv in _playerStates)
+        {
+            kv.Value.WriteTo(writer);
+        }
+        SendToNonHostClients(nm, SyncPlayersMsg, writer);
+    }
+
+    private void OnSyncPlayersReceived(ulong senderId, FastBufferReader reader)
+    {
+        var nm = NetworkManager.Singleton;
+        if (nm != null && nm.IsServer) return;
+
+        reader.ReadValueSafe(out int count);
+        for (int i = 0; i < count; i++)
+        {
+            reader.ReadValueSafe(out ulong clientId);
+            var state = EnsurePlayerState(clientId);
+            int prevHp = state.CurrentHp;
+            int prevMax = state.MaxHp;
+            state.ReadFrom(reader);
+            ApplyAgentStateLocal(clientId, state);
+
+            if (state.CurrentHp != prevHp || state.MaxHp != prevMax)
+            {
+                OnPlayerHealthChanged?.Invoke(clientId, state.CurrentHp, state.MaxHp);
+            }
+        }
+        OnPlayerStatesChanged?.Invoke();
+    }
+
+    private void BroadcastPlayerRevived(ulong clientId)
+    {
+        var nm = NetworkManager.Singleton;
+        if (nm == null || !nm.IsServer || nm.CustomMessagingManager == null) return;
+
+        using var writer = new FastBufferWriter(16, Unity.Collections.Allocator.Temp);
+        writer.WriteValueSafe(clientId);
+        SendToNonHostClients(nm, PlayerRevivedMsg, writer);
+    }
+
+    private void OnPlayerRevivedReceived(ulong senderId, FastBufferReader reader)
+    {
+        var nm = NetworkManager.Singleton;
+        if (nm != null && nm.IsServer) return;
+
+        reader.ReadValueSafe(out ulong clientId);
+        var agent = SurvivalPlayerAgent.FindByClientId(clientId);
+        agent?.OnRevivedEffect(2.0f);
+    }
+
+    private void SendReportHitToServer(int damageAmount)
+    {
+        var nm = NetworkManager.Singleton;
+        if (nm == null || !nm.IsClient || nm.CustomMessagingManager == null) return;
+
+        using var writer = new FastBufferWriter(16, Unity.Collections.Allocator.Temp);
+        writer.WriteValueSafe(damageAmount);
+        nm.CustomMessagingManager.SendNamedMessage(ReportHitMsg, NetworkManager.ServerClientId, writer, NetworkDelivery.ReliableSequenced);
+    }
+
+    private void OnReportHitReceived(ulong senderId, FastBufferReader reader)
+    {
+        if (!IsServerAuthority) return;
+        reader.ReadValueSafe(out int damageAmount);
+        ApplyPlayerDamageServer(senderId, Mathf.Clamp(damageAmount, 1, 500));
+    }
+
+    private void SendRequestUpgradeToServer(int upgradeIndex)
+    {
+        var nm = NetworkManager.Singleton;
+        if (nm == null || !nm.IsClient || nm.CustomMessagingManager == null) return;
+
+        using var writer = new FastBufferWriter(16, Unity.Collections.Allocator.Temp);
+        writer.WriteValueSafe(upgradeIndex);
+        nm.CustomMessagingManager.SendNamedMessage(RequestUpgradeMsg, NetworkManager.ServerClientId, writer, NetworkDelivery.ReliableSequenced);
+    }
+
+    private void OnRequestUpgradeReceived(ulong senderId, FastBufferReader reader)
+    {
+        if (!IsServerAuthority) return;
+        reader.ReadValueSafe(out int upgradeIndex);
+        ApplyPlayerUpgradeIndexServer(senderId, upgradeIndex);
+    }
+
+    private void SendLevelUpToClient(ulong targetClientId, int level)
+    {
+        var nm = NetworkManager.Singleton;
+        if (nm == null || !nm.IsServer || nm.CustomMessagingManager == null) return;
+
+        using var writer = new FastBufferWriter(16, Unity.Collections.Allocator.Temp);
+        writer.WriteValueSafe(level);
+        nm.CustomMessagingManager.SendNamedMessage(LevelUpMsg, targetClientId, writer, NetworkDelivery.ReliableSequenced);
+    }
+
+    private void BroadcastLevelUp(int level)
+    {
+        var nm = NetworkManager.Singleton;
+        if (nm == null || !nm.IsServer || nm.CustomMessagingManager == null) return;
+
+        using var writer = new FastBufferWriter(16, Unity.Collections.Allocator.Temp);
+        writer.WriteValueSafe(level);
+        SendToNonHostClients(nm, LevelUpMsg, writer);
+    }
+
+    private void OnLevelUpReceived(ulong senderId, FastBufferReader reader)
+    {
+        var nm = NetworkManager.Singleton;
+        if (nm != null && nm.IsServer) return;
+
+        reader.ReadValueSafe(out int level);
+        EnqueueLevelUpChoiceLocally(level);
+    }
+
+    private void BroadcastOrbSpawn(int orbId, Vector3 pos)
+    {
+        var nm = NetworkManager.Singleton;
+        if (nm == null || !nm.IsServer || nm.CustomMessagingManager == null) return;
+
+        using var writer = new FastBufferWriter(32, Unity.Collections.Allocator.Temp);
+        writer.WriteValueSafe(orbId);
+        writer.WriteValueSafe(pos);
+        SendToNonHostClients(nm, OrbSpawnMsg, writer);
+    }
+
+    private void OnOrbSpawnReceived(ulong senderId, FastBufferReader reader)
+    {
+        var nm = NetworkManager.Singleton;
+        if (nm != null && nm.IsServer) return;
+
+        reader.ReadValueSafe(out int orbId);
+        reader.ReadValueSafe(out Vector3 pos);
+        _healOrbSystem.SpawnLocalView(orbId, pos);
+    }
+
+    private void BroadcastOrbCollect(int orbId)
+    {
+        var nm = NetworkManager.Singleton;
+        if (nm == null || !nm.IsServer || nm.CustomMessagingManager == null) return;
+
+        using var writer = new FastBufferWriter(16, Unity.Collections.Allocator.Temp);
+        writer.WriteValueSafe(orbId);
+        SendToNonHostClients(nm, OrbCollectMsg, writer);
+    }
+
+    private void OnOrbCollectReceived(ulong senderId, FastBufferReader reader)
+    {
+        var nm = NetworkManager.Singleton;
+        if (nm != null && nm.IsServer) return;
+
+        reader.ReadValueSafe(out int orbId);
+        _healOrbSystem.RemoveLocalView(orbId);
+    }
+
+    private void BroadcastExpSoulSpawn(int soulId, Vector3 pos, int expValue)
+    {
+        var nm = NetworkManager.Singleton;
+        if (nm == null || !nm.IsServer || nm.CustomMessagingManager == null) return;
+
+        using var writer = new FastBufferWriter(36, Unity.Collections.Allocator.Temp);
+        writer.WriteValueSafe(soulId);
+        writer.WriteValueSafe(pos);
+        writer.WriteValueSafe(expValue);
+        SendToNonHostClients(nm, ExpSoulSpawnMsg, writer);
+    }
+
+    private void OnExpSoulSpawnReceived(ulong senderId, FastBufferReader reader)
+    {
+        var nm = NetworkManager.Singleton;
+        if (nm != null && nm.IsServer) return;
+
+        reader.ReadValueSafe(out int soulId);
+        reader.ReadValueSafe(out Vector3 pos);
+        reader.ReadValueSafe(out int expValue);
+        _expSoulSystem.SpawnLocalView(soulId, pos, expValue, _expSoulLifetimeSeconds, _expSoulSprite);
+    }
+
+    private void BroadcastExpSoulCollect(int soulId, ulong collectorClientId)
+    {
+        var nm = NetworkManager.Singleton;
+        if (nm == null || !nm.IsServer || nm.CustomMessagingManager == null) return;
+
+        using var writer = new FastBufferWriter(24, Unity.Collections.Allocator.Temp);
+        writer.WriteValueSafe(soulId);
+        writer.WriteValueSafe(collectorClientId);
+        SendToNonHostClients(nm, ExpSoulCollectMsg, writer);
+    }
+
+    private void OnExpSoulCollectReceived(ulong senderId, FastBufferReader reader)
+    {
+        var nm = NetworkManager.Singleton;
+        if (nm != null && nm.IsServer) return;
+
+        reader.ReadValueSafe(out int soulId);
+        reader.ReadValueSafe(out ulong collectorClientId);
+        _expSoulSystem.RemoveLocalView(soulId);
+        PlaySoulPickupFeedbackLocal(collectorClientId);
+    }
+
+    private void BroadcastBanner(string title, string subTitle, int styleType)
+    {
+        var nm = NetworkManager.Singleton;
+        if (nm == null || !nm.IsServer || nm.CustomMessagingManager == null) return;
+
+        using var writer = new FastBufferWriter(256, Unity.Collections.Allocator.Temp);
+        writer.WriteValueSafe(title ?? string.Empty);
+        writer.WriteValueSafe(subTitle ?? string.Empty);
+        writer.WriteValueSafe(styleType);
+        SendToNonHostClients(nm, BannerMsg, writer);
+    }
+
+    private void OnBannerReceived(ulong senderId, FastBufferReader reader)
+    {
+        var nm = NetworkManager.Singleton;
+        if (nm != null && nm.IsServer) return;
+
+        reader.ReadValueSafe(out string title);
+        reader.ReadValueSafe(out string subTitle);
+        reader.ReadValueSafe(out int styleType);
+        _waveHudUI?.ShowCenterBanner(title, subTitle, styleType);
+    }
+
+    private void BroadcastSwitchBgm(int bgmIndex)
+    {
+        var nm = NetworkManager.Singleton;
+        if (nm == null || !nm.IsServer || nm.CustomMessagingManager == null) return;
+
+        using var writer = new FastBufferWriter(16, Unity.Collections.Allocator.Temp);
+        writer.WriteValueSafe(bgmIndex);
+        SendToNonHostClients(nm, SwitchBgmMsg, writer);
+    }
+
+    private void OnSwitchBgmReceived(ulong senderId, FastBufferReader reader)
+    {
+        var nm = NetworkManager.Singleton;
+        if (nm != null && nm.IsServer) return;
+
+        reader.ReadValueSafe(out int bgmIndex);
+        SwitchBgmLocal(bgmIndex);
+    }
+
+    private void BroadcastShowResult(int reachedWave, int bestWave, bool isNewRecord)
+    {
+        var nm = NetworkManager.Singleton;
+        if (nm == null || !nm.IsServer || nm.CustomMessagingManager == null) return;
+
+        using var writer = new FastBufferWriter(32, Unity.Collections.Allocator.Temp);
+        writer.WriteValueSafe(reachedWave);
+        writer.WriteValueSafe(bestWave);
+        writer.WriteValueSafe(isNewRecord);
+        SendToNonHostClients(nm, ShowResultMsg, writer);
+    }
+
+    private void OnShowResultReceived(ulong senderId, FastBufferReader reader)
+    {
+        var nm = NetworkManager.Singleton;
+        if (nm != null && nm.IsServer) return;
+
+        reader.ReadValueSafe(out int reachedWave);
+        reader.ReadValueSafe(out int bestWave);
+        reader.ReadValueSafe(out bool isNewRecord);
+        _hasTriggeredAllDeadEnd = true;
+        ShowResultLocal(reachedWave, bestWave, isNewRecord);
+    }
+
+    private static void SendToNonHostClients(NetworkManager nm, string msgName, FastBufferWriter writer)
+    {
+        var clientIds = nm.ConnectedClientsIds;
+        for (int i = 0; i < clientIds.Count; i++)
+        {
+            ulong clientId = clientIds[i];
+            if (clientId == nm.LocalClientId) continue;
+            nm.CustomMessagingManager.SendNamedMessage(msgName, clientId, writer, NetworkDelivery.ReliableSequenced);
+        }
+    }
+    #endregion
 
     private static void ApplyScoreDataSurvivalFlag(bool isSurvivalMode)
     {

@@ -59,8 +59,9 @@ public class SurvivalPlayerCardView : MonoBehaviour
     [SerializeField] private RectTransform _trailFillRect;
     [SerializeField] private Image _flashOverlayImage;
     [SerializeField] private GameObject _koOverlay;
+    [SerializeField] private TMP_Text _koLabelText;
 
-    private PlayerDamageKnockBack _target;
+    private SurvivalPlayerAgent _target;
     private PlayerMove _playerMove;
     private PlayerSkinSync _skinSync;
     private Color _slotAccentColor = HostGoldTagColor;
@@ -72,15 +73,15 @@ public class SurvivalPlayerCardView : MonoBehaviour
     private float _shakeTimer;
     private float _flashAlpha;
 
-    public PlayerDamageKnockBack Target => _target;
+    public SurvivalPlayerAgent Target => _target;
 
-    public void BindPlayer(PlayerDamageKnockBack player, int slotIndex, Color accentColor)
+    public void BindPlayer(SurvivalPlayerAgent player, int slotIndex, Color accentColor)
     {
         bool targetChanged = _target != player;
         _target = player;
         _slotIndex = slotIndex;
         _slotAccentColor = accentColor;
-        _playerMove = player != null ? player.GetComponent<PlayerMove>() : null;
+        _playerMove = player != null ? player.PlayerMove : null;
         _skinSync = player != null ? player.GetComponentInChildren<PlayerSkinSync>(true) : null;
 
         if (targetChanged)
@@ -135,10 +136,12 @@ public class SurvivalPlayerCardView : MonoBehaviour
     public void RefreshHealthImmediate(bool triggerDamageEffect)
     {
         if (_target == null) return;
+        var state = _target.State;
 
-        int maxHp = Mathf.Max(1, _target.SurvivalMaxHp);
-        int currentHp = Mathf.Clamp(_target.SurvivalCurrentHp, 0, maxHp);
-        bool isDead = _target.IsSurvivalDead || currentHp <= 0;
+        int maxHp = state != null ? Mathf.Max(1, state.MaxHp) : 100;
+        int currentHp = state != null ? Mathf.Clamp(state.CurrentHp, 0, maxHp) : maxHp;
+        bool isDead = state != null && state.IsDead;
+        bool isDowned = !isDead && state != null && state.IsDowned;
         bool isLocal = IsLocalPlayer();
 
         bool tookDamage = triggerDamageEffect && _lastHp >= 0 && currentHp < _lastHp;
@@ -150,30 +153,27 @@ public class SurvivalPlayerCardView : MonoBehaviour
         if (_currentHpText != null)
         {
             _currentHpText.text = currentHp.ToString();
-            _currentHpText.color = isDead ? DeadTextColor : hpColor;
+            _currentHpText.color = (isDead || isDowned) ? DeadTextColor : hpColor;
         }
         if (_maxHpText != null)
         {
             _maxHpText.text = $"/{maxHp}";
-            _maxHpText.color = isDead ? DeadTextColor : BrassLabelColor;
+            _maxHpText.color = (isDead || isDowned) ? DeadTextColor : BrassLabelColor;
         }
         if (_hpFillImage != null)
         {
             _hpFillImage.color = hpColor;
         }
 
-        ApplyFrameVisuals(isLocal, isDead);
+        ApplyFrameVisuals(isLocal, isDead || isDowned);
         RefreshRoleTag(isLocal);
-        RefreshPlayerName(_slotIndex, isLocal, isDead);
+        RefreshPlayerName(_slotIndex, isLocal, isDead || isDowned);
 
         if (_portraitImage != null)
         {
-            _portraitImage.color = isDead ? PortraitDeadTint : PortraitAliveTint;
+            _portraitImage.color = (isDead || isDowned) ? PortraitDeadTint : PortraitAliveTint;
         }
-        if (_koOverlay != null)
-        {
-            _koOverlay.SetActive(isDead);
-        }
+        RefreshKoOverlay(isDead, isDowned);
 
         if (!triggerDamageEffect)
         {
@@ -192,16 +192,21 @@ public class SurvivalPlayerCardView : MonoBehaviour
     public void TickAnimation(float dt, int slotIndex)
     {
         if (_target == null) return;
+        var state = _target.State;
 
         _slotIndex = slotIndex;
         bool isLocal = IsLocalPlayer();
-        bool isDead = _target.IsSurvivalDead || _target.SurvivalCurrentHp <= 0;
+        bool isDead = state != null && state.IsDead;
+        bool isDowned = !isDead && state != null && state.IsDowned;
 
-        RefreshPlayerName(slotIndex, isLocal, isDead);
+        RefreshPlayerName(slotIndex, isLocal, isDead || isDowned);
+        RefreshRoleTag(isLocal);
         RefreshPortrait(slotIndex, force: false);
+        RefreshKoOverlay(isDead, isDowned);
 
-        int maxHp = Mathf.Max(1, _target.SurvivalMaxHp);
-        float targetFill = Mathf.Clamp01((float)_target.SurvivalCurrentHp / maxHp);
+        int maxHp = state != null ? Mathf.Max(1, state.MaxHp) : 100;
+        int currentHp = state != null ? Mathf.Clamp(state.CurrentHp, 0, maxHp) : maxHp;
+        float targetFill = Mathf.Clamp01((float)currentHp / maxHp);
 
         _displayedFill = Mathf.MoveTowards(_displayedFill, targetFill, dt * 3.5f);
         if (_trailFill > _displayedFill)
@@ -240,7 +245,7 @@ public class SurvivalPlayerCardView : MonoBehaviour
 
     private bool IsLocalPlayer()
     {
-        return _target != null && (_target.IsOwner || !_target.IsSpawned);
+        return _target != null && _target.IsLocalPlayer;
     }
 
     private void ApplyFrameVisuals(bool isLocal, bool isDead)
@@ -295,8 +300,52 @@ public class SurvivalPlayerCardView : MonoBehaviour
     private void RefreshRoleTag(bool isLocal)
     {
         if (_roleTagText == null) return;
-        _roleTagText.text = isLocal ? "YOU" : "HP";
-        _roleTagText.color = isLocal ? HostGoldTagColor : BrassLabelColor;
+        var state = _target != null ? _target.State : null;
+        int kills = state != null ? state.Stats.Kills : 0;
+        if (isLocal)
+        {
+            _roleTagText.text = kills > 0 ? $"YOU {kills}" : "YOU";
+            _roleTagText.color = HostGoldTagColor;
+        }
+        else
+        {
+            _roleTagText.text = kills > 0 ? $"K:{kills}" : "HP";
+            _roleTagText.color = BrassLabelColor;
+        }
+    }
+
+    private void RefreshKoOverlay(bool isDead, bool isDowned)
+    {
+        if (_koOverlay == null) return;
+        bool show = isDead || isDowned;
+        if (_koOverlay.activeSelf != show)
+        {
+            _koOverlay.SetActive(show);
+        }
+        if (!show || _koLabelText == null || _target == null) return;
+
+        if (isDead)
+        {
+            _koLabelText.text = "DEAD";
+            _koLabelText.color = HpLowColor;
+        }
+        else
+        {
+            var state = _target.State;
+            float progress = state != null ? state.ReviveProgress : 0f;
+            if (progress > 0.01f)
+            {
+                _koLabelText.text = $"REV {Mathf.RoundToInt(progress * 100f)}%";
+                _koLabelText.color = HpHighColor;
+            }
+            else
+            {
+                float bleedout = state != null ? state.BleedoutRemaining : 0f;
+                int sec = Mathf.CeilToInt(Mathf.Max(0f, bleedout));
+                _koLabelText.text = $"DOWN {sec}s";
+                _koLabelText.color = HpMidColor;
+            }
+        }
     }
 
     private void RefreshPortrait(int slotIndex, bool force)

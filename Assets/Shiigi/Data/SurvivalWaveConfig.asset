@@ -1,0 +1,105 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d4a8f12c9e7b45a38c6d2f1e0b9a7c54, type: 3}
+  m_Name: SurvivalWaveConfig
+  m_EditorClassIdentifier: Assembly-CSharp::SurvivalWaveConfig
+  _popTriggerMode: 2
+  _clearAllNextPopDelaySeconds: 3
+  _popsPerTier: 15
+  _pauseMobSpawnDuringBoss: 1
+  _startBannerTitle: "\u30B5\u30D0\u30A4\u30D0\u30EB \u30B9\u30BF\u30FC\u30C8"
+  _startBannerSubTitle: TIER 1
+  _tierUpBannerSubTitle: "\u3066\u304D\u304C\u3064\u3088\u304F\u306A\u3063\u305F!"
+  _middleBossBannerTitle: "\u3061\u3085\u3046\u30DC\u30B9 \u3057\u3085\u3064\u3052\u3093!"
+  _bossBannerTitle: "\u30DC\u30B9 \u3057\u3085\u3064\u3052\u3093!"
+  _soloEnemyHpMultiplier: 0.75
+  _tiers:
+  - TierName: TIER 1
+    PopIntervalSeconds: 15
+    MaxEnemiesPerPop: 6
+    MaxAliveEnemies: 20
+    SpawnRadius: 4
+    EnemyHpMultiplier: 1
+    EnemyDamageMultiplier: 1
+    EnemyTable:
+    - EnemyPrefab: {fileID: 7256754549358920131, guid: ff4a2ca87682717429a58049636dc4bc, type: 3}
+      Weight: 75
+    - EnemyPrefab: {fileID: 6051647038802059879, guid: e662486bc77fbe64b93f75c9dd98e9f8, type: 3}
+      Weight: 25
+  - TierName: TIER 2
+    PopIntervalSeconds: 18
+    MaxEnemiesPerPop: 8
+    MaxAliveEnemies: 25
+    SpawnRadius: 6
+    EnemyHpMultiplier: 1.25
+    EnemyDamageMultiplier: 1.15
+    EnemyTable:
+    - EnemyPrefab: {fileID: 7256754549358920131, guid: ff4a2ca87682717429a58049636dc4bc, type: 3}
+      Weight: 45
+    - EnemyPrefab: {fileID: 6051647038802059879, guid: e662486bc77fbe64b93f75c9dd98e9f8, type: 3}
+      Weight: 30
+    - EnemyPrefab: {fileID: 2167174491847743548, guid: f5aee0f3721db734b9683d46a7f33df6, type: 3}
+      Weight: 25
+  - TierName: TIER 3
+    PopIntervalSeconds: 20
+    MaxEnemiesPerPop: 9
+    MaxAliveEnemies: 30
+    SpawnRadius: 8
+    EnemyHpMultiplier: 1.55
+    EnemyDamageMultiplier: 1.3
+    EnemyTable:
+    - EnemyPrefab: {fileID: 7256754549358920131, guid: ff4a2ca87682717429a58049636dc4bc, type: 3}
+      Weight: 25
+    - EnemyPrefab: {fileID: 6051647038802059879, guid: e662486bc77fbe64b93f75c9dd98e9f8, type: 3}
+      Weight: 25
+    - EnemyPrefab: {fileID: 2167174491847743548, guid: f5aee0f3721db734b9683d46a7f33df6, type: 3}
+      Weight: 25
+    - EnemyPrefab: {fileID: 3504431810625641781, guid: 8597da2827a750148921f06db33cb7ab, type: 3}
+      Weight: 25
+  - TierName: TIER 4
+    PopIntervalSeconds: 24
+    MaxEnemiesPerPop: 10
+    MaxAliveEnemies: 35
+    SpawnRadius: 10
+    EnemyHpMultiplier: 1.9
+    EnemyDamageMultiplier: 1.5
+    EnemyTable:
+    - EnemyPrefab: {fileID: 6051647038802059879, guid: e662486bc77fbe64b93f75c9dd98e9f8, type: 3}
+      Weight: 20
+    - EnemyPrefab: {fileID: 2167174491847743548, guid: f5aee0f3721db734b9683d46a7f33df6, type: 3}
+      Weight: 25
+    - EnemyPrefab: {fileID: 3504431810625641781, guid: 8597da2827a750148921f06db33cb7ab, type: 3}
+      Weight: 25
+    - EnemyPrefab: {fileID: 2645171049969206999, guid: 8c576324a2d8dad4696765c69d7c75cf, type: 3}
+      Weight: 20
+    - EnemyPrefab: {fileID: 6475060805928063372, guid: 937520ba7fa6acb45bb35c6833671480, type: 3}
+      Weight: 10
+  - TierName: TIER 5
+    PopIntervalSeconds: 27
+    MaxEnemiesPerPop: 12
+    MaxAliveEnemies: 35
+    SpawnRadius: 12
+    EnemyHpMultiplier: 2.3
+    EnemyDamageMultiplier: 1.7
+    EnemyTable:
+    - EnemyPrefab: {fileID: 2167174491847743548, guid: f5aee0f3721db734b9683d46a7f33df6, type: 3}
+      Weight: 20
+    - EnemyPrefab: {fileID: 3504431810625641781, guid: 8597da2827a750148921f06db33cb7ab, type: 3}
+      Weight: 25
+    - EnemyPrefab: {fileID: 2645171049969206999, guid: 8c576324a2d8dad4696765c69d7c75cf, type: 3}
+      Weight: 30
+    - EnemyPrefab: {fileID: 6475060805928063372, guid: 937520ba7fa6acb45bb35c6833671480, type: 3}
+      Weight: 25
+  _extraTierPopIntervalAdd: 0.5
+  _maxPopIntervalSeconds: 12
+  _extraTierHpMultiplierAdd: 0.3
+  _extraTierDamageMultiplierAdd: 0.15

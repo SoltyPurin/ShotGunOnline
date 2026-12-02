@@ -52,7 +52,12 @@ public class ZombiWave : Wave
         {
             _enemySpawnInterval /= _summonEnemys.Count;
         }
-        StartCoroutine(CallCreateTime());
+
+        // SurvivalModeManager がウェーブ進行・インターバルを管理している場合はそちらに任せる
+        if (SurvivalModeManager.Instance == null)
+        {
+            StartCoroutine(CallCreateTime());
+        }
     }
 
     public override void FixedUpdate()
@@ -84,24 +89,93 @@ public class ZombiWave : Wave
         if (_hasFinishedSurvival) return;
         _hasFinishedSurvival = true;
 
-        int totalEnemyCount = 0;
+        ZombiModeSummonEnemy.StopAllActiveSpawners();
+        int totalEnemyCount = ZombiModeSummonEnemy.TotalSpawnCountAcrossInstances();
         foreach (ZombiModeSummonEnemy summons in _summonEnemys)
         {
             if (summons == null) continue;
             summons.SpawnStop();
-            totalEnemyCount += summons.SpawnCount;
         }
 
         ScoreData scoreData = ScoreData._scoreData != null ? ScoreData._scoreData : FindAnyObjectByType<ScoreData>();
         if (scoreData != null)
         {
             scoreData.GetTotalEnemyCount(totalEnemyCount);
+            if (SurvivalModeManager.Instance != null)
+            {
+                scoreData.SetSurvivalWaveRecord(
+                    SurvivalModeManager.Instance.CurrentWaveNumber,
+                    SurvivalModeManager.Instance.BestWaveNumber);
+            }
         }
 
         SceneTransitionManager sceneTransition = FindAnyObjectByType<SceneTransitionManager>();
         if (sceneTransition != null)
         {
             sceneTransition.StartSceneTransition();
+        }
+    }
+
+    public void PauseSpawnersForIntermission()
+    {
+        foreach (ZombiModeSummonEnemy summon in _summonEnemys)
+        {
+            summon?.SpawnStop();
+        }
+    }
+
+    public void ResumeSpawnersForWave(int waveNumber)
+    {
+        _currentWaveCount = waveNumber;
+        foreach (ZombiModeSummonEnemy summon in _summonEnemys)
+        {
+            summon?.SpawnRestart();
+        }
+
+        SpawnBossesForWave(waveNumber);
+    }
+
+    /// <summary>
+    /// 指定ウェーブ数でボスを出現させる設定のスポナーを起動する（サーバーのみ）。
+    /// </summary>
+    public void SpawnBossesForWave(int waveNumber)
+    {
+        _currentWaveCount = waveNumber;
+        if (NetworkManager.Singleton == null || !NetworkManager.Singleton.IsServer)
+        {
+            return;
+        }
+
+        // 大ボスが出現するウェーブでは中ボスの同時重複スポーンと二重通知を避ける
+        bool hasMainBossThisWave = false;
+        foreach (BossSpawnStruct structs in _bossSpawnWaves)
+        {
+            if (structs.spawnWaveCount > 0 && waveNumber % structs.spawnWaveCount == 0 && structs.bossSpawner != null)
+            {
+                if (structs.bossSpawner.GetComponent<BossCharacterSpawn>() != null)
+                {
+                    hasMainBossThisWave = true;
+                    break;
+                }
+            }
+        }
+
+        foreach (BossSpawnStruct structs in _bossSpawnWaves)
+        {
+            if (structs.spawnWaveCount > 0 && waveNumber % structs.spawnWaveCount == 0 && structs.bossSpawner != null)
+            {
+                MiddleBossCharacterSpawner spawner = structs.bossSpawner.GetComponent<MiddleBossCharacterSpawner>();
+                if (spawner == null) continue;
+
+                bool isMainBoss = spawner is BossCharacterSpawn;
+                if (hasMainBossThisWave && !isMainBoss)
+                {
+                    continue;
+                }
+
+                spawner.SpawnBoss();
+                SurvivalModeManager.Instance?.NotifyBossSpawnedServer(isMainBoss, spawner.LastSpawnedBoss);
+            }
         }
     }
     public override void ObjSetFalse()

@@ -48,8 +48,8 @@ public class PlayerHP : MonoBehaviour
     }
     public void TakeDamage()
     {
-        // サバイバルモードのネットワーク同期HP制が有効な場合は、PlayerDamageKnockBack 側で体力・死亡を一元管理する
-        if (PlayerDamageKnockBack.IsSurvivalHealthModeActive)
+        // サバイバルモードのネットワーク同期HP制が有効な場合は、SurvivalModeManager 側で体力・死亡を一元管理する
+        if (SurvivalModeManager.Instance != null && SurvivalModeManager.Instance.EnablePlayerHealth)
         {
             return;
         }
