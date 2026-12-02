@@ -4,59 +4,59 @@ using System.Net;
 using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.UI;
-//ƒ]ƒ“ƒrƒ‚[ƒh‚Ì“¾“_‚Í“|‚µ‚½“G‚Ì”‚Æ”í’e‰ñ”‚©‚ç‹‚ß‚é
-//•’Ê‚É2•ª‰ñ‚µ‚½‚Æ‚«AƒfƒoƒbƒOƒ‚[ƒh‚Ì“G‚Ì—˜_’l‚Í1296‘Ì‚¾‚Á‚½‚½‚ßA‚±‚±‚©‚ç‹tZ‚·‚é
-//ˆê‘Ì‚É‚Â‚«2.5•b(ƒtƒ‹ƒ`ƒƒ[ƒW+€–S‰‰o‚ÅŒvZ)‚©‚©‚é‚Æ‘z’è‚·‚é‚Æ—˜_’l‚Í518.4‘Ì
-//‚½‚¾•Ê‚Éˆê‘Ì‚¸‚Â“|‚·‚í‚¯‚Å‚Í‚È‚­A‚Ü‚Æ‚ß‚Ä“|‚·‚½‚ßÀÛ‚Ì“¢”°”‚Í‚à‚¤­‚µ‘‚¦‚é‚à‚Ì‚Æ—\‘z‚·‚é
-//ˆ—‚Ì‚¢‚­‚Â‚©‚ÍGetAndDisplayScore‚©‚ç‚»‚Ì‚Ü‚Ü—¬—p‚·‚é
-//G‹›“G‚ÍƒJƒEƒ“ƒg1,’†ƒ{ƒX‚ÍƒJƒEƒ“ƒg5,ƒ{ƒX‚ÍƒJƒEƒ“ƒg‚ğ10‚Æ‚·‚é
+//ã‚¾ãƒ³ãƒ“ãƒ¢ãƒ¼ãƒ‰ã®å¾—ç‚¹ã¯å€’ã—ãŸæ•µã®æ•°ã¨è¢«å¼¾å›æ•°ã‹ã‚‰æ±‚ã‚ã‚‹
+//æ™®é€šã«2åˆ†å›ã—ãŸã¨ãã€ãƒ‡ãƒãƒƒã‚°ãƒ¢ãƒ¼ãƒ‰ã®æ•µã®ç†è«–å€¤ã¯1296ä½“ã ã£ãŸãŸã‚ã€ã“ã“ã‹ã‚‰é€†ç®—ã™ã‚‹
+//ä¸€ä½“ã«ã¤ã2.5ç§’(ãƒ•ãƒ«ãƒãƒ£ãƒ¼ã‚¸+æ­»äº¡æ¼”å‡ºã§è¨ˆç®—)ã‹ã‹ã‚‹ã¨æƒ³å®šã™ã‚‹ã¨ç†è«–å€¤ã¯518.4ä½“
+//ãŸã åˆ¥ã«ä¸€ä½“ãšã¤å€’ã™ã‚ã‘ã§ã¯ãªãã€ã¾ã¨ã‚ã¦å€’ã™ãŸã‚å®Ÿéš›ã®è¨ä¼æ•°ã¯ã‚‚ã†å°‘ã—å¢—ãˆã‚‹ã‚‚ã®ã¨äºˆæƒ³ã™ã‚‹
+//å‡¦ç†ã®ã„ãã¤ã‹ã¯GetAndDisplayScoreã‹ã‚‰ãã®ã¾ã¾æµç”¨ã™ã‚‹
+//é›‘é­šæ•µã¯ã‚«ã‚¦ãƒ³ãƒˆ1,ä¸­ãƒœã‚¹ã¯ã‚«ã‚¦ãƒ³ãƒˆ5,ãƒœã‚¹ã¯ã‚«ã‚¦ãƒ³ãƒˆã‚’10ã¨ã™ã‚‹
 public class ZombiModeDisplayScore : MonoBehaviour
 {
-    #region Serialize•Ï”
-    [SerializeField, Header("ƒ}ƒ‹ƒ`ƒvƒŒƒC‚Ì‚ÌƒCƒ‰ƒXƒg")]
+    #region Serializeå¤‰æ•°
+    [SerializeField, Header("ãƒãƒ«ãƒãƒ—ãƒ¬ã‚¤ã®æ™‚ã®ã‚¤ãƒ©ã‚¹ãƒˆ")]
     private GameObject _multiPlayImage = default;
-    [SerializeField, Header("ƒXƒRƒA•\¦‚ğ‚·‚éƒeƒLƒXƒg")]
+    [SerializeField, Header("ã‚¹ã‚³ã‚¢è¡¨ç¤ºã‚’ã™ã‚‹ãƒ†ã‚­ã‚¹ãƒˆ")]
     private Text _totalScoreShowText = default;
-    [SerializeField, Header("”í’e‰ñ”‚ğ•\¦‚·‚éƒeƒLƒXƒg")]
+    [SerializeField, Header("è¢«å¼¾å›æ•°ã‚’è¡¨ç¤ºã™ã‚‹ãƒ†ã‚­ã‚¹ãƒˆ")]
     private Text _hitsTakenText = default;
-    [SerializeField,Header("ƒ^ƒCƒ€•\¦‚Ìà–¾ƒeƒLƒXƒg")]
+    [SerializeField,Header("ã‚¿ã‚¤ãƒ è¡¨ç¤ºã®èª¬æ˜ãƒ†ã‚­ã‚¹ãƒˆ")]
     private Text _timeText = default;
-    [SerializeField, Header("”ñ•\¦‚É‚·‚éƒ^ƒCƒ}[‚ÌƒeƒLƒXƒg")]
+    [SerializeField, Header("éè¡¨ç¤ºã«ã™ã‚‹ã‚¿ã‚¤ãƒãƒ¼ã®ãƒ†ã‚­ã‚¹ãƒˆ")]
     private Text _timerText = default;
-    [SerializeField, Header("“|‚µ‚½“G‚Ì”‚ğ‘‚«‚ŞƒeƒLƒXƒg")]
+    [SerializeField, Header("å€’ã—ãŸæ•µã®æ•°ã‚’æ›¸ãè¾¼ã‚€ãƒ†ã‚­ã‚¹ãƒˆ")]
     private Text _killEnemyCountText = default;
 
-    [SerializeField, Header("G‹›“G‚ÌƒJƒEƒ“ƒg")]
+    [SerializeField, Header("é›‘é­šæ•µã®ã‚«ã‚¦ãƒ³ãƒˆ")]
     private Text _normalEnText = default;
-    [SerializeField, Header("’†ƒ{ƒX‚ÌƒJƒEƒ“ƒg")]
+    [SerializeField, Header("ä¸­ãƒœã‚¹ã®ã‚«ã‚¦ãƒ³ãƒˆ")]
     private Text _middleEnText = default;
-    [SerializeField, Header("ƒ{ƒX‚ÌƒJƒEƒ“ƒg")]
+    [SerializeField, Header("ãƒœã‚¹ã®ã‚«ã‚¦ãƒ³ãƒˆ")]
     private Text _bossEnText = default;
 
-    [SerializeField, Header("’†ƒ{ƒX‚ÍG‹›‰½‘Ì•ª‚Æ‚µ‚ÄƒJƒEƒ“ƒg‚·‚é‚©")]
+    [SerializeField, Header("ä¸­ãƒœã‚¹ã¯é›‘é­šä½•ä½“åˆ†ã¨ã—ã¦ã‚«ã‚¦ãƒ³ãƒˆã™ã‚‹ã‹")]
     private int _middleMultiplier = 5;
-    [SerializeField, Header("ƒ{ƒX‚ÍG‹›‰½‘Ì•ª‚Æ‚µ‚ÄƒJƒEƒ“ƒg‚·‚é‚©")]
+    [SerializeField, Header("ãƒœã‚¹ã¯é›‘é­šä½•ä½“åˆ†ã¨ã—ã¦ã‚«ã‚¦ãƒ³ãƒˆã™ã‚‹ã‹")]
     private int _bossMultiplier = 10;
-    //Sƒ‰ƒ“ƒN‚ğæ‚é‚É‚ÍÅ’áŒÀ500‘Ì“|‚µ‚Ä”í’e”‚Í0
-    [SerializeField, Header("Sƒ‰ƒ“ƒN‚ğæ‚é‚Ì‚É•K—v‚È“¢”°”")]
+    //Sãƒ©ãƒ³ã‚¯ã‚’å–ã‚‹ã«ã¯æœ€ä½é™500ä½“å€’ã—ã¦è¢«å¼¾æ•°ã¯0
+    [SerializeField, Header("Sãƒ©ãƒ³ã‚¯ã‚’å–ã‚‹ã®ã«å¿…è¦ãªè¨ä¼æ•°")]
     private int _sRankKillCount = 500;
-    [SerializeField, Header("Aƒ‰ƒ“ƒN‚ğæ‚é‚Ì‚É•K—v‚È“¢”°”")]
+    [SerializeField, Header("Aãƒ©ãƒ³ã‚¯ã‚’å–ã‚‹ã®ã«å¿…è¦ãªè¨ä¼æ•°")]
     private int _aRankKillCount = 300;
 
-    [SerializeField, Header("ˆê‰ñ“–‚½‚è‚Ì”í’e‚ÅŒ¸‚ç‚·ƒXƒRƒA")]
+    [SerializeField, Header("ä¸€å›å½“ãŸã‚Šã®è¢«å¼¾ã§æ¸›ã‚‰ã™ã‚¹ã‚³ã‚¢")]
     private int _takeDamageDecRankValue = 10;
     #endregion
 
-    #region ’Êí•Ï”ŒQ
+    #region é€šå¸¸å¤‰æ•°ç¾¤
     private ScoreData _scoreData = default;
     private ScoreCircle _scoreCircle = default;
     private int _enemyTheoreticalValue = 0;
     #endregion
 
-    #region ’è”
+    #region å®šæ•°
     private readonly string SCOREDATA = "WaveScore";
     #endregion
-    #region ŒÂ•Ê•\¦—p
+    #region å€‹åˆ¥è¡¨ç¤ºç”¨
     private int _normalEnemyKillCount = 0;
     private int _middleEnemyKillCount = 0;
     private int _bossKillCount = 0;
@@ -70,15 +70,15 @@ public class ZombiModeDisplayScore : MonoBehaviour
     private IEnumerator ScoreCalcDelay()
     {
         yield return new WaitForSeconds(0.2f);
-        FreezeWatchdogLogger.Checkpoint("GetAndDisplayScores.Start: ŠJn");
-        Debug.Log("ƒXƒRƒAŒvZŠJn");
-        // ƒŠƒUƒ‹ƒg‰æ–Ê‚Å•s—v‚Èc‘¶ƒvƒŒƒCƒ„[ƒIƒuƒWƒFƒNƒg‚ÌƒQ[ƒ€“®ì‚ğ’â~
+        FreezeWatchdogLogger.Checkpoint("GetAndDisplayScores.Start: é–‹å§‹");
+        Debug.Log("ã‚¹ã‚³ã‚¢è¨ˆç®—é–‹å§‹");
+        // ãƒªã‚¶ãƒ«ãƒˆç”»é¢ã§ä¸è¦ãªæ®‹å­˜ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼ã‚ªãƒ–ã‚¸ã‚§ã‚¯ãƒˆã®ã‚²ãƒ¼ãƒ å‹•ä½œã‚’åœæ­¢
         DisableResidualPlayers();
 
         int onlinePlayerCount = 1;
         bool isMultiplay = false;
 
-        // 1. ƒlƒbƒgƒ[ƒNƒZƒbƒVƒ‡ƒ“‚ª‰Ò“­‚µ‚Ä‚¢‚é‚©ƒ`ƒFƒbƒN
+        // 1. ãƒãƒƒãƒˆãƒ¯ãƒ¼ã‚¯ã‚»ãƒƒã‚·ãƒ§ãƒ³ãŒç¨¼åƒã—ã¦ã„ã‚‹ã‹ãƒã‚§ãƒƒã‚¯
         if (NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening)
         {
             onlinePlayerCount = Mathf.Max(1, NetworkManager.Singleton.ConnectedClientsIds.Count);
@@ -90,7 +90,7 @@ public class ZombiModeDisplayScore : MonoBehaviour
             _scoreData = scoreObject.GetComponent<ScoreData>();
             if (_scoreData != null)
             {
-                //ƒ]ƒ“ƒrƒ‚[ƒh‚¶‚á‚È‚¢ê‡‚Í’Êí‚Ìˆ—‚ğs‚í‚È‚¢
+                //ã‚¾ãƒ³ãƒ“ãƒ¢ãƒ¼ãƒ‰ã˜ã‚ƒãªã„å ´åˆã¯é€šå¸¸ã®å‡¦ç†ã‚’è¡Œã‚ãªã„
                 if (_scoreData.IsZombiMode)
                 {
                     _normalEnemyKillCount = _scoreData.GetEnemyKillCount.normalEnemyCount;
@@ -101,7 +101,7 @@ public class ZombiModeDisplayScore : MonoBehaviour
 
                     int totalScore = _normalEnemyKillCount + (_middleEnemyKillCount * _middleMultiplier) + (_bossKillCount * _bossMultiplier);
                     totalScore -= _scoreData.DamageTakenCount * _takeDamageDecRankValue;
-                    Debug.Log("ƒ‰ƒ“ƒN" + totalScore);
+                    Debug.Log("ãƒ©ãƒ³ã‚¯" + totalScore);
                     _scoreCircle = GetComponent<ScoreCircle>();
                     if (_scoreCircle != null)
                     {
@@ -111,17 +111,17 @@ public class ZombiModeDisplayScore : MonoBehaviour
                     if (totalScore >= _sRankKillCount)
                     {
                         if (_totalScoreShowText != null) _totalScoreShowText.text = "S";
-                        Debug.Log("Sƒ‰ƒ“ƒN");
+                        Debug.Log("Sãƒ©ãƒ³ã‚¯");
                     }
                     else if (totalScore >= _aRankKillCount)
                     {
                         if (_totalScoreShowText != null) _totalScoreShowText.text = "A";
-                        Debug.Log("Aƒ‰ƒ“ƒN");
+                        Debug.Log("Aãƒ©ãƒ³ã‚¯");
                     }
                     else
                     {
                         if (_totalScoreShowText != null) _totalScoreShowText.text = "B";
-                        Debug.Log("Bƒ‰ƒ“ƒN");
+                        Debug.Log("Bãƒ©ãƒ³ã‚¯");
                     }
                     _multiPlayImage.SetActive(true);
                     MultiPlayResultImageChanger imageChanger = _multiPlayImage.GetComponent<MultiPlayResultImageChanger>();
@@ -138,8 +138,19 @@ public class ZombiModeDisplayScore : MonoBehaviour
             if(_timeText != null && _killEnemyCountText != null)
             {
                 _killEnemyCountText.enabled = true;
-                _timerText.enabled = false;
-                _timeText.text = "E‚µ‚½”";
+                if (_timerText != null)
+                {
+                    if (_scoreData != null && _scoreData.SurvivalReachedWave > 0)
+                    {
+                        _timerText.enabled = true;
+                        _timerText.text = $"WAVE {_scoreData.SurvivalReachedWave} (BEST: {_scoreData.SurvivalBestWave})";
+                    }
+                    else
+                    {
+                        _timerText.enabled = false;
+                    }
+                }
+                _timeText.text = "æ®ºã—ãŸæ•°";
                 int pureEnemyKillCount = _normalEnemyKillCount + _middleEnemyKillCount + _bossKillCount ;
                 _killEnemyCountText.text = pureEnemyKillCount.ToString();
             }
@@ -151,7 +162,7 @@ public class ZombiModeDisplayScore : MonoBehaviour
 
     private void DisableResidualPlayers()
     {
-        FreezeWatchdogLogger.Checkpoint("GetAndDisplayScores: c‘¶ƒvƒŒƒCƒ„[–³Œø‰»ŠJn");
+        FreezeWatchdogLogger.Checkpoint("GetAndDisplayScores: æ®‹å­˜ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼ç„¡åŠ¹åŒ–é–‹å§‹");
         try
         {
             if (NetworkManager.Singleton != null && NetworkManager.Singleton.SpawnManager != null)
@@ -176,9 +187,9 @@ public class ZombiModeDisplayScore : MonoBehaviour
         }
         catch (System.Exception ex)
         {
-            Debug.LogWarning($"[GetAndDisplayScores] c‘¶ƒvƒŒƒCƒ„[–³Œø‰»‚ÌŒy”÷‚È—áŠO: {ex.Message}");
+            Debug.LogWarning($"[GetAndDisplayScores] æ®‹å­˜ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼ç„¡åŠ¹åŒ–æ™‚ã®è»½å¾®ãªä¾‹å¤–: {ex.Message}");
         }
-        FreezeWatchdogLogger.Checkpoint("GetAndDisplayScores: c‘¶ƒvƒŒƒCƒ„[–³Œø‰»Š®—¹");
+        FreezeWatchdogLogger.Checkpoint("GetAndDisplayScores: æ®‹å­˜ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼ç„¡åŠ¹åŒ–å®Œäº†");
     }
 
 

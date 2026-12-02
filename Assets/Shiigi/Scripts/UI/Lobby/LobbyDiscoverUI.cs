@@ -32,6 +32,7 @@ public class LobbyDiscoverUI : LobbyViewBase
     [SerializeField] private TMP_Text _detailPlayerCountText;
     [SerializeField] private TMP_Text _detailGameStatusText;
     [SerializeField] private TMP_Text _detailProtocolText;
+    [SerializeField] private TMP_Text _detailGameModeText;
 
     public event Action OnRefreshRequested;
     public event Action OnCreateRoomRequested;
@@ -487,6 +488,18 @@ public class LobbyDiscoverUI : LobbyViewBase
             var protocol = SessionPlayerPropertyHelper.GetSessionRelayProtocol(session);
             _detailProtocolText.text = protocol.ToString();
         }
+
+        if (_detailGameModeText != null)
+        {
+            var mode = SessionPlayerPropertyHelper.GetSessionGameMode(session);
+            _detailGameModeText.text = mode != null
+                ? mode.DisplayName
+                : SessionPlayerPropertyHelper.GetSessionGameModeDisplayName(session);
+            if (mode != null)
+            {
+                _detailGameModeText.color = mode.AccentColor;
+            }
+        }
     }
 
     private void ClearRoomDetail()
@@ -508,6 +521,11 @@ public class LobbyDiscoverUI : LobbyViewBase
             _detailGameStatusText.color = EmptyDetailColor;
         }
         if (_detailProtocolText != null) _detailProtocolText.text = "-";
+        if (_detailGameModeText != null)
+        {
+            _detailGameModeText.text = "-";
+            _detailGameModeText.color = EmptyDetailColor;
+        }
     }
 
     private void EnsureRoomMenuRoot()
@@ -541,6 +559,7 @@ public class LobbyDiscoverUI : LobbyViewBase
         if (_detailPlayerCountText == null) _detailPlayerCountText = FindDescendantComponent<TMP_Text>(detailRoot, "TMP_NumberOfPlayers");
         if (_detailGameStatusText == null) _detailGameStatusText = FindDescendantComponent<TMP_Text>(detailRoot, "TMP_InGameStatus");
         if (_detailProtocolText == null) _detailProtocolText = FindDescendantComponent<TMP_Text>(detailRoot, "TMP_UsedProtocol");
+        if (_detailGameModeText == null) _detailGameModeText = FindDescendantComponent<TMP_Text>(detailRoot, "TMP_GameMode");
 
         if (_detailRoomNameText != null)
         {

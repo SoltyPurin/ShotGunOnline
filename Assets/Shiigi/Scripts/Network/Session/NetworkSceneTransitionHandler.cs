@@ -16,7 +16,8 @@ public class NetworkSceneTransitionHandler : IDisposable
     private const string GameStartingMessageName = "GameStarting";
     private const int PreLoadFlushFrames = 6;
 
-    private readonly string _gameSceneName;
+    private readonly string _defaultGameSceneName;
+    private string _activeTargetSceneName;
     private readonly List<NetworkObject> _despawnBuffer = new();
     private NetworkManager _networkManager;
     private CancellationTokenSource _transitionCts;
@@ -27,7 +28,8 @@ public class NetworkSceneTransitionHandler : IDisposable
 
     public NetworkSceneTransitionHandler(string gameSceneName = DefaultGameSceneName)
     {
-        _gameSceneName = string.IsNullOrWhiteSpace(gameSceneName) ? DefaultGameSceneName : gameSceneName;
+        _defaultGameSceneName = string.IsNullOrWhiteSpace(gameSceneName) ? DefaultGameSceneName : gameSceneName;
+        _activeTargetSceneName = _defaultGameSceneName;
     }
 
     public void Dispose()
@@ -87,29 +89,37 @@ public class NetworkSceneTransitionHandler : IDisposable
     }
 
     /// <summary>
-    /// ホストがゲームを開始し、全クライアントへ通知した上でゲームシーンへ遷移する
+    /// ホストがゲームを開始し、全クライアントへゲームモードIDと共に通知した上で対応するゲームシーンへ遷移する
     /// </summary>
-    public void StartMultiplayGame(NetworkManager networkManager)
+    public void StartMultiplayGame(NetworkManager networkManager, string targetSceneName = null, string gameModeId = null)
     {
         if (networkManager != null && networkManager.IsHost && !_isTransitioning)
         {
             _isTransitioning = true;
+            _activeTargetSceneName = string.IsNullOrWhiteSpace(targetSceneName) ? _defaultGameSceneName : targetSceneName.Trim();
             CancelPendingTransition();
             _transitionCts = new CancellationTokenSource();
-            StartMultiplayGameAsync(networkManager, _transitionCts.Token).Forget();
+            StartMultiplayGameAsync(networkManager, _activeTargetSceneName, gameModeId, _transitionCts.Token).Forget();
         }
     }
 
-    private async UniTaskVoid StartMultiplayGameAsync(NetworkManager networkManager, CancellationToken ct)
+    private async UniTaskVoid StartMultiplayGameAsync(NetworkManager networkManager, string targetSceneName, string gameModeId, CancellationToken ct)
     {
         try
         {
-            Debug.Log("[MSM] ホストがゲームを開始: 即時通知を送信し、シーン遷移を実行します");
+            string resolvedModeId = string.IsNullOrWhiteSpace(gameModeId)
+                ? GameModeRuntimeContext.CurrentModeId
+                : gameModeId.Trim();
+
+            Debug.Log($"[MSM] ホストがゲームを開始: 即時通知を送信し、シーン遷移を実行します (Scene={targetSceneName}, Mode={resolvedModeId})");
             FreezeWatchdogLogger.Checkpoint("NetworkSceneTransitionHandler: ゲーム開始通知送信");
 
             if (networkManager.CustomMessagingManager != null)
             {
-                using var writer = new FastBufferWriter(0, Allocator.Temp);
+                var fixedModeId = new FixedString64Bytes(resolvedModeId);
+                using var writer = new FastBufferWriter(FastBufferWriter.GetWriteSize(fixedModeId), Allocator.Temp);
+                writer.WriteValueSafe(fixedModeId);
+
                 var clientIds = networkManager.ConnectedClientsIds;
                 for (int i = 0; i < clientIds.Count; i++)
                 {
@@ -164,12 +174,12 @@ public class NetworkSceneTransitionHandler : IDisposable
 
             if (networkManager != null && networkManager.IsHost && networkManager.SceneManager != null)
             {
-                FreezeWatchdogLogger.Checkpoint($"NetworkSceneTransitionHandler: LoadScene({_gameSceneName}) 実行");
-                Debug.Log($"[MSM] LoadScene({_gameSceneName}) を実行します");
-                var status = networkManager.SceneManager.LoadScene(_gameSceneName, LoadSceneMode.Single);
+                FreezeWatchdogLogger.Checkpoint($"NetworkSceneTransitionHandler: LoadScene({targetSceneName}) 実行");
+                Debug.Log($"[MSM] LoadScene({targetSceneName}) を実行します");
+                var status = networkManager.SceneManager.LoadScene(targetSceneName, LoadSceneMode.Single);
                 if (status != SceneEventProgressStatus.Started)
                 {
-                    Debug.LogWarning($"[MSM] LoadScene({_gameSceneName}) の開始に失敗しました: {status}");
+                    Debug.LogWarning($"[MSM] LoadScene({targetSceneName}) の開始に失敗しました: {status}");
                     _isTransitioning = false;
                 }
             }
@@ -196,7 +206,21 @@ public class NetworkSceneTransitionHandler : IDisposable
             return;
         }
 
-        Debug.Log($"[MSM] ホストからのゲーム開始通知を受信しました (Sender: {senderClientId})");
+        if (reader.Length > 0)
+        {
+            reader.ReadValueSafe(out FixedString64Bytes fixedModeId);
+            string receivedModeId = fixedModeId.ToString();
+            if (!string.IsNullOrWhiteSpace(receivedModeId))
+            {
+                var mode = GameModeRuntimeContext.SetActiveMode(receivedModeId);
+                if (mode != null)
+                {
+                    _activeTargetSceneName = mode.SceneName;
+                }
+            }
+        }
+
+        Debug.Log($"[MSM] ホストからのゲーム開始通知を受信しました (Sender: {senderClientId}, Mode: {GameModeRuntimeContext.CurrentModeId})");
         PrepareSceneForUnload();
         NotifyGameStartingOnce();
     }
@@ -269,12 +293,15 @@ public class NetworkSceneTransitionHandler : IDisposable
 
     private void HandleSceneEvent(SceneEvent sceneEvent)
     {
-        if (sceneEvent.SceneEventType == SceneEventType.LoadEventCompleted && sceneEvent.SceneName == _gameSceneName)
+        bool isTargetScene = string.Equals(sceneEvent.SceneName, _activeTargetSceneName, StringComparison.Ordinal) ||
+                             string.Equals(sceneEvent.SceneName, _defaultGameSceneName, StringComparison.Ordinal);
+
+        if (sceneEvent.SceneEventType == SceneEventType.LoadEventCompleted && isTargetScene)
         {
             _isTransitioning = false;
         }
 
-        if (sceneEvent.SceneEventType == SceneEventType.Load && sceneEvent.SceneName == _gameSceneName)
+        if (sceneEvent.SceneEventType == SceneEventType.Load && isTargetScene)
         {
             var nm = _networkManager != null ? _networkManager : NetworkManager.Singleton;
             if (nm != null && nm.IsServer) return;

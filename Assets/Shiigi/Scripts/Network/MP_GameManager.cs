@@ -6,6 +6,7 @@ using UnityEngine.Playables;
 
 /// <summary>
 /// インゲームの進行状態（ロード待機・開始ムービー・プレイ中）を管理する。
+/// 各ゲームモードの固有構成は、各モード専用シーン（MP_GameScene / MP_SurvivalMode 等）側で管理する。
 /// </summary>
 public class MP_GameManager : MonoBehaviour, IGameStateProvider
 {
@@ -33,6 +34,8 @@ public class MP_GameManager : MonoBehaviour, IGameStateProvider
 
     [Header("進行 参照")]
     [SerializeField] private WaveManager _waveManager;
+    [Tooltip("サバイバルモードシーン（MP_SurvivalMode）の場合のみ設定するサバイバル進行管理")]
+    [SerializeField] private SurvivalModeManager _survivalModeManager;
 
     [Header("開始ムービー")]
     [Tooltip("ゲーム開始時の単一PlayableDirector。OnGameStartで再生し、全プレイヤーの演出を同期します")]
@@ -61,7 +64,6 @@ public class MP_GameManager : MonoBehaviour, IGameStateProvider
 
     private void Awake()
     {
-        // バックグラウンド時（非フォーカス・最小化など）でも処理・通信が停止しないように設定
         Application.runInBackground = true;
 
         if (Instance == null)
@@ -132,7 +134,6 @@ public class MP_GameManager : MonoBehaviour, IGameStateProvider
 
     private void DisableLegacyGameStarter()
     {
-        // 既存の GameStarter がシーンに残っている場合、勝手にタイムラインで開始してしまうため無効化・破棄する
         var oldStarter = FindAnyObjectByType<GameStarter>();
         if (oldStarter != null && oldStarter.gameObject != this.gameObject)
         {
@@ -146,24 +147,30 @@ public class MP_GameManager : MonoBehaviour, IGameStateProvider
     {
         EnsureSubsystemsInitialized();
 
-        // _starterCanvas がインスペクター未設定の場合のフォールバック解決と初期UI反映
         _uiStateBinder.ResolveFallbackCanvases();
         _starterCanvas = _uiStateBinder.StarterCanvas;
         _uiStateBinder.ApplyStateToUI(_currentState);
 
-        // Play On Awake をOFFにした Timeline の初期状態を再生せずに反映（既に開始済みなら上書きしない）
         if (_currentState == GameState.WaitingForPlayers)
         {
             _cutsceneController.EvaluateInitialState();
         }
 
-        // WaveManagerのフォールバック
         if (_waveManager == null)
         {
             _waveManager = FindAnyObjectByType<WaveManager>();
         }
+        if (_survivalModeManager == null)
+        {
+            _survivalModeManager = FindAnyObjectByType<SurvivalModeManager>();
+        }
 
-        // 既に MP_GameSyncManager がスポーン済みであれば現在フェーズを同期適用
+        // 通常モードシーンではサバイバルフラグを確実にリセット
+        if (_survivalModeManager == null && ScoreData._scoreData != null)
+        {
+            ScoreData._scoreData.SetZombiMode(false);
+        }
+
         if (MP_GameSyncManager.Instance != null && MP_GameSyncManager.Instance.IsSpawned)
         {
             HandleSyncPhaseChanged(MP_GameSyncManager.Instance.CurrentPhase.Value);
@@ -172,7 +179,6 @@ public class MP_GameManager : MonoBehaviour, IGameStateProvider
 
     private void Update()
     {
-        // ゲーム開始前（ロード待機中〜開始ムービー再生中）は自プレイヤーの操作を制限
         bool isBeforeGamePlay = _currentState == GameState.WaitingForPlayers || _currentState == GameState.OpeningMovie;
         if (isBeforeGamePlay)
         {
@@ -180,9 +186,6 @@ public class MP_GameManager : MonoBehaviour, IGameStateProvider
         }
     }
 
-    /// <summary>
-    /// MP_GameSyncManager から呼ばれる：全員のロード（とプレイヤーの出現）が完了し開始シーケンスを実行
-    /// </summary>
     public void OnGameStart()
     {
         EnsureSubsystemsInitialized();
@@ -194,10 +197,8 @@ public class MP_GameManager : MonoBehaviour, IGameStateProvider
         }
 
         SetState(GameState.OpeningMovie);
-
         Debug.Log("[MP_GameManager] シーン読み込み完了。開始ムービーを再生します");
 
-        // フォールバック: MP_OpeningSyncManager が無い場合など、まだ生成されていなければホストがここで生成する（生成済みならスキップされる）
         if (NetworkManager.Singleton != null && NetworkManager.Singleton.IsServer)
         {
             SpawnAllPlayers();
@@ -220,14 +221,30 @@ public class MP_GameManager : MonoBehaviour, IGameStateProvider
         SetState(GameState.Playing);
         Debug.Log("[MP_GameManager] ムービー終了。ゲーム開始！");
 
-        // 自プレイヤーの操作を先に解禁（後続のウェーブ開始処理で例外が起きても操作不能のまま残らないようにする）
         _localPlayerLocker.FindAndUnlockLocalPlayer();
 
-        // ホスト/サーバー側のみウェーブ開始を実行
+        if (_survivalModeManager == null)
+        {
+            _survivalModeManager = FindAnyObjectByType<SurvivalModeManager>();
+        }
+
+        if (_survivalModeManager != null)
+        {
+            _survivalModeManager.OnGameplayStartClient();
+        }
+        else if (ScoreData._scoreData != null)
+        {
+            ScoreData._scoreData.SetZombiMode(false);
+        }
+
         if (NetworkManager.Singleton != null && NetworkManager.Singleton.IsServer)
         {
-            // ムービー中に接続したクライアントなど、未生成のプレイヤーがいればスポーン地点に生成する（生成済みならスキップされる）
             SpawnAllPlayers();
+
+            if (_survivalModeManager != null)
+            {
+                _survivalModeManager.OnGameplayStartServer();
+            }
 
             if (_waveManager != null)
             {
@@ -268,9 +285,6 @@ public class MP_GameManager : MonoBehaviour, IGameStateProvider
         _playerSpawner.UnregisterPlayer(player);
     }
 
-    /// <summary>
-    /// ホスト側で全接続クライアントのプレイヤーをステージ固有のスポーン地点に生成する
-    /// </summary>
     public void SpawnAllPlayers()
     {
         EnsureSubsystemsInitialized();

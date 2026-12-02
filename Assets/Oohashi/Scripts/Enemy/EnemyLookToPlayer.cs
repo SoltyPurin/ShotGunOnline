@@ -59,7 +59,8 @@ public class EnemyLookToPlayer : MonoBehaviour
         float minDistance = float.MaxValue;
         foreach (GameObject p in players)
         {
-            if (p == null) continue;
+            if (p == null || !p.activeInHierarchy) continue;
+            if (SurvivalPlayerAgent.IsIncapacitated(p)) continue;
             float dist = Vector2.Distance(transform.position, p.transform.position);
             if (dist < minDistance)
             {
@@ -72,7 +73,7 @@ public class EnemyLookToPlayer : MonoBehaviour
 
     public void BossLook()
     {
-        if (_player == null || !_player.activeInHierarchy)
+        if (_player == null || !_player.activeInHierarchy || SurvivalPlayerAgent.IsIncapacitated(_player))
         {
             _player = FindNearestPlayer();
             if (_player == null) return;

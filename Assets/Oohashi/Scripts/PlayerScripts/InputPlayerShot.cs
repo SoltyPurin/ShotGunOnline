@@ -182,13 +182,38 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
         _isAlive = false;
     }
 
+    private float _survivalChargeMultiplier = 1f;
+    private bool _isSurvivalDowned = false;
+
+    public void ReviveMethod()
+    {
+        _isAlive = true;
+        _isSurvivalDowned = false;
+    }
+
+    public void SetSurvivalChargeSpeedMultiplier(float multiplier)
+    {
+        _survivalChargeMultiplier = Mathf.Max(0.2f, multiplier);
+    }
+
+    public void SetSurvivalDowned(bool isDowned)
+    {
+        _isSurvivalDowned = isDowned;
+        if (isDowned)
+        {
+            IsShootButtonPressed = false;
+            _localPushShootButton = false;
+            CancelCharge();
+        }
+    }
+
     //ウルト射撃後またチャージアニメを表示する時に使用するもの
     private bool _showUltCharge = false;
 
     private void Update()
     {
-        // 死んでたら処理は行わない
-        if (!_isAlive) return;
+        // 死んでたら、またはサバイバルモードでダウン中なら処理は行わない
+        if (!_isAlive || _isSurvivalDowned) return;
 
         // ★操作しているプレイヤー（Owner、またはオフライン未スポーン時）のみが自身の入力を検出して同期する
         if (IsLocalControl)
@@ -340,7 +365,7 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
 
     private void Charge()
     {
-        _initChargeTime += Time.deltaTime * _bonusMultiplier;
+        _initChargeTime += Time.deltaTime * _bonusMultiplier * _survivalChargeMultiplier;
         if (_canCriticalShoot)
         {
             _chargeTime = _criticalPower;
@@ -348,7 +373,7 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
         else
         {
             //チャージ時間に加算
-            _chargeTime += Time.deltaTime * _bonusMultiplier;
+            _chargeTime += Time.deltaTime * _bonusMultiplier * _survivalChargeMultiplier;
             //チャージ時間は最大2秒なのでその中に収まるようにする
             _chargeTime = Mathf.Clamp(_chargeTime, 0, MAXCHARGEVALUE);
         }
