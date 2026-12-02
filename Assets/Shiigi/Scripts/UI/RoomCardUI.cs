@@ -10,6 +10,7 @@ public class RoomCardUI : MonoBehaviour, ISelectHandler, IPointerEnterHandler
     [SerializeField] private Text _roomNameText;
     [SerializeField] private Text _playerCountText;
     [SerializeField] private Text _statusText;
+    [SerializeField] private Text _gameModeText;
     [SerializeField] private Graphic _statusIndicator;
 
     [Header("ボタン")]
@@ -251,6 +252,16 @@ public class RoomCardUI : MonoBehaviour, ISelectHandler, IPointerEnterHandler
         if (_statusIndicator != null)
         {
             _statusIndicator.color = statusColor;
+        }
+
+        if (_gameModeText != null)
+        {
+            var mode = SessionPlayerPropertyHelper.GetSessionGameMode(sessionInfo);
+            _gameModeText.text = mode != null ? mode.DisplayName : SessionPlayerPropertyHelper.GetSessionGameModeDisplayName(sessionInfo);
+            if (mode != null)
+            {
+                _gameModeText.color = mode.AccentColor;
+            }
         }
 
         if (_joinButton != null && _joinButton.gameObject.activeSelf)

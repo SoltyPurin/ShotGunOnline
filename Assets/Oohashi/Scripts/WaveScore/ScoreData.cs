@@ -34,6 +34,8 @@ public class ScoreData : MonoBehaviour
     private bool _isZombiMode = false;
 
     private int _totalEnemyCount = 0;
+    private int _survivalReachedWave = 1;
+    private int _survivalBestWave = 1;
     #endregion
 
     #region ゲッター変数群
@@ -79,9 +81,23 @@ public class ScoreData : MonoBehaviour
     {
         get { return _isZombiMode; }
     }
+
+    public void SetZombiMode(bool isZombiMode)
+    {
+        _isZombiMode = isZombiMode;
+    }
     public int TotalEnemyCount
     {
         get { return _totalEnemyCount; }
+    }
+
+    public int SurvivalReachedWave => _survivalReachedWave;
+    public int SurvivalBestWave => _survivalBestWave;
+
+    public void SetSurvivalWaveRecord(int reachedWave, int bestWave)
+    {
+        _survivalReachedWave = Mathf.Max(1, reachedWave);
+        _survivalBestWave = Mathf.Max(_survivalReachedWave, bestWave);
     }
 
 

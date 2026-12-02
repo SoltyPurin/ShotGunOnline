@@ -170,6 +170,7 @@ public class EnemyMove : Unity.Netcode.NetworkBehaviour
         foreach (GameObject p in players)
         {
             if (p == null || !p.activeInHierarchy) continue;
+            if (SurvivalPlayerAgent.IsIncapacitated(p)) continue;
             float dist = Vector2.Distance(curPos, p.transform.position);
             if (dist < minDistance)
             {
@@ -183,6 +184,12 @@ public class EnemyMove : Unity.Netcode.NetworkBehaviour
             _playerObject = nearestPlayer;
             _playerStateManager = _playerObject.GetComponent<PlayerStateManager>();
             _target = _playerObject.transform;
+        }
+        else if (_playerObject != null && SurvivalPlayerAgent.IsIncapacitated(_playerObject))
+        {
+            _playerObject = null;
+            _playerStateManager = null;
+            _target = null;
         }
     }
 
@@ -259,7 +266,7 @@ public class EnemyMove : Unity.Netcode.NetworkBehaviour
         }
 
         _findPlayerTimer += Time.fixedDeltaTime;
-        if (_playerObject == null || !_playerObject.activeInHierarchy || _findPlayerTimer >= FIND_PLAYER_INTERVAL)
+        if (_playerObject == null || !_playerObject.activeInHierarchy || SurvivalPlayerAgent.IsIncapacitated(_playerObject) || _findPlayerTimer >= FIND_PLAYER_INTERVAL)
         {
             _findPlayerTimer = 0f;
             FindPlayer();
@@ -294,7 +301,7 @@ public class EnemyMove : Unity.Netcode.NetworkBehaviour
         }
 
         _findPlayerTimer += Time.fixedDeltaTime;
-        if (_playerObject == null || !_playerObject.activeInHierarchy || _findPlayerTimer >= FIND_PLAYER_INTERVAL)
+        if (_playerObject == null || !_playerObject.activeInHierarchy || SurvivalPlayerAgent.IsIncapacitated(_playerObject) || _findPlayerTimer >= FIND_PLAYER_INTERVAL)
         {
             _findPlayerTimer = 0f;
             FindPlayer();

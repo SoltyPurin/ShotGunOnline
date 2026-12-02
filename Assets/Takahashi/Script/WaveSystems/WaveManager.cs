@@ -564,6 +564,20 @@ public class WaveManager : Unity.Netcode.NetworkBehaviour
         Wave waveMeta = GetWaveMetadataAt(index);
         if (waveMeta == null) return;
 
+        if (SurvivalModeManager.Instance != null)
+        {
+            if (index == 0 && _bgmControll != null)
+            {
+                _bgmControll.BGM_UnPause();
+            }
+            if (_uiManager != null && IsServer)
+            {
+                _uiManager.TextChangeClientRpc(string.Empty, 0);
+                _uiManager.TextChangeClientRpc(string.Empty, 1);
+            }
+            return;
+        }
+
         //ボスウェーブだった場合、BOSSと表示しBGMを変える。
         if (waveMeta._waveType == Wave.WaveEnemyType.Boss)
         {

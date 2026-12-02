@@ -129,6 +129,11 @@ public class PlayerDamageKnockBack : NetworkBehaviour
         _trenble = GetComponent<PlayerTrenble>();
         _originForce = _force; //最初のforceを保存
 
+        if (SurvivalModeManager.Instance != null)
+        {
+            SurvivalPlayerAgent.EnsureAttached(gameObject);
+        }
+
         GameObject score = GameObject.FindWithTag(SCOREDATA);
         if (score != null)
         {
@@ -136,6 +141,58 @@ public class PlayerDamageKnockBack : NetworkBehaviour
         }
 
         TryFindUIComponents();
+    }
+
+    public override void OnNetworkSpawn()
+    {
+        base.OnNetworkSpawn();
+        if (SurvivalModeManager.Instance != null)
+        {
+            SurvivalPlayerAgent.EnsureAttached(gameObject);
+        }
+    }
+
+    public void ResetKnockbackState()
+    {
+        _isKnockBacking = false;
+        _isInvincible = false;
+        _force = 0f;
+        if (_playerState != null &&
+            (_playerState.PlayerState == PlayerState.DamageKnockBack || _playerState.PlayerState == PlayerState.KnockBack))
+        {
+            _playerState.NormalState();
+        }
+    }
+
+    public void SetColliderEnabled(bool enabled)
+    {
+        if (_collider != null)
+        {
+            _collider.enabled = enabled;
+        }
+    }
+
+    public void SetSpriteTint(Color color)
+    {
+        if (_frontPlayerSprite != null) _frontPlayerSprite.color = color;
+        if (_backPlayerSprite != null) _backPlayerSprite.color = color;
+    }
+
+    public void GrantTemporaryInvincibility(float durationSeconds)
+    {
+        if (gameObject.activeInHierarchy)
+        {
+            StartCoroutine(TemporaryInvincibilityRoutine(Mathf.Max(0.1f, durationSeconds)));
+        }
+    }
+
+    private IEnumerator TemporaryInvincibilityRoutine(float durationSeconds)
+    {
+        _isInvincible = true;
+        yield return new WaitForSeconds(durationSeconds);
+        _isInvincible = false;
+        if (_frontPlayerSprite != null) _frontPlayerSprite.enabled = true;
+        if (_backPlayerSprite != null) _backPlayerSprite.enabled = true;
     }
 
     /// <summary>
@@ -189,7 +246,7 @@ public class PlayerDamageKnockBack : NetworkBehaviour
         else if (collision.gameObject.CompareTag(MIRRORBULLETTAGNAME))
         {
             //吹き飛ぶ方向のメソッド呼び出し
-            TriggerKnockBack(_contactNormal, _force, collision.gameObject);
+            TriggerKnockBack(_contactNormal, _force, collision.gameObject, EnemyAttackType.MirrorBullet);
             //ダメージのレバブルを設定
             if (_viblration != null) _viblration.ViblartionSettingLeftAndRight((Vector2)collision.gameObject.transform.position);
             //ぶつかってきた銃弾を削除
@@ -206,7 +263,7 @@ public class PlayerDamageKnockBack : NetworkBehaviour
         else if (collision.gameObject.CompareTag(ENEMYBULLETTAGNAME))
         {
             //吹き飛ぶ方向のメソッド呼び出し
-            TriggerKnockBack(_contactNormal, _force, collision.gameObject);
+            TriggerKnockBack(_contactNormal, _force, collision.gameObject, EnemyAttackType.EnemyBullet);
             //ダメージのレバブルを設定
             if (_viblration != null) _viblration.ViblartionSettingLeftAndRight((Vector2)collision.gameObject.transform.position);
             //ぶつかってきた銃弾を削除
@@ -238,7 +295,7 @@ public class PlayerDamageKnockBack : NetworkBehaviour
                 //ぶつかってきた方向を代入
                 _contactNormal = collision.contacts != null && collision.contacts.Length > 0 ? collision.contacts[0].normal : Vector2.up;
                 //吹き飛ぶ方向のメソッド呼び出し
-                TriggerKnockBack(_contactNormal, _force, collision.gameObject);
+                TriggerKnockBack(_contactNormal, _force, collision.gameObject, EnemyAttackType.MediumBossContact);
                 //ダメージのレバブルを設定
                 if (_viblration != null) _viblration.ViblartionSettingLeftAndRight((Vector2)collision.gameObject.transform.position);
             }
@@ -258,7 +315,7 @@ public class PlayerDamageKnockBack : NetworkBehaviour
     {
         if (_trenble != null) _trenble.RushTrenble();
         yield return new WaitForSecondsRealtime(_armorHitStopTime);
-        TriggerKnockBack(direction, _armorRushForce, collision != null ? collision.gameObject : null);
+        TriggerKnockBack(direction, _armorRushForce, collision != null ? collision.gameObject : null, EnemyAttackType.MediumBossRush);
         _hitStopCoroutine = null;
         //ダメージのレバブルを設定
         if (_viblration != null && collision != null)
@@ -270,10 +327,10 @@ public class PlayerDamageKnockBack : NetworkBehaviour
     /// <summary>
     /// ローカルでのノックバック実行＋サーバーへの同期要求
     /// </summary>
-    private void TriggerKnockBack(Vector3 direction, float power, GameObject collision)
+    private void TriggerKnockBack(Vector3 direction, float power, GameObject collision, EnemyAttackType attackTypeHint = EnemyAttackType.NormalContact)
     {
         // ローカル画面でのノックバック実行（SetDirection 内で必要に応じて ServerRpc を送信)
-        SetDirection(direction, power, collision);
+        SetDirection(direction, power, collision, attackTypeHint);
     }
 
     /// <summary>
@@ -316,7 +373,7 @@ public class PlayerDamageKnockBack : NetworkBehaviour
     {
         if (IsOwner || !IsSpawned)
         {
-            SetDirection(direction, power, null);
+            SetDirection(direction, power, null, EnemyAttackType.Explosion);
         }
         else if (IsServer)
         {
@@ -327,7 +384,7 @@ public class PlayerDamageKnockBack : NetworkBehaviour
     [Rpc(SendTo.Owner)]
     private void TakeDamageOwnerRpc(Vector3 direction, float power)
     {
-        SetDirection(direction, power, null);
+        SetDirection(direction, power, null, EnemyAttackType.Explosion);
     }
 
     /// <summary>
@@ -337,7 +394,7 @@ public class PlayerDamageKnockBack : NetworkBehaviour
     private void TakeDamageClientRpc(Vector3 direction, float power)
     {
         if (!IsOwner) return; // 所有権を持つクライアント端末でのみ実行
-        SetDirection(direction, power, null);
+        SetDirection(direction, power, null, EnemyAttackType.Explosion);
     }
 
     /// <summary>
@@ -444,6 +501,9 @@ public class PlayerDamageKnockBack : NetworkBehaviour
     /// </summary>
     private void SpawnCoinsServer()
     {
+        // サバイバルモードでは被弾時にソウルを落とさない（アルティメットはアップグレードで管理）
+        if (SurvivalModeManager.Instance != null) return;
+
         if (_soulKeep == null)
         {
             _soulKeep = GetComponent<SoulKeep>();
@@ -540,19 +600,26 @@ public class PlayerDamageKnockBack : NetworkBehaviour
     /// </summary>
     /// <param name="direction">吹き飛ぶ方向</param>
     /// <param name="power">吹き飛ぶ力</param>
-    public void SetDirection(Vector3 direction, float power, GameObject collision)
+    public void SetDirection(Vector3 direction, float power, GameObject collision, EnemyAttackType attackTypeHint = EnemyAttackType.NormalContact)
     {
         // サーバー上で、このプレイヤーのオーナーがリモートクライアントの場合、
         // そのクライアント実機へ被ダメージ命令を送信する
         // マルチプレイ時、自機（所有権を持つローカルプレイヤー）のみ被弾処理を行う
         // （クライアント側で避けたのにサーバー側の遅延判定で被弾するゴーストヒットを防止）
-        if (!IsOwner)
+        if (!IsOwner && IsSpawned)
+        {
+            return;
+        }
+
+        // サバイバルモードで既にダウン中または死亡なら被弾・ノックバックを行わない
+        var survivalManager = SurvivalModeManager.Instance;
+        if (survivalManager != null && survivalManager.EnablePlayerHealth && survivalManager.IsPlayerIncapacitated(OwnerClientId))
         {
             return;
         }
 
         // クライアント側で被弾した場合、サーバー側の位置同期のためにノックバックを通知
-        if (!IsServer)
+        if (IsSpawned && !IsServer)
         {
             SyncKnockBackServerRpc(direction, power);
         }
@@ -564,7 +631,18 @@ public class PlayerDamageKnockBack : NetworkBehaviour
         }
         //無敵判定のフラグをON
         _isInvincible = true;
-        this.gameObject.layer = 10;  
+        this.gameObject.layer = 10;
+
+        // サバイバルモード（HP制有効時）はダメージ判定を SurvivalModeManager へ委譲する
+        if (survivalManager != null && survivalManager.EnablePlayerHealth)
+        {
+            survivalManager.ReportPlayerHit(OwnerClientId, collision, attackTypeHint);
+            // この被弾で即座にダウン・死亡した場合はノックバックステートへ遷移しない（復活後移動不能バグ防止）
+            if (survivalManager.IsPlayerIncapacitated(OwnerClientId))
+            {
+                return;
+            }
+        }
 
         // チャージ中だった場合は即座にキャンセル
         if (_inputPlayerShot != null)
