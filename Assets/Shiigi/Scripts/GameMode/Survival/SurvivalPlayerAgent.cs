@@ -10,7 +10,7 @@ using UnityEngine;
 /// </summary>
 public class SurvivalPlayerAgent : MonoBehaviour
 {
-    private static readonly Color DownedTint = new Color(0.88f, 0.45f, 0.40f, 0.78f);
+    private static readonly Color DownedTint = new Color(0.92f, 0.72f, 0.70f, 0.90f);
     private static readonly Color DeadTint = new Color(0.42f, 0.42f, 0.42f, 0.55f);
 
     private static readonly List<SurvivalPlayerAgent> s_activeAgents = new List<SurvivalPlayerAgent>();
@@ -28,10 +28,20 @@ public class SurvivalPlayerAgent : MonoBehaviour
     private PlayerMove _playerMove;
     private InputPlayerShot _inputPlayerShot;
     private PlayerDamageKnockBack _knockBack;
+    private PlayerAnimation _playerAnimation;
+    private ShotGunDirection _shotGunDirection;
+    private SpriteDirection _spriteDirection;
+    private ShootShape _shootShape;
+    private ChargeGageUI _chargeGageUI;
     private int _originalLayer;
 
     private bool _appliedDead;
     private bool _appliedDowned;
+
+    private bool _downFacingLeft;
+    private bool _downFacingBack;
+    private Vector3 _lastWorldPos;
+    private bool _hasLastWorldPos;
 
     public ulong OwnerClientId => _networkObject != null ? _networkObject.OwnerClientId : 0UL;
     public bool IsSpawned => _networkObject != null && _networkObject.IsSpawned;
@@ -123,6 +133,9 @@ public class SurvivalPlayerAgent : MonoBehaviour
 
     private void OnDisable()
     {
+        _spriteDirection?.ResetDownFacingOverride();
+        _shootShape?.SetHidden(false);
+        _chargeGageUI?.SetHidden(false);
         if (s_activeAgents.Remove(this))
         {
             OnActiveAgentsChanged?.Invoke();
@@ -143,7 +156,95 @@ public class SurvivalPlayerAgent : MonoBehaviour
         if (_playerMove == null) _playerMove = GetComponent<PlayerMove>();
         if (_inputPlayerShot == null) _inputPlayerShot = GetComponent<InputPlayerShot>();
         if (_knockBack == null) _knockBack = GetComponent<PlayerDamageKnockBack>();
+        if (_playerAnimation == null) _playerAnimation = GetComponentInChildren<PlayerAnimation>(true);
+        if (_shotGunDirection == null) _shotGunDirection = GetComponentInChildren<ShotGunDirection>(true);
+        if (_spriteDirection == null) _spriteDirection = GetComponentInChildren<SpriteDirection>(true);
+        if (_shootShape == null) _shootShape = GetComponentInChildren<ShootShape>(true);
+        if (_chargeGageUI == null) _chargeGageUI = GetComponentInChildren<ChargeGageUI>(true);
         if (_originalLayer == 0) _originalLayer = gameObject.layer;
+    }
+
+    private void Update()
+    {
+        if (!_appliedDowned && !_appliedDead)
+        {
+            _lastWorldPos = transform.position;
+            _hasLastWorldPos = true;
+            return;
+        }
+
+        if (_spriteDirection == null) return;
+
+        // 完全死亡時（復活不可）はうつ伏せダウンモーションのまま静止
+        if (_appliedDead)
+        {
+            _spriteDirection.SetDownFacingOverride(true, _downFacingLeft, showBack: false);
+            _lastWorldPos = transform.position;
+            _hasLastWorldPos = true;
+            return;
+        }
+
+        UpdateKneelDownMotion(Time.deltaTime);
+    }
+
+    private void UpdateKneelDownMotion(float dt)
+    {
+        Vector3 currentPos = transform.position;
+        Vector2 worldVelocity = Vector2.zero;
+        if (_hasLastWorldPos && dt > 0.0001f)
+        {
+            Vector3 diff = currentPos - _lastWorldPos;
+            worldVelocity = new Vector2(diff.x / dt, diff.y / dt);
+        }
+        _lastWorldPos = currentPos;
+        _hasLastWorldPos = true;
+
+        float inputStrength = 0f;
+        Vector2 moveIntent = Vector2.zero;
+
+        if (_playerMove != null)
+        {
+            inputStrength = Mathf.Clamp01(_playerMove.CurrentAnimSpeed);
+            if (_playerMove.IsLocalControl)
+            {
+                moveIntent = _playerMove.CurrentMoveDirection;
+            }
+        }
+
+        if (moveIntent.sqrMagnitude <= 0.0025f && worldVelocity.sqrMagnitude > 0.0225f)
+        {
+            moveIntent = worldVelocity;
+        }
+
+        if (inputStrength <= 0.02f && worldVelocity.sqrMagnitude > 0.04f)
+        {
+            inputStrength = Mathf.Clamp01(worldVelocity.magnitude / 2.8f);
+        }
+
+        if (moveIntent.x < -0.05f)
+        {
+            _downFacingLeft = true;
+        }
+        else if (moveIntent.x > 0.05f)
+        {
+            _downFacingLeft = false;
+        }
+
+        if (moveIntent.y > 0.15f)
+        {
+            _downFacingBack = true;
+        }
+        else if (moveIntent.y < -0.15f)
+        {
+            _downFacingBack = false;
+        }
+
+        float kneelAnimSpeed = inputStrength > 0.05f
+            ? Mathf.Lerp(0.75f, 1.15f, Mathf.Clamp01(inputStrength))
+            : 0f;
+
+        _playerAnimation?.SetKneelMoveSpeed(kneelAnimSpeed);
+        _spriteDirection.SetDownFacingOverride(true, _downFacingLeft, showBack: _downFacingBack);
     }
 
     /// <summary>
@@ -183,17 +284,35 @@ public class SurvivalPlayerAgent : MonoBehaviour
         _appliedDowned = true;
         _appliedDead = false;
 
+        if (_spriteDirection != null)
+        {
+            _downFacingLeft = _spriteDirection.IsFacingLeft;
+            _downFacingBack = !_spriteDirection.IsFront;
+        }
+        _lastWorldPos = transform.position;
+        _hasLastWorldPos = true;
+
         _knockBack?.ResetKnockbackState();
         _playerMove?.SetSurvivalDowned(true);
         _inputPlayerShot?.SetSurvivalDowned(true);
+        _playerAnimation?.SetKneelDown(true, 0f);
+        _shotGunDirection?.SetShotGunVisible(false);
+        _shootShape?.SetHidden(true);
+        _chargeGageUI?.SetHidden(true);
+        _spriteDirection?.SetDownFacingOverride(true, _downFacingLeft, showBack: _downFacingBack);
         _knockBack?.SetSpriteTint(DownedTint);
     }
 
     private void ApplyDeadVisualAndLock()
     {
         if (_appliedDead) return;
+        if (!_appliedDowned && _spriteDirection != null)
+        {
+            _downFacingLeft = _spriteDirection.IsFacingLeft;
+        }
         _appliedDead = true;
         _appliedDowned = false;
+        _downFacingBack = false;
 
         _knockBack?.ResetKnockbackState();
         _playerMove?.SetSurvivalDowned(false);
@@ -206,6 +325,11 @@ public class SurvivalPlayerAgent : MonoBehaviour
             _inputPlayerShot.DeathMethod();
         }
 
+        _playerAnimation?.SetDown(true);
+        _shotGunDirection?.SetShotGunVisible(false);
+        _shootShape?.SetHidden(true);
+        _chargeGageUI?.SetHidden(true);
+        _spriteDirection?.SetDownFacingOverride(true, _downFacingLeft, showBack: false);
         _knockBack?.SetColliderEnabled(false);
         _knockBack?.SetSpriteTint(DeadTint);
     }
@@ -215,6 +339,7 @@ public class SurvivalPlayerAgent : MonoBehaviour
         if (!_appliedDead && !_appliedDowned) return;
         _appliedDead = false;
         _appliedDowned = false;
+        _downFacingBack = false;
 
         _knockBack?.ResetKnockbackState();
         _playerMove?.SetSurvivalDowned(false);
@@ -222,6 +347,12 @@ public class SurvivalPlayerAgent : MonoBehaviour
         _inputPlayerShot?.SetSurvivalDowned(false);
         _inputPlayerShot?.ReviveMethod();
 
+        _spriteDirection?.ResetDownFacingOverride();
+        _playerAnimation?.SetKneelDown(false, 0f);
+        _playerAnimation?.SetDown(false);
+        _shotGunDirection?.SetShotGunVisible(true);
+        _shootShape?.SetHidden(false);
+        _chargeGageUI?.SetHidden(false);
         _knockBack?.SetColliderEnabled(true);
         if (_originalLayer > 0)
         {

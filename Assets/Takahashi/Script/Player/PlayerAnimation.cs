@@ -1,37 +1,41 @@
 using UnityEngine;
 
 /// <summary>
-/// ƒvƒŒƒCƒ„[‚ÌƒAƒjƒ[ƒVƒ‡ƒ“‚ğŠÇ—‚·‚éƒXƒNƒŠƒvƒg
+/// ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼ã®ã‚¢ãƒ‹ãƒ¡ãƒ¼ã‚·ãƒ§ãƒ³ã‚’ç®¡ç†ã™ã‚‹ã‚¹ã‚¯ãƒªãƒ—ãƒˆ
 /// </summary>
 public class PlayerAnimation : MonoBehaviour
 {
-    [SerializeField, Header("³–Ê‚ÌƒAƒjƒ[ƒ^[")]
+    [SerializeField, Header("æ­£é¢ã®ã‚¢ãƒ‹ãƒ¡ãƒ¼ã‚¿ãƒ¼")]
     private Animator _frontAnim = default;
 
-    [SerializeField, Header("”w–Ê‚ÌƒAƒjƒ[ƒ^[")]
+    [SerializeField, Header("èƒŒé¢ã®ã‚¢ãƒ‹ãƒ¡ãƒ¼ã‚¿ãƒ¼")]
     private Animator _backAnim = default;
 
-    [SerializeField, Header("ƒXƒvƒ‰ƒCƒgƒ}ƒl[ƒWƒƒ[‚ÌƒAƒjƒ[ƒ^")]
+    [SerializeField, Header("ã‚¹ãƒ—ãƒ©ã‚¤ãƒˆãƒãƒãƒ¼ã‚¸ãƒ£ãƒ¼ã®ã‚¢ãƒ‹ãƒ¡ãƒ¼ã‚¿")]
     private Animator _spriteManagerAnim = default;
 
-    [SerializeField, Header("ƒ\ƒEƒ‹ƒQƒbƒg‚ÌƒGƒtƒFƒNƒg")]
+    [SerializeField, Header("ã‚½ã‚¦ãƒ«ã‚²ãƒƒãƒˆæ™‚ã®ã‚¨ãƒ•ã‚§ã‚¯ãƒˆ")]
     private Animator _soulGetEffect = default;
 
     private void Start()
     {
-        //ƒAƒjƒ[ƒVƒ‡ƒ“Bool‚Ì‰Šú‰»
+        //ã‚¢ãƒ‹ãƒ¡ãƒ¼ã‚·ãƒ§ãƒ³Boolã®åˆæœŸåŒ–
         _frontAnim.SetBool("KnockBack", false);
         _frontAnim.SetBool("Run", false);
         _frontAnim.SetBool("Wait", false);
         _frontAnim.SetBool("isDown", false);
+        _frontAnim.SetBool("isKneeling", false);
+        _frontAnim.SetFloat("KneelSpeed", 0f);
         _backAnim.SetBool("KnockBack", false);
         _backAnim.SetBool("Run", false);
         _backAnim.SetBool("Wait", false);
         _backAnim.SetBool("isDown", false);
+        _backAnim.SetBool("isKneeling", false);
+        _backAnim.SetFloat("KneelSpeed", 0f);
     }
 
     /// <summary>
-    /// ‘Ò‹@ó‘Ô‚ÌƒAƒjƒ[ƒVƒ‡ƒ“‘JˆÚ
+    /// å¾…æ©ŸçŠ¶æ…‹ã®ã‚¢ãƒ‹ãƒ¡ãƒ¼ã‚·ãƒ§ãƒ³é·ç§»
     /// </summary>
     public void Wait()
     {
@@ -42,9 +46,9 @@ public class PlayerAnimation : MonoBehaviour
     }
 
     /// <summary>
-    /// ‘–‚éƒAƒjƒ[ƒVƒ‡ƒ“‚Ì‘JˆÚ
+    /// èµ°ã‚‹ã‚¢ãƒ‹ãƒ¡ãƒ¼ã‚·ãƒ§ãƒ³ã®é·ç§»
     /// </summary>
-    /// <param name="Speed">ƒAƒjƒ[ƒVƒ‡ƒ“ƒXƒs[ƒh‚ğ‘ã“ü‚O`‚P</param>
+    /// <param name="Speed">ã‚¢ãƒ‹ãƒ¡ãƒ¼ã‚·ãƒ§ãƒ³ã‚¹ãƒ”ãƒ¼ãƒ‰ã‚’ä»£å…¥ï¼ï½ï¼‘</param>
     public void Run(float Speed)
     {
         _frontAnim.SetBool("Run", true);
@@ -54,7 +58,7 @@ public class PlayerAnimation : MonoBehaviour
     }
 
     /// <summary>
-    /// ƒmƒbƒNƒoƒbƒNó‘Ô‚ÌƒAƒjƒ[ƒVƒ‡ƒ“‘JˆÚ
+    /// ãƒãƒƒã‚¯ãƒãƒƒã‚¯çŠ¶æ…‹ã®ã‚¢ãƒ‹ãƒ¡ãƒ¼ã‚·ãƒ§ãƒ³é·ç§»
     /// </summary>
     public void KnockBack()
     {
@@ -63,7 +67,7 @@ public class PlayerAnimation : MonoBehaviour
     }
 
     /// <summary>
-    /// ƒ\ƒEƒ‹ƒQƒbƒg‚ÌƒAƒjƒ[ƒVƒ‡ƒ“‘JˆÚ
+    /// ã‚½ã‚¦ãƒ«ã‚²ãƒƒãƒˆæ™‚ã®ã‚¢ãƒ‹ãƒ¡ãƒ¼ã‚·ãƒ§ãƒ³é·ç§»
     /// </summary>
     public void SoulGet()
     {
@@ -73,7 +77,79 @@ public class PlayerAnimation : MonoBehaviour
 
     public void Down()
     {
-        _frontAnim.SetBool("isDown", true);
-        _backAnim.SetBool("isDown", true);
+        SetDown(true);
+    }
+
+    /// <summary>
+    /// å®Œå…¨ãƒ€ã‚¦ãƒ³ï¼ˆã†ã¤ä¼ã›ãƒ»å¾©æ´»ä¸å¯ï¼‰çŠ¶æ…‹ã®ã‚¢ãƒ‹ãƒ¡ãƒ¼ã‚·ãƒ§ãƒ³é·ç§»
+    /// </summary>
+    public void SetDown(bool isDown)
+    {
+        if (_frontAnim != null)
+        {
+            _frontAnim.SetBool("Run", false);
+            _frontAnim.SetBool("KnockBack", false);
+            if (isDown)
+            {
+                _frontAnim.SetBool("isKneeling", false);
+                _frontAnim.SetFloat("KneelSpeed", 0f);
+            }
+            _frontAnim.SetBool("isDown", isDown);
+        }
+        if (_backAnim != null)
+        {
+            _backAnim.SetBool("Run", false);
+            _backAnim.SetBool("KnockBack", false);
+            if (isDown)
+            {
+                _backAnim.SetBool("isKneeling", false);
+                _backAnim.SetFloat("KneelSpeed", 0f);
+            }
+            _backAnim.SetBool("isDown", isDown);
+        }
+    }
+
+    /// <summary>
+    /// å¾©æ´»å¯èƒ½ãƒ€ã‚¦ãƒ³ï¼ˆç‰‡è†ã¤ãæ­©ãï¼‰çŠ¶æ…‹ã®ã‚¢ãƒ‹ãƒ¡ãƒ¼ã‚·ãƒ§ãƒ³é·ç§»
+    /// </summary>
+    public void SetKneelDown(bool isKneeling, float moveSpeed = 0f)
+    {
+        if (_frontAnim != null)
+        {
+            _frontAnim.SetBool("Run", false);
+            _frontAnim.SetBool("KnockBack", false);
+            if (isKneeling)
+            {
+                _frontAnim.SetBool("isDown", false);
+            }
+            _frontAnim.SetBool("isKneeling", isKneeling);
+            _frontAnim.SetFloat("KneelSpeed", isKneeling ? moveSpeed : 0f);
+        }
+        if (_backAnim != null)
+        {
+            _backAnim.SetBool("Run", false);
+            _backAnim.SetBool("KnockBack", false);
+            if (isKneeling)
+            {
+                _backAnim.SetBool("isDown", false);
+            }
+            _backAnim.SetBool("isKneeling", isKneeling);
+            _backAnim.SetFloat("KneelSpeed", isKneeling ? moveSpeed : 0f);
+        }
+    }
+
+    /// <summary>
+    /// ç‰‡è†æ­©ãã‚¢ãƒ‹ãƒ¡ãƒ¼ã‚·ãƒ§ãƒ³ã®å†ç”Ÿé€Ÿåº¦ã‚’æ›´æ–°ï¼ˆåœæ­¢æ™‚ 0ã€ç§»å‹•æ™‚ > 0ï¼‰
+    /// </summary>
+    public void SetKneelMoveSpeed(float speed)
+    {
+        if (_frontAnim != null)
+        {
+            _frontAnim.SetFloat("KneelSpeed", speed);
+        }
+        if (_backAnim != null)
+        {
+            _backAnim.SetFloat("KneelSpeed", speed);
+        }
     }
 }
