@@ -78,7 +78,7 @@ public class ShootRange : MonoBehaviour
     private float _swingStartTime = 0f;
 
     private SceneTransitionManager _sceneTransitionManager = default;
-    private readonly HashSet<PlayerDamageKnockBack> _hitPlayers = new HashSet<PlayerDamageKnockBack>();
+    private readonly HashSet<PlayerKnockBack> _hitPlayers = new HashSet<PlayerKnockBack>();
     private readonly HashSet<GameObject> _hitTargets = new HashSet<GameObject>();
 
 
@@ -196,7 +196,7 @@ public class ShootRange : MonoBehaviour
             // ロビー（MP_GameManager不在時）では他プレイヤーに対してダメージなしのノックバックのみ与える
             //if (MP_GameManager.Instance == null)
             //{
-                var targetPlayerKb = hit.GetComponentInParent<PlayerDamageKnockBack>();
+                PlayerKnockBack targetPlayerKb = hit.GetComponentInParent<PlayerKnockBack>();
                 if (targetPlayerKb != null && targetPlayerKb.gameObject != this.gameObject)
                 {
                     if (_hitPlayers.Add(targetPlayerKb))
@@ -394,7 +394,7 @@ public class ShootRange : MonoBehaviour
     /// <summary>
     /// ロビー等で他プレイヤーに当たったときのメソッド（ダメージなし・軽いノックバックのみ）
     /// </summary>
-    private void PlayerHitObject(PlayerDamageKnockBack targetPlayerKb, float chargeTime, bool isCritical)
+    private void PlayerHitObject(PlayerKnockBack targetPlayerKb, float chargeTime, bool isCritical)
     {
         if (targetPlayerKb == null || !targetPlayerKb.IsSpawned) return;
 

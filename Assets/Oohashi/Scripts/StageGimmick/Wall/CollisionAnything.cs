@@ -23,6 +23,11 @@ public class CollisionAnything : MonoBehaviour
             {
                 player.CollisionWall();
             }
+            PlayerKnockBack normalKnockBack = colObj.GetComponent<PlayerKnockBack>();
+            if ((normalKnockBack))
+            {
+                normalKnockBack.CollisionWall();
+            }
         }
     }
 }

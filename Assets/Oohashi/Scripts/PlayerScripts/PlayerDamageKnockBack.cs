@@ -351,20 +351,6 @@ public class PlayerDamageKnockBack : NetworkBehaviour
         }
     }
 
-    /// <summary>
-    /// 味方ショットガン被弾時のノックバックとアニメーションをサーバー側へ同期するRPC
-    /// こっちじゃないと状態が戻らない
-    /// </summary>
-    [ServerRpc]
-    private void SyncShotgunKnockBackServerRpc(Vector2 direction, float force)
-    {
-        if (_playerState != null && _playerState.PlayerState == PlayerState.Fall) return;
-
-        _contactNormal = direction;
-        _force = force;
-        _isKnockBacking = true;
-    }
-
 
     /// <summary>
     /// サーバー側で敵の爆発等が命中した際、対象プレイヤーのOwner端末へ確実に被弾ノックバックを適用する
@@ -562,37 +548,6 @@ public class PlayerDamageKnockBack : NetworkBehaviour
         _contactNormal = direction;
     }
 
-    /// <summary>
-    /// ロビー等で他プレイヤーのショットガンを受けた際のダメージなしノックバック要求（Owner権限で実行）
-    /// </summary>
-    [Rpc(SendTo.Owner)]
-    public void RequestShotgunKnockBackOwnerRpc(Vector2 shooterPos, float chargeTime, bool isCritical)
-    {
-        ApplyShotgunKnockBackLocal(shooterPos, chargeTime, isCritical);
-    }
-
-    /// <summary>
-    /// ダメージや無敵を伴わず、チャージ度合いに応じて押し出すノックバックを適用する
-    /// FF用
-    /// </summary>
-    public void ApplyShotgunKnockBackLocal(Vector2 shooterPos, float chargeTime, bool isCritical)
-    {
-        if (!IsLocalControl) return;
-        if (_playerState != null && _playerState.PlayerState == PlayerState.Fall) return;
-
-        Vector2 diff = (Vector2)transform.position - shooterPos;
-        //_mildKnockBackDirection = diff.sqrMagnitude > 0.0001f ? diff.normalized : Vector2.right;
-        _contactNormal = diff.sqrMagnitude > 0.0001f ? diff.normalized : Vector2.right;
-
-        float chargeRatio = Mathf.Clamp01(chargeTime / 2f);
-        _force = isCritical ? 25.0f : Mathf.Lerp(chargeTime, 27.0f, chargeRatio);
-        _isKnockBacking = true;
-        if(!IsServer && IsSpawned)
-        {
-            //SyncKnockBackServerRpc(_contactNormal,_force);
-            SyncShotgunKnockBackServerRpc(_contactNormal, _force);
-        }
-    }
 
 
     /// <summary>
@@ -744,17 +699,6 @@ public class PlayerDamageKnockBack : NetworkBehaviour
         {
             return;
         }
-        //// ロビー等でのダメージ・被弾アニメなしの簡易ノックバック
-        //if (_isMildKnockBacking)
-        //{
-        //    transform.position += (Vector3)_mildKnockBackDirection * _mildKnockBackForce * Time.fixedDeltaTime;
-        //    _mildKnockBackForce -= 28f * Time.fixedDeltaTime;
-        //    if (_mildKnockBackForce <= 0f)
-        //    {
-        //        _mildKnockBackForce = 0f;
-        //        _isMildKnockBacking = false;
-        //    }
-        //}
         //ノックバック中だったら処理
         if (_isKnockBacking)
         {
