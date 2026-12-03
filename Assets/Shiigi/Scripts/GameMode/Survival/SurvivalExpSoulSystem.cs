@@ -73,8 +73,7 @@ public class SurvivalExpSoulSystem
 
         float now = Time.time;
         float safeLifetime = Mathf.Max(2f, lifetimeSeconds);
-        float safeCollectRadius = Mathf.Max(0.2f, collectRadius);
-        float collectRadiusSqr = safeCollectRadius * safeCollectRadius;
+        float baseCollectRadius = Mathf.Max(0.2f, collectRadius);
 
         for (int i = _serverSouls.Count - 1; i >= 0; i--)
         {
@@ -93,7 +92,7 @@ public class SurvivalExpSoulSystem
             if (age < PickupGraceSeconds) continue;
 
             SurvivalPlayerAgent nearest = null;
-            float bestDistSqr = collectRadiusSqr;
+            float bestNormalizedDist = 1f;
 
             for (int j = 0; j < agents.Count; j++)
             {
@@ -103,12 +102,20 @@ public class SurvivalExpSoulSystem
                 var state = getState(agent.OwnerClientId);
                 if (state == null || state.IsIncapacitated) continue;
 
+                float radiusMul = Mathf.Max(0.2f, state.Upgrades.SoulCollectRadiusMultiplier);
+                float agentRadius = baseCollectRadius * radiusMul;
+                float agentRadiusSqr = agentRadius * agentRadius;
+
                 Vector2 diff = (Vector2)agent.transform.position - (Vector2)soul.Position;
                 float distSqr = diff.sqrMagnitude;
-                if (distSqr <= bestDistSqr)
+                if (distSqr <= agentRadiusSqr)
                 {
-                    bestDistSqr = distSqr;
-                    nearest = agent;
+                    float normalized = distSqr / Mathf.Max(0.0001f, agentRadiusSqr);
+                    if (nearest == null || normalized < bestNormalizedDist)
+                    {
+                        bestNormalizedDist = normalized;
+                        nearest = agent;
+                    }
                 }
             }
 

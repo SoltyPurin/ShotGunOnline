@@ -1,8 +1,9 @@
+using System.Collections.Generic;
 using Unity.Netcode;
 using UnityEngine;
 
 /// <summary>
-/// サバイバルモードにおけるプレイヤー1人分の強化倍率を保持するデータモデル。
+/// サバイバルモードにおけるプレイヤー1人分の強化倍率・ビルド変容パラメータを保持するデータモデル。
 /// </summary>
 public struct SurvivalPlayerUpgrades
 {
@@ -12,6 +13,13 @@ public struct SurvivalPlayerUpgrades
     public float DamageTakenScale;
     public float ReviveSpeedMultiplier;
 
+    // --- ハクスラ・ビルド拡張パラメータ ---
+    public float SoulCollectRadiusMultiplier;
+    public float KnockbackMultiplier;
+    public float ShotSpreadMultiplier;
+    public int PelletBonus;
+    public bool IsPiercingShot;
+
     public static SurvivalPlayerUpgrades Default => new SurvivalPlayerUpgrades
     {
         AttackMultiplier = 1f,
@@ -19,6 +27,11 @@ public struct SurvivalPlayerUpgrades
         MoveSpeedMultiplier = 1f,
         DamageTakenScale = 1f,
         ReviveSpeedMultiplier = 1f,
+        SoulCollectRadiusMultiplier = 1f,
+        KnockbackMultiplier = 1f,
+        ShotSpreadMultiplier = 1f,
+        PelletBonus = 0,
+        IsPiercingShot = false,
     };
 
     public void ApplyUpgrade(SurvivalUpgradeKind kind, ref int maxHp, ref int currentHp, bool isIncapacitated)
@@ -57,21 +70,27 @@ public struct SurvivalPlayerUpgrades
 }
 
 /// <summary>
-/// サバイバルモードにおけるプレイヤー1人分の戦績（MVP集計用）。
+/// サバイバルモードにおけるプレイヤー1人分の戦績（MVP・リザルト称号集計用）。
 /// </summary>
 public struct SurvivalPlayerStats
 {
     public int Kills;
     public int Revives;
     public int DamageTaken;
+    public int SoulsCollected;
+    public int EventsWon;
 }
 
 /// <summary>
-/// サバイバルモードにおけるプレイヤー1人分の体力・ダウン/蘇生・強化・戦績の集約状態。
+/// サバイバルモードにおけるプレイヤー1人分の体力・ダウン/蘇生・強化・所持ビルド・戦績の集約状態。
 /// サーバーが権威を持ち、スナップショットで全クライアントに同期される。
 /// </summary>
 public class SurvivalPlayerState
 {
+    private const int MaxSyncedUpgradeEntries = 64;
+
+    private readonly Dictionary<int, int> _ownedUpgradeStacks = new Dictionary<int, int>(16);
+
     public ulong ClientId { get; }
     public int MaxHp { get; set; }
     public int CurrentHp { get; set; }
@@ -82,19 +101,21 @@ public class SurvivalPlayerState
     public int Level { get; set; } = 1;
     public int Exp { get; set; }
     public int ExpToNextLevel { get; set; } = 5;
+    public int RerollTokens { get; set; } = 2;
 
     public SurvivalPlayerUpgrades Upgrades;
     public SurvivalPlayerStats Stats;
 
+    public IReadOnlyDictionary<int, int> OwnedUpgradeStacks => _ownedUpgradeStacks;
     public bool IsIncapacitated => IsDead || IsDowned;
 
-    public SurvivalPlayerState(ulong clientId, int maxHp, float bleedoutSeconds, int baseExpToNextLevel = 5)
+    public SurvivalPlayerState(ulong clientId, int maxHp, float bleedoutSeconds, int baseExpToNextLevel = 5, int initialRerollTokens = 2)
     {
         ClientId = clientId;
-        Reset(maxHp, bleedoutSeconds, baseExpToNextLevel);
+        Reset(maxHp, bleedoutSeconds, baseExpToNextLevel, initialRerollTokens);
     }
 
-    public void Reset(int maxHp, float bleedoutSeconds, int baseExpToNextLevel = 5)
+    public void Reset(int maxHp, float bleedoutSeconds, int baseExpToNextLevel = 5, int initialRerollTokens = 2)
     {
         MaxHp = Mathf.Max(1, maxHp);
         CurrentHp = MaxHp;
@@ -105,8 +126,30 @@ public class SurvivalPlayerState
         Level = 1;
         Exp = 0;
         ExpToNextLevel = Mathf.Max(1, baseExpToNextLevel);
+        RerollTokens = Mathf.Max(0, initialRerollTokens);
         Upgrades = SurvivalPlayerUpgrades.Default;
         Stats = default;
+        _ownedUpgradeStacks.Clear();
+    }
+
+    public int GetUpgradeStack(int catalogIndex)
+    {
+        return _ownedUpgradeStacks.TryGetValue(catalogIndex, out int count) ? count : 0;
+    }
+
+    public int RecordUpgradeStack(int catalogIndex, int addCount = 1)
+    {
+        if (catalogIndex < 0 || addCount <= 0) return 0;
+        int next = GetUpgradeStack(catalogIndex) + addCount;
+        _ownedUpgradeStacks[catalogIndex] = next;
+        return next;
+    }
+
+    public bool TryConsumeRerollToken()
+    {
+        if (RerollTokens <= 0) return false;
+        RerollTokens--;
+        return true;
     }
 
     public bool AddExperience(int expAmount, int baseExpToNextLevel, int expIncreasePerLevel, System.Action<int> onLevelUp)
@@ -163,6 +206,12 @@ public class SurvivalPlayerState
         CurrentHp = Mathf.Max(1, Mathf.RoundToInt(MaxHp * clampedRatio));
     }
 
+    public int EstimateSerializedBytes()
+    {
+        int stackEntries = Mathf.Min(MaxSyncedUpgradeEntries, _ownedUpgradeStacks.Count);
+        return 128 + stackEntries * 8;
+    }
+
     public void WriteTo(FastBufferWriter writer)
     {
         writer.WriteValueSafe(ClientId);
@@ -177,12 +226,31 @@ public class SurvivalPlayerState
         writer.WriteValueSafe(Upgrades.MoveSpeedMultiplier);
         writer.WriteValueSafe(Upgrades.DamageTakenScale);
         writer.WriteValueSafe(Upgrades.ReviveSpeedMultiplier);
+        writer.WriteValueSafe(Upgrades.SoulCollectRadiusMultiplier);
+        writer.WriteValueSafe(Upgrades.KnockbackMultiplier);
+        writer.WriteValueSafe(Upgrades.ShotSpreadMultiplier);
+        writer.WriteValueSafe(Upgrades.PelletBonus);
+        writer.WriteValueSafe(Upgrades.IsPiercingShot);
         writer.WriteValueSafe(Stats.Kills);
         writer.WriteValueSafe(Stats.Revives);
         writer.WriteValueSafe(Stats.DamageTaken);
+        writer.WriteValueSafe(Stats.SoulsCollected);
+        writer.WriteValueSafe(Stats.EventsWon);
         writer.WriteValueSafe(Level);
         writer.WriteValueSafe(Exp);
         writer.WriteValueSafe(ExpToNextLevel);
+        writer.WriteValueSafe(RerollTokens);
+
+        int entryCount = Mathf.Min(MaxSyncedUpgradeEntries, _ownedUpgradeStacks.Count);
+        writer.WriteValueSafe(entryCount);
+        int written = 0;
+        foreach (var kv in _ownedUpgradeStacks)
+        {
+            if (written >= entryCount) break;
+            writer.WriteValueSafe(kv.Key);
+            writer.WriteValueSafe(kv.Value);
+            written++;
+        }
     }
 
     public void ReadFrom(FastBufferReader reader)
@@ -198,12 +266,21 @@ public class SurvivalPlayerState
         reader.ReadValueSafe(out float moveMul);
         reader.ReadValueSafe(out float damageScale);
         reader.ReadValueSafe(out float reviveMul);
+        reader.ReadValueSafe(out float soulRadiusMul);
+        reader.ReadValueSafe(out float knockbackMul);
+        reader.ReadValueSafe(out float shotSpreadMul);
+        reader.ReadValueSafe(out int pelletBonus);
+        reader.ReadValueSafe(out bool isPiercing);
         reader.ReadValueSafe(out int kills);
         reader.ReadValueSafe(out int revives);
         reader.ReadValueSafe(out int damageTaken);
+        reader.ReadValueSafe(out int soulsCollected);
+        reader.ReadValueSafe(out int eventsWon);
         reader.ReadValueSafe(out int level);
         reader.ReadValueSafe(out int exp);
         reader.ReadValueSafe(out int expToNext);
+        reader.ReadValueSafe(out int rerollTokens);
+        reader.ReadValueSafe(out int entryCount);
 
         MaxHp = Mathf.Max(1, maxHp);
         CurrentHp = Mathf.Clamp(currentHp, 0, MaxHp);
@@ -216,11 +293,31 @@ public class SurvivalPlayerState
         Upgrades.MoveSpeedMultiplier = moveMul;
         Upgrades.DamageTakenScale = damageScale;
         Upgrades.ReviveSpeedMultiplier = reviveMul;
+        Upgrades.SoulCollectRadiusMultiplier = Mathf.Max(0.2f, soulRadiusMul);
+        Upgrades.KnockbackMultiplier = Mathf.Max(0.1f, knockbackMul);
+        Upgrades.ShotSpreadMultiplier = Mathf.Max(0.1f, shotSpreadMul);
+        Upgrades.PelletBonus = pelletBonus;
+        Upgrades.IsPiercingShot = isPiercing;
         Stats.Kills = kills;
         Stats.Revives = revives;
         Stats.DamageTaken = damageTaken;
+        Stats.SoulsCollected = soulsCollected;
+        Stats.EventsWon = eventsWon;
         Level = Mathf.Max(1, level);
         Exp = Mathf.Max(0, exp);
         ExpToNextLevel = Mathf.Max(1, expToNext);
+        RerollTokens = Mathf.Max(0, rerollTokens);
+
+        _ownedUpgradeStacks.Clear();
+        int safeCount = Mathf.Clamp(entryCount, 0, MaxSyncedUpgradeEntries);
+        for (int i = 0; i < safeCount; i++)
+        {
+            reader.ReadValueSafe(out int idx);
+            reader.ReadValueSafe(out int stacks);
+            if (idx >= 0 && stacks > 0)
+            {
+                _ownedUpgradeStacks[idx] = stacks;
+            }
+        }
     }
 }

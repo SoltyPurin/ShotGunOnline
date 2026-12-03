@@ -135,8 +135,10 @@ public class SurvivalUpgradePanelUI : MonoBehaviour
         int reachedLevel,
         int pendingCount,
         SurvivalUpgradeCatalogConfig catalog,
-        Dictionary<int, int> currentStacks,
-        Action<int> onSelectedIndex)
+        IReadOnlyDictionary<int, int> currentStacks,
+        Action<int> onSelectedIndex,
+        SurvivalPlayerState localPlayerState = null,
+        SurvivalUpgradeRarity minRarity = SurvivalUpgradeRarity.Common)
     {
         _onSelectedIndexCallback = onSelectedIndex;
         _hasSelected = false;
@@ -145,7 +147,7 @@ public class SurvivalUpgradePanelUI : MonoBehaviour
 
         if (catalog != null && catalog.Upgrades != null && catalog.Upgrades.Count > 0)
         {
-            int[] picked = catalog.PickRandomIndices(_choiceSlots.Length, currentStacks);
+            int[] picked = catalog.PickRandomIndices(_choiceSlots.Length, currentStacks, localPlayerState, minRarity);
             for (int i = 0; i < picked.Length; i++)
             {
                 var effect = catalog.FindByIndex(picked[i]);

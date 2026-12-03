@@ -418,7 +418,7 @@ public class EnemyTakeDamage : NetworkBehaviour
 
         if (isSurvivalMode)
         {
-            SurvivalModeManager.Instance.RecordPlayerKillServer(attacker);
+            SurvivalModeManager.Instance.RecordPlayerKillServer(attacker, gameObject, transform.position, _enemyType);
             SurvivalModeManager.Instance.SpawnExpSoulServer(transform.position, _enemyType);
         }
 

@@ -3,7 +3,48 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// アップグレード効果の適用時に渡されるコンテキスト。
+/// アップグレードカードの希少度。抽選重みの補正やUI枠演出の切り替えに使用する。
+/// </summary>
+public enum SurvivalUpgradeRarity : byte
+{
+    Common = 0,
+    Rare = 1,
+    Epic = 2,
+    Legendary = 3,
+}
+
+/// <summary>
+/// レアリティに応じた表示ラベル・標準アクセントカラー・重み倍率を返すヘルパー。
+/// </summary>
+public static class SurvivalUpgradeRarityUtility
+{
+    public static string GetDisplayLabel(SurvivalUpgradeRarity rarity)
+    {
+        return rarity switch
+        {
+            SurvivalUpgradeRarity.Common => "COMMON",
+            SurvivalUpgradeRarity.Rare => "RARE",
+            SurvivalUpgradeRarity.Epic => "EPIC",
+            SurvivalUpgradeRarity.Legendary => "LEGEND",
+            _ => "COMMON",
+        };
+    }
+
+    public static float GetDefaultWeightScale(SurvivalUpgradeRarity rarity)
+    {
+        return rarity switch
+        {
+            SurvivalUpgradeRarity.Common => 1.0f,
+            SurvivalUpgradeRarity.Rare => 0.65f,
+            SurvivalUpgradeRarity.Epic => 0.35f,
+            SurvivalUpgradeRarity.Legendary => 0.15f,
+            _ => 1.0f,
+        };
+    }
+}
+
+/// <summary>
+/// アップグレード効果の適用・パッシブフック発火時に渡されるコンテキスト。
 /// 各能力クラスはここから対象プレイヤーの状態・エージェント・味方全員の状態へ安全にアクセスできる。
 /// </summary>
 public readonly struct SurvivalUpgradeContext
@@ -45,19 +86,40 @@ public interface ISurvivalUpgradeEffect
     string Tag { get; }
     string Description { get; }
     Color AccentColor { get; }
+    SurvivalUpgradeRarity Rarity { get; }
     int Weight { get; }
     int MaxStacks { get; }
     bool Enabled { get; }
+    string ExclusiveGroupId { get; }
+    IReadOnlyList<SurvivalUpgradeEffectSO> RequiredUpgrades { get; }
+
+    /// <summary>
+    /// 現在のプレイヤー状態・所持スタック状況に対して、このカードを抽選候補に含めてよいかを判定する。
+    /// </summary>
+    bool CanOffer(
+        int selfCatalogIndex,
+        SurvivalPlayerState playerState,
+        IReadOnlyDictionary<int, int> ownedIndexStacks,
+        SurvivalUpgradeCatalogConfig catalog);
 
     /// <summary>
     /// プレイヤーがこのアップグレードを選択したときにサーバー側で実行される。
     /// </summary>
     void Apply(SurvivalUpgradeContext context);
+
+    // --- トリガー型パッシブ用フック（必要なカードのみオーバーライド） ---
+    void OnOwnerKilledEnemyServer(SurvivalUpgradeContext context, int stackCount, in SurvivalKillEvent ev);
+    void OnOwnerShotFiredServer(SurvivalUpgradeContext context, int stackCount, in SurvivalShotEvent ev);
+    void OnOwnerDamagedServer(SurvivalUpgradeContext context, int stackCount, in SurvivalDamageEvent ev);
+    void OnOwnerCollectedSoulServer(SurvivalUpgradeContext context, int stackCount, in SurvivalSoulCollectEvent ev);
+    void OnOwnerRevivedAllyServer(SurvivalUpgradeContext context, int stackCount, in SurvivalReviveEvent ev);
 }
 
 /// <summary>
 /// ScriptableObject としてアセット化できるアップグレード能力の基底クラス。
-/// 新しい能力を追加したいときは本クラスを継承して Apply(SurvivalUpgradeContext) を実装するだけでよい。
+/// ・即時ステータス強化は Apply(SurvivalUpgradeContext) をオーバーライド
+/// ・排他ビルドや前提進化カードは Inspector の _exclusiveGroupId / _requiredUpgrades を設定（または CanOffer をオーバーライド）
+/// ・撃破時爆発などのトリガー能力は OnOwnerKilledEnemyServer 等をオーバーライドするだけで他スクリプト無修正で動作する。
 /// </summary>
 public abstract class SurvivalUpgradeEffectSO : ScriptableObject, ISurvivalUpgradeEffect
 {
@@ -68,20 +130,103 @@ public abstract class SurvivalUpgradeEffectSO : ScriptableObject, ISurvivalUpgra
     [TextArea(1, 3)] [SerializeField] private string _description = "のうりょくがアップ";
     [SerializeField] private Color _accentColor = new Color(0.976f, 0.827f, 0.427f, 1f);
 
-    [Header("抽選ルール")]
+    [Header("抽選ルール・レアリティ")]
+    [SerializeField] private SurvivalUpgradeRarity _rarity = SurvivalUpgradeRarity.Common;
     [Min(1)] [SerializeField] private int _weight = 10;
+    [Tooltip("レアリティに応じた重み自動補正（Common=1.0, Rare=0.65, Epic=0.35, Legend=0.15）を掛けるか")]
+    [SerializeField] private bool _scaleWeightByRarity = false;
     [Tooltip("最大取得回数（0 で無制限）")]
     [Min(0)] [SerializeField] private int _maxStacks = 0;
     [SerializeField] private bool _enabled = true;
+
+    [Header("ビルド構築条件（排他・前提）")]
+    [Tooltip("同じグループIDを持つ他の強化を1つでも取得すると、同グループの別カードは出現しなくなる（例: shot_shape）")]
+    [SerializeField] private string _exclusiveGroupId = string.Empty;
+    [Tooltip("ここに指定した前提アップグレードをすべて1スタック以上所持しているときのみ抽選候補に出現する")]
+    [SerializeField] private List<SurvivalUpgradeEffectSO> _requiredUpgrades = new List<SurvivalUpgradeEffectSO>();
 
     public string Id => _id;
     public string Title => _title;
     public string Tag => _tag;
     public string Description => _description;
     public Color AccentColor => _accentColor;
-    public int Weight => _weight;
+    public SurvivalUpgradeRarity Rarity => _rarity;
+
+    public int Weight
+    {
+        get
+        {
+            if (!_scaleWeightByRarity) return Mathf.Max(1, _weight);
+            int scaled = Mathf.RoundToInt(_weight * SurvivalUpgradeRarityUtility.GetDefaultWeightScale(_rarity));
+            return Mathf.Max(1, scaled);
+        }
+    }
+
     public int MaxStacks => _maxStacks;
     public bool Enabled => _enabled;
+    public string ExclusiveGroupId => _exclusiveGroupId;
+    public IReadOnlyList<SurvivalUpgradeEffectSO> RequiredUpgrades => _requiredUpgrades;
+
+    public virtual bool CanOffer(
+        int selfCatalogIndex,
+        SurvivalPlayerState playerState,
+        IReadOnlyDictionary<int, int> ownedIndexStacks,
+        SurvivalUpgradeCatalogConfig catalog)
+    {
+        if (!_enabled || Weight <= 0) return false;
+
+        int currentStacks = 0;
+        if (ownedIndexStacks != null && selfCatalogIndex >= 0)
+        {
+            ownedIndexStacks.TryGetValue(selfCatalogIndex, out currentStacks);
+        }
+
+        if (_maxStacks > 0 && currentStacks >= _maxStacks)
+        {
+            return false;
+        }
+
+        // 排他グループ判定: 自分以外の同グループカードを既に1枚以上所持していたら提示不可
+        if (!string.IsNullOrEmpty(_exclusiveGroupId) && ownedIndexStacks != null && catalog != null)
+        {
+            foreach (var kv in ownedIndexStacks)
+            {
+                if (kv.Key == selfCatalogIndex || kv.Value <= 0) continue;
+                ISurvivalUpgradeEffect ownedEffect = catalog.FindByIndex(kv.Key);
+                if (ownedEffect != null &&
+                    !string.IsNullOrEmpty(ownedEffect.ExclusiveGroupId) &&
+                    string.Equals(ownedEffect.ExclusiveGroupId, _exclusiveGroupId, StringComparison.Ordinal))
+                {
+                    return false;
+                }
+            }
+        }
+
+        // 前提カード判定: 指定された前提アップグレードをすべて1スタック以上所持しているか
+        if (_requiredUpgrades != null && _requiredUpgrades.Count > 0)
+        {
+            if (ownedIndexStacks == null || catalog == null) return false;
+
+            for (int i = 0; i < _requiredUpgrades.Count; i++)
+            {
+                var req = _requiredUpgrades[i];
+                if (req == null) continue;
+                int reqIndex = catalog.IndexOf(req);
+                if (reqIndex < 0 || !ownedIndexStacks.TryGetValue(reqIndex, out int reqStacks) || reqStacks <= 0)
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
 
     public abstract void Apply(SurvivalUpgradeContext context);
+
+    public virtual void OnOwnerKilledEnemyServer(SurvivalUpgradeContext context, int stackCount, in SurvivalKillEvent ev) { }
+    public virtual void OnOwnerShotFiredServer(SurvivalUpgradeContext context, int stackCount, in SurvivalShotEvent ev) { }
+    public virtual void OnOwnerDamagedServer(SurvivalUpgradeContext context, int stackCount, in SurvivalDamageEvent ev) { }
+    public virtual void OnOwnerCollectedSoulServer(SurvivalUpgradeContext context, int stackCount, in SurvivalSoulCollectEvent ev) { }
+    public virtual void OnOwnerRevivedAllyServer(SurvivalUpgradeContext context, int stackCount, in SurvivalReviveEvent ev) { }
 }
