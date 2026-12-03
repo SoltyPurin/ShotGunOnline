@@ -13,9 +13,20 @@ public class SurvivalExpSoulView : MonoBehaviour
     private Color _baseColor;
     private float _spawnTime;
     private float _lifetimeSeconds = 12f;
+    private float _magnetRadius = 2.2f;
+    private float _magnetSpeed = 6.5f;
+    private bool _simulateLocalMagnet;
     private float _baseScale = 0.55f;
 
-    public static SurvivalExpSoulView Create(int soulId, Vector3 position, int expValue, float lifetimeSeconds, Sprite customSprite = null)
+    public static SurvivalExpSoulView Create(
+        int soulId,
+        Vector3 position,
+        int expValue,
+        float lifetimeSeconds,
+        float magnetRadius,
+        float magnetSpeed,
+        bool simulateLocalMagnet,
+        Sprite customSprite = null)
     {
         var go = new GameObject($"SurvivalExpSoul_{soulId}");
         go.transform.position = position;
@@ -42,6 +53,9 @@ public class SurvivalExpSoulView : MonoBehaviour
         view._baseColor = baseColor;
         view._spawnTime = Time.time;
         view._lifetimeSeconds = Mathf.Max(2f, lifetimeSeconds);
+        view._magnetRadius = Mathf.Max(0f, magnetRadius);
+        view._magnetSpeed = Mathf.Max(0.5f, magnetSpeed);
+        view._simulateLocalMagnet = simulateLocalMagnet;
         view._baseScale = useCustomSprite
             ? (isBoss ? 1.40f : (isBig ? 1.15f : 0.90f))
             : (isBoss ? 0.95f : (isBig ? 0.75f : 0.55f));
@@ -49,9 +63,19 @@ public class SurvivalExpSoulView : MonoBehaviour
         return view;
     }
 
+    public void SetBasePosition(Vector3 position)
+    {
+        _basePosition = position;
+    }
+
     private void Update()
     {
         float age = Time.time - _spawnTime;
+        if (_simulateLocalMagnet && _magnetRadius > 0.01f && age >= 0.15f)
+        {
+            TryPullTowardsNearestPlayerLocal(Time.deltaTime);
+        }
+
         float bob = Mathf.Sin(age * 4.5f) * 0.10f;
         float pop = age < 0.25f ? Mathf.Sin((age / 0.25f) * Mathf.PI) * 0.22f : 0f;
         transform.position = _basePosition + new Vector3(0f, bob + pop, 0f);
@@ -70,6 +94,39 @@ public class SurvivalExpSoulView : MonoBehaviour
                 c.a = _baseColor.a * alphaFactor;
                 _spriteRenderer.color = c;
             }
+        }
+    }
+
+    private void TryPullTowardsNearestPlayerLocal(float dt)
+    {
+        var agents = SurvivalPlayerAgent.ActiveAgents;
+        if (agents == null || agents.Count == 0) return;
+
+        float radiusSqr = _magnetRadius * _magnetRadius;
+        float bestDistSqr = radiusSqr;
+        SurvivalPlayerAgent nearest = null;
+
+        for (int i = 0; i < agents.Count; i++)
+        {
+            var agent = agents[i];
+            if (agent == null) continue;
+            var st = agent.State;
+            if (st != null && st.IsIncapacitated) continue;
+
+            Vector2 diff = (Vector2)agent.transform.position - (Vector2)_basePosition;
+            float distSqr = diff.sqrMagnitude;
+            if (distSqr <= bestDistSqr)
+            {
+                bestDistSqr = distSqr;
+                nearest = agent;
+            }
+        }
+
+        if (nearest != null)
+        {
+            Vector3 targetPos = nearest.transform.position;
+            targetPos.z = _basePosition.z;
+            _basePosition = Vector3.MoveTowards(_basePosition, targetPos, _magnetSpeed * dt);
         }
     }
 

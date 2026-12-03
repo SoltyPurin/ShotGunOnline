@@ -17,7 +17,7 @@ MonoBehaviour:
   _tag: SPD
   _description: "\u3044\u3069\u3046\u30B9\u30D4\u30FC\u30C9 +15%"
   _accentColor: {r: 0.361, g: 0.918, b: 0.8, a: 1}
-  _weight: 10
+  _weight: 12
   _maxStacks: 0
   _enabled: 1
   _moveSpeedAdd: 0.15
