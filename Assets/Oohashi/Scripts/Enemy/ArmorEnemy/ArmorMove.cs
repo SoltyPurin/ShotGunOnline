@@ -11,82 +11,86 @@ public enum ArmorState
 }
 public class ArmorMove : EnemyMove
 {
-    [SerializeField, Header("•ûŒü•ÏŠ·‚·‚éƒXƒNƒŠƒvƒg")]
+    [SerializeField, Header("æ–¹å‘å¤‰æ›ã™ã‚‹ã‚¹ã‚¯ãƒªãƒ—ãƒˆ")]
     private ArmorRotation _armorRotation = default;
-    //‚‚¿‚ÌŒ»İ‚ÌƒXƒe[ƒg
+    //ç›¾æŒã¡ã®ç¾åœ¨ã®ã‚¹ãƒ†ãƒ¼ãƒˆ
     private ArmorState _initState = ArmorState.Stop;
     public ArmorState InitState
     {
         get { return _initState; }
     }
-    [SerializeField, Header("“ËiŒã‚ÌŒãŒ„")] 
+    [SerializeField, Header("çªé€²å¾Œã®å¾Œéš™")] 
     private float _recoveryTime = 5;
     public float RecoveryTime
     {
         get { return _recoveryTime; }
     }
-    [SerializeField, Header("“Ëi‚·‚éŠÔ")]
+    [SerializeField, Header("çªé€²ã™ã‚‹æ™‚é–“")]
     private float _rushTime = 2;
     public float RushTime
     {
         get { return _rushTime; }
     }
-    [SerializeField, Header("“ËŒ‚‚·‚é‚Ü‚Å‚Ì‘Ò‹@ŠÔ")]
+    [SerializeField, Header("çªæ’ƒã™ã‚‹ã¾ã§ã®å¾…æ©Ÿæ™‚é–“")]
     private float _waitLimitTime = 5;
     public float WaitLimitTime
     {
         get { return _waitLimitTime; }
     }
-    //“ËŒ‚‚ÌŒo‰ßŠÔ
+    //çªæ’ƒã®çµŒéæ™‚é–“
     private float _initRushTime = 0;
-    //‰ñ“]‚ÌŒo‰ßŠÔ
+    //å›è»¢ã®çµŒéæ™‚é–“
     private float _initWaitTime = 0;
     public float InitWaitTime
     {
         get { return _initWaitTime; }
     }
-    //ŒãŒ„‚ÌŒo‰ßŠÔ
+    //å¾Œéš™ã®çµŒéæ™‚é–“
     private float _initStopTime = 0;
     public float StopTime
     {
         get { return _initStopTime; }
     }
 
-    [SerializeField, Header("Œã‘Ş‚·‚é‘¬“x")]
+    [SerializeField, Header("å¾Œé€€ã™ã‚‹é€Ÿåº¦")]
     private float _backSpeed = 100;
 
-    //Œã‘Ş‘¬“x‚ğ•Û‘¶‚·‚é•Ï”
+    //å¾Œé€€é€Ÿåº¦ã‚’ä¿å­˜ã™ã‚‹å¤‰æ•°
     private float _originBackSpeed = 0;
 
-    [SerializeField, Header("Œã‘Ş‚ÌŒ¸Z’l")]
+    [SerializeField, Header("å¾Œé€€ã®æ¸›ç®—å€¤")]
     private float _decSpeed = 20;
 
-    [SerializeField, Header("Œã‘Ş‚·‚é•b”")]
+    [SerializeField, Header("å¾Œé€€ã™ã‚‹ç§’æ•°")]
     private float _backTime = 0.5f;
 
-    [SerializeField, Header("Œã‘ŞŒã‚Ì—­‚ß")]
+    [SerializeField, Header("å¾Œé€€å¾Œã®æºœã‚")]
     private float _reservoirTime = 0.5f;
 
     private SEManager _seManager = default;
 
 
 
-    //Œã‘ŞŠJn‚µ‚Ä‚Ç‚ê‚­‚ç‚¢Œo‰ß‚µ‚½‚©
+    //å¾Œé€€é–‹å§‹ã—ã¦ã©ã‚Œãã‚‰ã„çµŒéã—ãŸã‹
     private float _initBackTime = 0;
 
     public override void Start()
     {
         base.Start();
-        _playerObject = GameObject.FindWithTag(PLAYERTAGNAME);
+        FindPlayer();
         GameObject seManagerObject = GameObject.FindWithTag("SEManager");
-        _seManager = seManagerObject.GetComponent<SEManager>();
+        if (seManagerObject != null)
+        {
+            _seManager = seManagerObject.GetComponent<SEManager>();
+        }
         _originBackSpeed = _backSpeed;
     }
     public override void FixedUpdate()
     {
+        if (!IsServer) return;
 
         _findPlayerTimer += Time.fixedDeltaTime;
-        if (_findPlayerTimer >= FIND_PLAYER_INTERVAL)
+        if (!IsTargetablePlayer(_playerObject) || _findPlayerTimer >= FIND_PLAYER_INTERVAL)
         {
             FindPlayer();
             _findPlayerTimer = 0;
@@ -94,9 +98,9 @@ public class ArmorMove : EnemyMove
         switch (_initState)
         {
             case ArmorState.Stop:
-                //Œ»İ‚Ì’â~ŠÔ‚ğ‘ª‚é(ŒãŒ„)
+                //ç¾åœ¨ã®åœæ­¢æ™‚é–“ã‚’æ¸¬ã‚‹(å¾Œéš™)
                 _initStopTime += Time.fixedDeltaTime;
-                //ŒãŒ„‚ªI‚í‚Á‚½‚ç‚Ü‚½ƒvƒŒƒCƒ„[‚Ì•û‚É‰ñ“]‚µ‚Ä—­‚ßŠJn
+                //å¾Œéš™ãŒçµ‚ã‚ã£ãŸã‚‰ã¾ãŸãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼ã®æ–¹ã«å›è»¢ã—ã¦æºœã‚é–‹å§‹
                 if(_initStopTime>= _recoveryTime)
                 {
                     _initState = ArmorState.Rotate;
@@ -104,33 +108,43 @@ public class ArmorMove : EnemyMove
                 }
                 break;
             case ArmorState.Rotate:
-                //‘_‚¢‚ğ’è‚ß‚Ä‚éŠÔ‚ğ‘ª‚é(—­‚ß)
+                if (_playerObject == null)
+                {
+                    break;
+                }
+                //ç‹™ã„ã‚’å®šã‚ã¦ã‚‹æ™‚é–“ã‚’æ¸¬ã‚‹(æºœã‚)
                 _initWaitTime += Time.fixedDeltaTime;
-                //ƒvƒŒƒCƒ„[‚ÌÀ•W‚©‚ç©•ª‚ÌÀ•W‚ğˆø‚­‚±‚Æ‚Å•ûŒü‚ğæ“¾
+                //ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼ã®åº§æ¨™ã‹ã‚‰è‡ªåˆ†ã®åº§æ¨™ã‚’å¼•ãã“ã¨ã§æ–¹å‘ã‚’å–å¾—
                 _direction = (_playerObject.transform.position - transform.position).normalized;
-                //‰ñ“]‚³‚¹‚é
-                _armorRotation.ChangeRotate(_direction);
-                //—­‚ßŠÔ‚ª—ˆ‚½‚çŒã‘Ş‚³‚¹‚é
+                //å›è»¢ã•ã›ã‚‹
+                if (_armorRotation != null)
+                {
+                    _armorRotation.ChangeRotate(_direction);
+                }
+                //æºœã‚æ™‚é–“ãŒæ¥ãŸã‚‰å¾Œé€€ã•ã›ã‚‹
                 if(_initWaitTime>= _waitLimitTime)
                 {
                     _initState = ArmorState.Back;
-                    _seManager.ShieldBackSE();
+                    if (_seManager != null)
+                    {
+                        _seManager.ShieldBackSE();
+                    }
                     _initWaitTime = 0;
                 }
                 break;
 
             case ArmorState.Back:
-                //Œ»İ‚ÌŒã‘Ş‚µ‚½ŠÔ‚ªw’è‚ÌŒã‘ŞŠÔ‚Ü‚Å—ˆ‚½‚çÀs
+                //ç¾åœ¨ã®å¾Œé€€ã—ãŸæ™‚é–“ãŒæŒ‡å®šã®å¾Œé€€æ™‚é–“ã¾ã§æ¥ãŸã‚‰å®Ÿè¡Œ
                 if(_initBackTime >= _backTime )
                 {
-                    //ƒXƒe[ƒg‚ğReservoir‚É‚µ‚Ä“®‚©‚È‚¢‚æ‚¤‚É‚·‚é
+                    //ã‚¹ãƒ†ãƒ¼ãƒˆã‚’Reservoirã«ã—ã¦å‹•ã‹ãªã„ã‚ˆã†ã«ã™ã‚‹
                     _initState = ArmorState.Reservoir;
-                    //ƒRƒ‹[ƒ`ƒ“ì“®
+                    //ã‚³ãƒ«ãƒ¼ãƒãƒ³ä½œå‹•
                     StartCoroutine(Reservoir());
                 }
                 else
                 {
-                    //Œã‘Ş‚Ìˆ—A™X‚ÉŒã‘Ş‘¬“x‚ª‰º‚ª‚é
+                    //å¾Œé€€ã®å‡¦ç†ã€å¾ã€…ã«å¾Œé€€é€Ÿåº¦ãŒä¸‹ãŒã‚‹
                     transform.position -= (Vector3)_direction * _backSpeed * Time.fixedDeltaTime;
                     _initBackTime += Time.fixedDeltaTime;
                     _backSpeed -= _decSpeed;
@@ -139,13 +153,13 @@ public class ArmorMove : EnemyMove
                 break;
 
             case ArmorState.Reservoir:
-                //ƒRƒ‹[ƒ`ƒ“‚Åˆ—‚µ‚Ä‚é‚Ì‚Å‚È‚É‚à‚µ‚È‚¢
+                //ã‚³ãƒ«ãƒ¼ãƒãƒ³ã§å‡¦ç†ã—ã¦ã‚‹ã®ã§ãªã«ã‚‚ã—ãªã„
                 break;
 
 
             case ArmorState.Rush:
                 _cantMove = _enemyState.Value == EnemyState.knockback || _enemyState.Value == EnemyState.fall;
-                //ƒmƒbƒNƒoƒbƒN’†‚Ü‚½‚Í—‰º’†‚ÍˆÚ“®‚µ‚È‚¢‚æ‚¤‚É‚·‚é
+                //ãƒãƒƒã‚¯ãƒãƒƒã‚¯ä¸­ã¾ãŸã¯è½ä¸‹ä¸­ã¯ç§»å‹•ã—ãªã„ã‚ˆã†ã«ã™ã‚‹
                 if (_cantMove)
                 {
                     return;
@@ -157,14 +171,14 @@ public class ArmorMove : EnemyMove
     }
 
     /// <summary>
-    ///@Œã‘Ş‚µ‚Ä‚©‚ç­‚µ‘Ò‚Á‚Ä“ËŒ‚‚³‚¹‚éƒRƒ‹[ƒ`ƒ“
+    ///ã€€å¾Œé€€ã—ã¦ã‹ã‚‰å°‘ã—å¾…ã£ã¦çªæ’ƒã•ã›ã‚‹ã‚³ãƒ«ãƒ¼ãƒãƒ³
     /// </summary>
-    /// <returns>w’èŠÔ•ª‘Ò‹@</returns>
+    /// <returns>æŒ‡å®šæ™‚é–“åˆ†å¾…æ©Ÿ</returns>
     private IEnumerator Reservoir()
     {
-        //“ËŒ‚‘Ò‹@ŠÔ•ª‘Ò‚Â
+        //çªæ’ƒå¾…æ©Ÿæ™‚é–“åˆ†å¾…ã¤
         yield return new WaitForSeconds(_reservoirTime);
-        //“ËŒ‚ƒXƒe[ƒg‚É•ÏXAŒã‘ŞŠÔ‹y‚ÑŒã‘Ş‘¬“x‚ğ•ÏX
+        //çªæ’ƒã‚¹ãƒ†ãƒ¼ãƒˆã«å¤‰æ›´ã€å¾Œé€€æ™‚é–“åŠã³å¾Œé€€é€Ÿåº¦ã‚’å¤‰æ›´
         _initState = ArmorState.Rush;
         _initBackTime = 0;
         _initRushTime = 0;
@@ -173,17 +187,17 @@ public class ArmorMove : EnemyMove
     }
 
     /// <summary>
-    /// “ËŒ‚‚Ìƒƒ\ƒbƒh
+    /// çªæ’ƒã®ãƒ¡ã‚½ãƒƒãƒ‰
     /// </summary>
     public override void Moving()
     {
-        //ˆÚ“®•ûŒü‚É‘¬“x‚ÆŠÔ‚ğŠ|‚¯‚ÄˆÚ“®‚³‚¹‚é
+        //ç§»å‹•æ–¹å‘ã«é€Ÿåº¦ã¨æ™‚é–“ã‚’æ›ã‘ã¦ç§»å‹•ã•ã›ã‚‹
         transform.position += (Vector3)_direction * _moveSpeed * Time.fixedDeltaTime;
-        //“ËŒ‚ŠÔŒv‘ª
+        //çªæ’ƒæ™‚é–“è¨ˆæ¸¬
         _initRushTime += Time.fixedDeltaTime;
-        //Œø‰Ê‰¹Ä¶
+        //åŠ¹æœéŸ³å†ç”Ÿ
         _seManager.ShieldRushSE();
-        //w’èŠÔ•ª“ËŒ‚‚µ‚½‚ç’â~
+        //æŒ‡å®šæ™‚é–“åˆ†çªæ’ƒã—ãŸã‚‰åœæ­¢
         if(_initRushTime>= _rushTime)
         {
             _initRushTime = 0;
@@ -192,11 +206,11 @@ public class ArmorMove : EnemyMove
     }
 
     /// <summary>
-    /// “ËŒ‚‚µ‚Ä‚é‚Æ‚«‚É—‚Æ‚µŒŠ‚âŠâ‚ÉG‚ê‚½‚Ìƒƒ\ƒbƒh
+    /// çªæ’ƒã—ã¦ã‚‹ã¨ãã«è½ã¨ã—ç©´ã‚„å²©ã«è§¦ã‚ŒãŸæ™‚ã®ãƒ¡ã‚½ãƒƒãƒ‰
     /// </summary>
     public void ContactWithSomethingDuring()
     {
-        //“ËŒ‚ŠÔ‚ğ‹­§“I‚ÉÅ‘å‚É‚µ‚Ä“Ëi’â~
+        //çªæ’ƒæ™‚é–“ã‚’å¼·åˆ¶çš„ã«æœ€å¤§ã«ã—ã¦çªé€²åœæ­¢
         _initRushTime = _rushTime;
     }
 }

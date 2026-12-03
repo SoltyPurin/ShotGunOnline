@@ -131,8 +131,12 @@ public class BossStateManagement : EnemyMove
     public override void FixedUpdate()
     {
         if (!IsServer) return;
-        if (_playerObject == null || SurvivalPlayerAgent.IsIncapacitated(_playerObject))
+
+        _findPlayerTimer += Time.fixedDeltaTime;
+        bool canPeriodicRetarget = _currentState != BossState.Punch && _currentState != BossState.JumpAtack;
+        if (!IsTargetablePlayer(_playerObject) || (canPeriodicRetarget && _findPlayerTimer >= FIND_PLAYER_INTERVAL))
         {
+            _findPlayerTimer = 0f;
             FindPlayer();
             if (_playerObject == null) return;
         }
@@ -158,18 +162,6 @@ public class BossStateManagement : EnemyMove
         {
             _playerObject = GameObject.FindWithTag(PLAYERTAGNAME);
         }
-
-        float moved = Vector2.Distance(_prevPos, transform.position);
-        if (moved > 5.0f) // 1フレームで5m以上飛んだら警告
-        {
-            var rb = GetComponent<Rigidbody2D>();
-            Debug.LogError(
-                $"[BossWarp] moved={moved:F2} from={_prevPos} to={transform.position} " +
-                $"state={_currentState} rbVel={(rb != null ? rb.linearVelocity.ToString() : "none")} " +
-                $"playerPos={(_playerObject != null ? _playerObject.transform.position.ToString() : "null")}"
-            );
-        }
-        _prevPos = transform.position;
     }
 
     protected void BossStateChange()
