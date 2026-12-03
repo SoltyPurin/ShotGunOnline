@@ -1,4 +1,5 @@
 using System.Collections;
+using Unity.Netcode;
 using UnityEngine;
 
 public enum ArmorState
@@ -17,8 +18,22 @@ public class ArmorMove : EnemyMove
     private ArmorState _initState = ArmorState.Stop;
     public ArmorState InitState
     {
-        get { return _initState; }
+        get { return IsSpawned ? _syncedArmorState.Value : _initState; }
     }
+
+    private NetworkVariable<ArmorState> _syncedArmorState = new NetworkVariable<ArmorState>(
+        ArmorState.Stop,
+        NetworkVariableReadPermission.Everyone,
+        NetworkVariableWritePermission.Server
+    );
+
+    private NetworkVariable<Vector2> _syncedDirection = new NetworkVariable<Vector2>(
+        Vector2.down,
+        NetworkVariableReadPermission.Everyone,
+        NetworkVariableWritePermission.Server
+    );
+
+    private ArmorState _clientPrevState = ArmorState.Stop;
     [SerializeField, Header("突進後の後隙")] 
     private float _recoveryTime = 5;
     public float RecoveryTime
@@ -85,9 +100,23 @@ public class ArmorMove : EnemyMove
         }
         _originBackSpeed = _backSpeed;
     }
+    private void SetArmorState(ArmorState nextState)
+    {
+        _initState = nextState;
+        if (IsServer && IsSpawned)
+        {
+            _syncedArmorState.Value = nextState;
+        }
+    }
+
     public override void FixedUpdate()
     {
-        if (!IsServer) return;
+        // クライアント側：移動自体はサーバー(NetworkTransform)に任せ、同期されたステートと方向から演出・回転・タイマーを更新する
+        if (!IsServer)
+        {
+            UpdateClientVisualState();
+            return;
+        }
 
         _findPlayerTimer += Time.fixedDeltaTime;
         if (!IsTargetablePlayer(_playerObject) || _findPlayerTimer >= FIND_PLAYER_INTERVAL)
@@ -103,7 +132,7 @@ public class ArmorMove : EnemyMove
                 //後隙が終わったらまたプレイヤーの方に回転して溜め開始
                 if(_initStopTime>= _recoveryTime)
                 {
-                    _initState = ArmorState.Rotate;
+                    SetArmorState(ArmorState.Rotate);
                     _initStopTime = 0;
                 }
                 break;
@@ -116,6 +145,10 @@ public class ArmorMove : EnemyMove
                 _initWaitTime += Time.fixedDeltaTime;
                 //プレイヤーの座標から自分の座標を引くことで方向を取得
                 _direction = (_playerObject.transform.position - transform.position).normalized;
+                if (IsSpawned)
+                {
+                    _syncedDirection.Value = _direction;
+                }
                 //回転させる
                 if (_armorRotation != null)
                 {
@@ -124,7 +157,7 @@ public class ArmorMove : EnemyMove
                 //溜め時間が来たら後退させる
                 if(_initWaitTime>= _waitLimitTime)
                 {
-                    _initState = ArmorState.Back;
+                    SetArmorState(ArmorState.Back);
                     if (_seManager != null)
                     {
                         _seManager.ShieldBackSE();
@@ -138,7 +171,7 @@ public class ArmorMove : EnemyMove
                 if(_initBackTime >= _backTime )
                 {
                     //ステートをReservoirにして動かないようにする
-                    _initState = ArmorState.Reservoir;
+                    SetArmorState(ArmorState.Reservoir);
                     //コルーチン作動
                     StartCoroutine(Reservoir());
                 }
@@ -171,6 +204,60 @@ public class ArmorMove : EnemyMove
     }
 
     /// <summary>
+    /// クライアント側でサーバーのステート・狙い方向を反映し、予告線・回転・色変化・SEを正しく動作させる
+    /// </summary>
+    private void UpdateClientVisualState()
+    {
+        ArmorState currentState = InitState;
+        _initState = currentState;
+
+        if (currentState != _clientPrevState)
+        {
+            if (currentState == ArmorState.Rotate)
+            {
+                _initWaitTime = 0f;
+            }
+            else if (currentState == ArmorState.Stop)
+            {
+                _initStopTime = 0f;
+            }
+            else if (currentState == ArmorState.Back && _seManager != null)
+            {
+                _seManager.ShieldBackSE();
+            }
+            _clientPrevState = currentState;
+        }
+
+        Vector2 syncedDir = _syncedDirection.Value;
+        if (syncedDir.sqrMagnitude > 0.0001f)
+        {
+            _direction = syncedDir;
+        }
+
+        switch (currentState)
+        {
+            case ArmorState.Stop:
+                _initStopTime += Time.fixedDeltaTime;
+                break;
+
+            case ArmorState.Rotate:
+                _initWaitTime += Time.fixedDeltaTime;
+                if (_armorRotation != null && _direction.sqrMagnitude > 0.0001f)
+                {
+                    _armorRotation.ChangeRotate(_direction);
+                }
+                break;
+
+            case ArmorState.Rush:
+                if (_seManager != null)
+                {
+                    _seManager.ShieldRushSE();
+                }
+                break;
+        }
+    }
+
+    /// <summary>
     ///　後退してから少し待って突撃させるコルーチン
     /// </summary>
     /// <returns>指定時間分待機</returns>
@@ -179,7 +266,7 @@ public class ArmorMove : EnemyMove
         //突撃待機時間分待つ
         yield return new WaitForSeconds(_reservoirTime);
         //突撃ステートに変更、後退時間及び後退速度を変更
-        _initState = ArmorState.Rush;
+        SetArmorState(ArmorState.Rush);
         _initBackTime = 0;
         _initRushTime = 0;
         _backSpeed = _originBackSpeed;
@@ -196,12 +283,15 @@ public class ArmorMove : EnemyMove
         //突撃時間計測
         _initRushTime += Time.fixedDeltaTime;
         //効果音再生
-        _seManager.ShieldRushSE();
+        if (_seManager != null)
+        {
+            _seManager.ShieldRushSE();
+        }
         //指定時間分突撃したら停止
         if(_initRushTime>= _rushTime)
         {
             _initRushTime = 0;
-            _initState = ArmorState.Stop;
+            SetArmorState(ArmorState.Stop);
         }
     }
 
