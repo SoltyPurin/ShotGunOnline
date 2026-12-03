@@ -173,6 +173,9 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
             {
                 gameObject.AddComponent<ShotgunRapidFireDebug>();
             }
+            if(GetComponent<ShotGunAlwaysChargeDebug>() == null){
+                gameObject.AddComponent<ShotGunAlwaysChargeDebug>();
+            }
         }
 #endif
     }
@@ -717,6 +720,12 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
         }
     }
 
+    public void ShotGunChargeAlwaysDebug()
+    {
+        _localPushShootButton = true;
+        _netIsPushShootButton.Value = true;
+        Charge();
+    }
     private void PlayLocalUltVisuals(Vector3 aimDirection)
     {
         if (_muzzleFlashAnimation != null)
