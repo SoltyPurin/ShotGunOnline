@@ -2,10 +2,15 @@ using UnityEngine;
 
 /// <summary>
 /// サバイバルモードで敵の撃破位置に落ちる経験値ソウルの見た目（軽量・テクスチャ共有）。
-/// 消滅直前（残り3秒以内）に点滅してプレイヤーに知らせる。
+/// 消滅直前（残り3秒以内）に点滅してプレイヤーに知らせ、取得確定後はプレイヤーへ吸い寄せられるアニメーションを行う。
 /// </summary>
 public class SurvivalExpSoulView : MonoBehaviour
 {
+    private const float AbsorbRiseDuration = 0.12f;
+    private const float AbsorbRiseSpeed = 3.2f;
+    private const float AbsorbAccelerationRate = 4.5f;
+    private const float AbsorbMaxDuration = 2.5f;
+
     private static Sprite s_cachedSoulSprite;
 
     private SpriteRenderer _spriteRenderer;
@@ -13,19 +18,20 @@ public class SurvivalExpSoulView : MonoBehaviour
     private Color _baseColor;
     private float _spawnTime;
     private float _lifetimeSeconds = 12f;
-    private float _magnetRadius = 2.2f;
-    private float _magnetSpeed = 6.5f;
-    private bool _simulateLocalMagnet;
     private float _baseScale = 0.55f;
+
+    private bool _isAbsorbing;
+    private ulong _absorbTargetClientId;
+    private Transform _absorbTarget;
+    private float _absorbElapsed;
+    private float _absorbSpeed = 6.5f;
+    private float _disappearDistance = 0.75f;
 
     public static SurvivalExpSoulView Create(
         int soulId,
         Vector3 position,
         int expValue,
         float lifetimeSeconds,
-        float magnetRadius,
-        float magnetSpeed,
-        bool simulateLocalMagnet,
         Sprite customSprite = null)
     {
         var go = new GameObject($"SurvivalExpSoul_{soulId}");
@@ -53,9 +59,6 @@ public class SurvivalExpSoulView : MonoBehaviour
         view._baseColor = baseColor;
         view._spawnTime = Time.time;
         view._lifetimeSeconds = Mathf.Max(2f, lifetimeSeconds);
-        view._magnetRadius = Mathf.Max(0f, magnetRadius);
-        view._magnetSpeed = Mathf.Max(0.5f, magnetSpeed);
-        view._simulateLocalMagnet = simulateLocalMagnet;
         view._baseScale = useCustomSprite
             ? (isBoss ? 1.40f : (isBig ? 1.15f : 0.90f))
             : (isBoss ? 0.95f : (isBig ? 0.75f : 0.55f));
@@ -63,19 +66,33 @@ public class SurvivalExpSoulView : MonoBehaviour
         return view;
     }
 
-    public void SetBasePosition(Vector3 position)
+    public void BeginAbsorb(ulong targetClientId, float absorbSpeed, float disappearDistance)
     {
-        _basePosition = position;
+        if (_isAbsorbing) return;
+        _isAbsorbing = true;
+        _absorbTargetClientId = targetClientId;
+        _absorbElapsed = 0f;
+        _absorbSpeed = Mathf.Max(1f, absorbSpeed);
+        _disappearDistance = Mathf.Max(0.2f, disappearDistance);
+
+        var agent = SurvivalPlayerAgent.FindByClientId(targetClientId);
+        _absorbTarget = agent != null ? agent.transform : null;
+
+        if (_spriteRenderer != null)
+        {
+            _spriteRenderer.color = _baseColor;
+        }
     }
 
     private void Update()
     {
-        float age = Time.time - _spawnTime;
-        if (_simulateLocalMagnet && _magnetRadius > 0.01f && age >= 0.15f)
+        if (_isAbsorbing)
         {
-            TryPullTowardsNearestPlayerLocal(Time.deltaTime);
+            UpdateAbsorbAnimation(Time.deltaTime);
+            return;
         }
 
+        float age = Time.time - _spawnTime;
         float bob = Mathf.Sin(age * 4.5f) * 0.10f;
         float pop = age < 0.25f ? Mathf.Sin((age / 0.25f) * Mathf.PI) * 0.22f : 0f;
         transform.position = _basePosition + new Vector3(0f, bob + pop, 0f);
@@ -97,36 +114,47 @@ public class SurvivalExpSoulView : MonoBehaviour
         }
     }
 
-    private void TryPullTowardsNearestPlayerLocal(float dt)
+    private void UpdateAbsorbAnimation(float dt)
     {
-        var agents = SurvivalPlayerAgent.ActiveAgents;
-        if (agents == null || agents.Count == 0) return;
-
-        float radiusSqr = _magnetRadius * _magnetRadius;
-        float bestDistSqr = radiusSqr;
-        SurvivalPlayerAgent nearest = null;
-
-        for (int i = 0; i < agents.Count; i++)
+        _absorbElapsed += dt;
+        if (_absorbElapsed >= AbsorbMaxDuration)
         {
-            var agent = agents[i];
-            if (agent == null) continue;
-            var st = agent.State;
-            if (st != null && st.IsIncapacitated) continue;
+            Destroy(gameObject);
+            return;
+        }
 
-            Vector2 diff = (Vector2)agent.transform.position - (Vector2)_basePosition;
-            float distSqr = diff.sqrMagnitude;
-            if (distSqr <= bestDistSqr)
+        if (_absorbTarget == null)
+        {
+            var agent = SurvivalPlayerAgent.FindByClientId(_absorbTargetClientId);
+            _absorbTarget = agent != null ? agent.transform : null;
+            if (_absorbTarget == null)
             {
-                bestDistSqr = distSqr;
-                nearest = agent;
+                Destroy(gameObject);
+                return;
             }
         }
 
-        if (nearest != null)
+        // 通常モードと同様に、取得直後に軽く上へ跳ねてからプレイヤーへ加速しながら吸い込まれる
+        if (_absorbElapsed < AbsorbRiseDuration)
         {
-            Vector3 targetPos = nearest.transform.position;
-            targetPos.z = _basePosition.z;
-            _basePosition = Vector3.MoveTowards(_basePosition, targetPos, _magnetSpeed * dt);
+            float t = _absorbElapsed / AbsorbRiseDuration;
+            Vector3 pos = transform.position;
+            pos.y += AbsorbRiseSpeed * (1f - t) * dt;
+            transform.position = pos;
+            return;
+        }
+
+        float moveElapsed = _absorbElapsed - AbsorbRiseDuration;
+        float currentSpeed = _absorbSpeed * (1f + moveElapsed * AbsorbAccelerationRate);
+
+        Vector3 targetPos = _absorbTarget.position;
+        targetPos.z = transform.position.z;
+        transform.position = Vector3.MoveTowards(transform.position, targetPos, currentSpeed * dt);
+
+        float dist = Vector2.Distance(transform.position, targetPos);
+        if (dist <= _disappearDistance)
+        {
+            Destroy(gameObject);
         }
     }
 

@@ -81,11 +81,11 @@ public class SurvivalModeManager : MonoBehaviour
     [Min(0)] [SerializeField] private int _levelUpHealAmount = 15;
 
     [Header("経験値ソウルドロップ")]
-    [Tooltip("経験値ソウルを吸い寄せ始める距離（通常モード 3.5m より狭い）")]
+    [Tooltip("経験値ソウルを取得して吸い寄せアニメーションを開始する距離")]
     [Min(0.5f)] [SerializeField] private float _expSoulMagnetRadius = 2.2f;
-    [Tooltip("吸い寄せ時の移動速度")]
+    [Tooltip("取得後にプレイヤーへ吸い寄せられるアニメーションの基本速度")]
     [Min(1f)] [SerializeField] private float _expSoulMagnetSpeed = 6.5f;
-    [Tooltip("実際に回収される接触距離")]
+    [Tooltip("吸い寄せアニメーション中にプレイヤーへ到達して消滅する距離")]
     [Min(0.2f)] [SerializeField] private float _expSoulPickupRadius = 0.75f;
     [Tooltip("経験値ソウルが消滅するまでの時間（秒）")]
     [Min(2f)] [SerializeField] private float _expSoulLifetimeSeconds = 12.0f;
@@ -551,10 +551,9 @@ public class SurvivalModeManager : MonoBehaviour
             }
 
             _expSoulSystem.TickServer(
-                Time.deltaTime,
-                _expSoulPickupRadius,
                 _expSoulMagnetRadius,
                 _expSoulMagnetSpeed,
+                _expSoulPickupRadius,
                 _expSoulLifetimeSeconds,
                 SurvivalPlayerAgent.ActiveAgents,
                 GetPlayerState,
@@ -846,8 +845,6 @@ public class SurvivalModeManager : MonoBehaviour
             position,
             expValue,
             _expSoulLifetimeSeconds,
-            _expSoulMagnetRadius,
-            _expSoulMagnetSpeed,
             _expSoulSprite,
             out int removedOldestId);
         if (removedOldestId > 0)
@@ -1427,9 +1424,6 @@ public class SurvivalModeManager : MonoBehaviour
             pos,
             expValue,
             _expSoulLifetimeSeconds,
-            _expSoulMagnetRadius,
-            _expSoulMagnetSpeed,
-            simulateLocalMagnet: true,
             _expSoulSprite);
     }
 
@@ -1451,8 +1445,19 @@ public class SurvivalModeManager : MonoBehaviour
 
         reader.ReadValueSafe(out int soulId);
         reader.ReadValueSafe(out ulong collectorClientId);
-        _expSoulSystem.RemoveLocalView(soulId);
-        PlaySoulPickupFeedbackLocal(collectorClientId);
+        if (collectorClientId != ulong.MaxValue)
+        {
+            _expSoulSystem.StartLocalAbsorbAnimation(
+                soulId,
+                collectorClientId,
+                _expSoulMagnetSpeed,
+                _expSoulPickupRadius);
+            PlaySoulPickupFeedbackLocal(collectorClientId);
+        }
+        else
+        {
+            _expSoulSystem.RemoveLocalView(soulId);
+        }
     }
 
     private void BroadcastBanner(string title, string subTitle, int styleType)
