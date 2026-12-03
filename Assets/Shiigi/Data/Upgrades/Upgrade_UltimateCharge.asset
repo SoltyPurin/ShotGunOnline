@@ -20,4 +20,4 @@ MonoBehaviour:
   _weight: 10
   _maxStacks: 0
   _enabled: 1
-  _soulChargeAmount: 10
+  _soulChargeAmount: 30
