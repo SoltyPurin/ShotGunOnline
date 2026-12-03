@@ -81,7 +81,12 @@ public class SurvivalModeManager : MonoBehaviour
     [Min(0)] [SerializeField] private int _levelUpHealAmount = 15;
 
     [Header("経験値ソウルドロップ")]
-    [Min(0.5f)] [SerializeField] private float _expSoulPickupRadius = 1.6f;
+    [Tooltip("経験値ソウルを吸い寄せ始める距離（通常モード 3.5m より狭い）")]
+    [Min(0.5f)] [SerializeField] private float _expSoulMagnetRadius = 2.2f;
+    [Tooltip("吸い寄せ時の移動速度")]
+    [Min(1f)] [SerializeField] private float _expSoulMagnetSpeed = 6.5f;
+    [Tooltip("実際に回収される接触距離")]
+    [Min(0.2f)] [SerializeField] private float _expSoulPickupRadius = 0.75f;
     [Tooltip("経験値ソウルが消滅するまでの時間（秒）")]
     [Min(2f)] [SerializeField] private float _expSoulLifetimeSeconds = 12.0f;
     [Tooltip("未指定の場合は自動で光るソウル画像を生成する")]
@@ -546,7 +551,10 @@ public class SurvivalModeManager : MonoBehaviour
             }
 
             _expSoulSystem.TickServer(
+                Time.deltaTime,
                 _expSoulPickupRadius,
+                _expSoulMagnetRadius,
+                _expSoulMagnetSpeed,
                 _expSoulLifetimeSeconds,
                 SurvivalPlayerAgent.ActiveAgents,
                 GetPlayerState,
@@ -834,7 +842,14 @@ public class SurvivalModeManager : MonoBehaviour
     {
         if (!_isGameActive || _hasTriggeredAllDeadEnd || !IsServerAuthority) return;
         int expValue = _experienceSystem.GetExpForEnemy(enemyType);
-        int soulId = _expSoulSystem.SpawnServer(position, expValue, _expSoulLifetimeSeconds, _expSoulSprite, out int removedOldestId);
+        int soulId = _expSoulSystem.SpawnServer(
+            position,
+            expValue,
+            _expSoulLifetimeSeconds,
+            _expSoulMagnetRadius,
+            _expSoulMagnetSpeed,
+            _expSoulSprite,
+            out int removedOldestId);
         if (removedOldestId > 0)
         {
             BroadcastExpSoulCollect(removedOldestId, ulong.MaxValue);
@@ -882,8 +897,18 @@ public class SurvivalModeManager : MonoBehaviour
         if (collectorClientId == ulong.MaxValue) return;
         var agent = SurvivalPlayerAgent.FindByClientId(collectorClientId);
         if (agent == null) return;
+
+        var anim = agent.GetComponentInChildren<PlayerAnimation>(true);
+        anim?.SoulGet();
+
         var se = agent.GetComponent<PlayerSEControlScript>();
         se?.PlayGetSoulSE();
+
+        if (agent.IsLocalPlayer)
+        {
+            var countUI = agent.GetComponentInChildren<SoulCountUI>(true);
+            countUI?.SoulPlus();
+        }
     }
 
     public void AddExperienceServer(EnemyType enemyType)
@@ -1397,7 +1422,15 @@ public class SurvivalModeManager : MonoBehaviour
         reader.ReadValueSafe(out int soulId);
         reader.ReadValueSafe(out Vector3 pos);
         reader.ReadValueSafe(out int expValue);
-        _expSoulSystem.SpawnLocalView(soulId, pos, expValue, _expSoulLifetimeSeconds, _expSoulSprite);
+        _expSoulSystem.SpawnLocalView(
+            soulId,
+            pos,
+            expValue,
+            _expSoulLifetimeSeconds,
+            _expSoulMagnetRadius,
+            _expSoulMagnetSpeed,
+            simulateLocalMagnet: true,
+            _expSoulSprite);
     }
 
     private void BroadcastExpSoulCollect(int soulId, ulong collectorClientId)

@@ -17,7 +17,7 @@ MonoBehaviour:
   _tag: CHG
   _description: "\u30C1\u30E3\u30FC\u30B8\u30B9\u30D4\u30FC\u30C9 +20%"
   _accentColor: {r: 0.976, g: 0.827, b: 0.427, a: 1}
-  _weight: 10
+  _weight: 20
   _maxStacks: 0
   _enabled: 1
   _chargeSpeedAdd: 0.2

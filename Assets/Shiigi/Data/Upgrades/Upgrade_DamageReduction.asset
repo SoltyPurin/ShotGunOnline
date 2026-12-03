@@ -17,7 +17,7 @@ MonoBehaviour:
   _tag: DEF
   _description: "\u3046\u3051\u308B\u30C0\u30E1\u30FC\u30B8 -15%"
   _accentColor: {r: 0.42, g: 0.72, b: 0.96, a: 1}
-  _weight: 9
+  _weight: 14
   _maxStacks: 4
   _enabled: 1
   _reductionAdd: 0.15

@@ -68,6 +68,22 @@ public class ShootShape : Unity.Netcode.NetworkBehaviour
 
 
     private bool IsLocalControl => IsOwner || !IsSpawned;
+    private bool _isHiddenByStatus = false;
+
+    public void SetHidden(bool hidden)
+    {
+        _isHiddenByStatus = hidden;
+        if (hidden)
+        {
+            if (_lenderer != null) _lenderer.enabled = false;
+            if (_meshRenderer != null) _meshRenderer.enabled = false;
+        }
+        else if (IsLocalControl)
+        {
+            if (_lenderer != null) _lenderer.enabled = true;
+            if (_meshRenderer != null) _meshRenderer.enabled = true;
+        }
+    }
 
     private void Awake()
     {
@@ -77,13 +93,20 @@ public class ShootShape : Unity.Netcode.NetworkBehaviour
     public override void OnNetworkSpawn()
     {
         base.OnNetworkSpawn();
-        bool show = IsLocalControl;
+        bool show = IsLocalControl && !_isHiddenByStatus;
         if (_lenderer != null) _lenderer.enabled = show;
         if (_meshRenderer != null) _meshRenderer.enabled = show;
     }
 
     private void Update()
     {
+        if (_isHiddenByStatus)
+        {
+            if (_lenderer != null && _lenderer.enabled) _lenderer.enabled = false;
+            if (_meshRenderer != null && _meshRenderer.enabled) _meshRenderer.enabled = false;
+            return;
+        }
+
         if (IsLocalControl)
         {
             if (_lenderer != null && !_lenderer.enabled) _lenderer.enabled = true;
@@ -185,6 +208,8 @@ public class ShootShape : Unity.Netcode.NetworkBehaviour
 
     public void UltShape(Vector3 direction)
     {
+        if (_isHiddenByStatus) return;
+
         if (IsLocalControl)
         {
             //プレイヤーの向いてる方に回転

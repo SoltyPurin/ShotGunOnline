@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using DG.Tweening;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -43,35 +44,91 @@ public class SurvivalUpgradePanelUI : MonoBehaviour
         public Color AccentColor;
     }
 
+    [Header("最前面フルパネル")]
     [SerializeField] private GameObject _panelRoot;
     [SerializeField] private TMP_Text _headerTitleText;
     [SerializeField] private TMP_Text _countdownText;
     [SerializeField] private TMP_Text _waitingNoticeText;
     [SerializeField] private ChoiceSlot[] _choiceSlots = new ChoiceSlot[3];
 
+    [Header("上部コンパクトバー")]
+    [SerializeField] private GameObject _compactPanelRoot;
+    [SerializeField] private TMP_Text _compactPendingText;
+    [SerializeField] private ChoiceSlot[] _compactChoiceSlots = new ChoiceSlot[3];
+
+    [Header("出現・切り替えアニメーション (DOTween)")]
+    [SerializeField] private float _popInStartScale = 0.88f;
+    [SerializeField] private float _popInDuration = 0.22f;
+    [SerializeField] private Ease _popInEase = Ease.OutBack;
+    [SerializeField] private float _frontHoldDuration = 0.95f;
+    [SerializeField] private float _fullExitOffsetY = 120f;
+    [SerializeField] private float _fullExitScale = 0.92f;
+    [SerializeField] private float _fullExitDuration = 0.26f;
+    [SerializeField] private Ease _fullExitEase = Ease.InCubic;
+    [SerializeField] private float _compactEnterDelay = 0.08f;
+    [SerializeField] private float _compactEnterOffsetY = -36f;
+    [SerializeField] private float _compactEnterDuration = 0.32f;
+    [SerializeField] private Ease _compactEnterEase = Ease.OutCubic;
+    [SerializeField] private bool _useUnscaledTime = true;
+
     private readonly List<PresentedChoice> _currentChoices = new List<PresentedChoice>(3);
     private Action<int> _onSelectedIndexCallback;
     private bool _hasSelected;
     private bool _isShowing;
 
+    private RectTransform _panelRect;
+    private CanvasGroup _panelCanvasGroup;
+    private Vector2 _initialAnchoredPosition;
+    private Vector3 _initialLocalScale = Vector3.one;
+
+    private RectTransform _compactPanelRect;
+    private CanvasGroup _compactCanvasGroup;
+    private Vector2 _compactInitialAnchoredPosition;
+    private Vector3 _compactInitialLocalScale = Vector3.one;
+
+    private bool _hasCachedInitialTransform;
+    private Sequence _panelSequence;
+
     public bool IsShowing => _isShowing;
 
     private void Awake()
     {
-        for (int i = 0; i < _choiceSlots.Length; i++)
-        {
-            int index = i;
-            var btn = _choiceSlots[i].CardButton;
-            if (btn != null)
-            {
-                btn.onClick.AddListener(() => SelectChoice(index));
-            }
-        }
+        CacheInitialPanelTransform();
+        RegisterSlotClickListeners(_choiceSlots);
+        RegisterSlotClickListeners(_compactChoiceSlots);
 
         if (_panelRoot != null)
         {
             _panelRoot.SetActive(false);
         }
+        if (_compactPanelRoot != null)
+        {
+            _compactPanelRoot.SetActive(false);
+        }
+    }
+
+    private void RegisterSlotClickListeners(ChoiceSlot[] slots)
+    {
+        if (slots == null) return;
+        for (int i = 0; i < slots.Length; i++)
+        {
+            int index = i;
+            var btn = slots[i].CardButton;
+            if (btn != null)
+            {
+                btn.onClick.AddListener(() => SelectChoice(index));
+            }
+        }
+    }
+
+    private void OnDisable()
+    {
+        KillPanelSequence();
+    }
+
+    private void OnDestroy()
+    {
+        KillPanelSequence();
     }
 
     public void ShowChoices(
@@ -135,10 +192,39 @@ public class SurvivalUpgradePanelUI : MonoBehaviour
         {
             _waitingNoticeText.gameObject.SetActive(false);
         }
-
-        for (int i = 0; i < _choiceSlots.Length; i++)
+        if (_compactPendingText != null)
         {
-            var slot = _choiceSlots[i];
+            bool showPending = pendingCount > 1;
+            _compactPendingText.gameObject.SetActive(showPending);
+            if (showPending)
+            {
+                _compactPendingText.text = $"のこり {pendingCount} かい";
+            }
+        }
+
+        ApplyChoicesToSlots(_choiceSlots);
+        ApplyChoicesToSlots(_compactChoiceSlots);
+
+        if (_panelRoot != null)
+        {
+            _panelRoot.SetActive(true);
+        }
+        if (_compactPanelRoot != null)
+        {
+            _compactPanelRoot.SetActive(false);
+        }
+
+        PlayShowAnimation();
+        ClearCardSelectionFocus();
+    }
+
+    private void ApplyChoicesToSlots(ChoiceSlot[] slots)
+    {
+        if (slots == null) return;
+
+        for (int i = 0; i < slots.Length; i++)
+        {
+            var slot = slots[i];
             if (i < _currentChoices.Count)
             {
                 var choice = _currentChoices[i];
@@ -178,24 +264,224 @@ public class SurvivalUpgradePanelUI : MonoBehaviour
                 slot.CardButton.gameObject.SetActive(false);
             }
         }
-
-        if (_panelRoot != null)
-        {
-            _panelRoot.SetActive(true);
-        }
-
-        ClearCardSelectionFocus();
     }
 
     public void Hide()
     {
         _isShowing = false;
         _onSelectedIndexCallback = null;
+        KillPanelSequence();
+        ResetPanelTransform();
         if (_panelRoot != null)
         {
             _panelRoot.SetActive(false);
         }
+        if (_compactPanelRoot != null)
+        {
+            _compactPanelRoot.SetActive(false);
+        }
         ClearCardSelectionFocus();
+    }
+
+    private void CacheInitialPanelTransform()
+    {
+        if (_hasCachedInitialTransform) return;
+
+        if (_panelRoot != null)
+        {
+            _panelRect = _panelRoot.GetComponent<RectTransform>();
+            _panelCanvasGroup = _panelRoot.GetComponent<CanvasGroup>();
+            if (_panelRect != null)
+            {
+                _initialAnchoredPosition = _panelRect.anchoredPosition;
+                _initialLocalScale = _panelRect.localScale;
+            }
+        }
+
+        if (_compactPanelRoot != null)
+        {
+            _compactPanelRect = _compactPanelRoot.GetComponent<RectTransform>();
+            _compactCanvasGroup = _compactPanelRoot.GetComponent<CanvasGroup>();
+            if (_compactPanelRect != null)
+            {
+                _compactInitialAnchoredPosition = _compactPanelRect.anchoredPosition;
+                _compactInitialLocalScale = _compactPanelRect.localScale;
+            }
+        }
+
+        _hasCachedInitialTransform = true;
+    }
+
+    private void ResetPanelTransform()
+    {
+        if (!_hasCachedInitialTransform) return;
+
+        if (_panelRect != null)
+        {
+            _panelRect.anchoredPosition = _initialAnchoredPosition;
+            _panelRect.localScale = _initialLocalScale;
+        }
+        if (_panelCanvasGroup != null)
+        {
+            _panelCanvasGroup.alpha = 1f;
+            _panelCanvasGroup.interactable = true;
+            _panelCanvasGroup.blocksRaycasts = true;
+        }
+
+        if (_compactPanelRect != null)
+        {
+            _compactPanelRect.anchoredPosition = _compactInitialAnchoredPosition;
+            _compactPanelRect.localScale = _compactInitialLocalScale;
+        }
+        if (_compactCanvasGroup != null)
+        {
+            _compactCanvasGroup.alpha = 1f;
+            _compactCanvasGroup.interactable = true;
+            _compactCanvasGroup.blocksRaycasts = true;
+        }
+    }
+
+    private void PlayShowAnimation()
+    {
+        CacheInitialPanelTransform();
+        KillPanelSequence();
+
+        if (_panelRect == null) return;
+
+        _panelRect.anchoredPosition = _initialAnchoredPosition;
+        _panelRect.localScale = _initialLocalScale * _popInStartScale;
+        if (_panelCanvasGroup != null)
+        {
+            _panelCanvasGroup.alpha = _popInDuration > 0f ? 0f : 1f;
+            _panelCanvasGroup.interactable = true;
+            _panelCanvasGroup.blocksRaycasts = true;
+        }
+
+        _panelSequence = DOTween.Sequence()
+            .SetUpdate(_useUnscaledTime)
+            .SetLink(gameObject);
+
+        if (_popInDuration > 0f)
+        {
+            _panelSequence.Append(
+                _panelRect.DOScale(_initialLocalScale, _popInDuration).SetEase(_popInEase));
+
+            if (_panelCanvasGroup != null)
+            {
+                _panelSequence.Join(_panelCanvasGroup.DOFade(1f, _popInDuration));
+            }
+        }
+        else
+        {
+            _panelRect.localScale = _initialLocalScale;
+        }
+
+        if (_compactPanelRoot == null || _compactPanelRect == null)
+        {
+            _panelSequence.OnComplete(() => _panelSequence = null);
+            return;
+        }
+
+        if (_frontHoldDuration > 0f)
+        {
+            _panelSequence.AppendInterval(_frontHoldDuration);
+        }
+
+        float transitionStart = _panelSequence.Duration();
+
+        // 最前面フルパネルを上方向へスライドしつつフェードアウト
+        Vector2 fullExitPos = _initialAnchoredPosition + new Vector2(0f, _fullExitOffsetY);
+        Vector3 fullExitScale = _initialLocalScale * _fullExitScale;
+
+        _panelSequence.InsertCallback(transitionStart, () =>
+        {
+            if (_panelCanvasGroup != null)
+            {
+                _panelCanvasGroup.interactable = false;
+                _panelCanvasGroup.blocksRaycasts = false;
+            }
+        });
+
+        if (_fullExitDuration > 0f)
+        {
+            _panelSequence.Insert(transitionStart,
+                _panelRect.DOAnchorPos(fullExitPos, _fullExitDuration).SetEase(_fullExitEase));
+            _panelSequence.Insert(transitionStart,
+                _panelRect.DOScale(fullExitScale, _fullExitDuration).SetEase(_fullExitEase));
+
+            if (_panelCanvasGroup != null)
+            {
+                _panelSequence.Insert(transitionStart,
+                    _panelCanvasGroup.DOFade(0f, _fullExitDuration).SetEase(Ease.InQuad));
+            }
+        }
+
+        _panelSequence.InsertCallback(transitionStart + Mathf.Max(0f, _fullExitDuration), () =>
+        {
+            if (_panelRoot != null)
+            {
+                _panelRoot.SetActive(false);
+            }
+        });
+
+        // 上部コンパクトバーを少し下から目標位置へスライドイン＋フェードイン
+        float compactStart = transitionStart + Mathf.Max(0f, _compactEnterDelay);
+        Vector2 compactStartPos = _compactInitialAnchoredPosition + new Vector2(0f, _compactEnterOffsetY);
+
+        // トゥイーン開始時の現在値キャプチャを確実にするため事前に開始状態へセット
+        _compactPanelRect.anchoredPosition = compactStartPos;
+        _compactPanelRect.localScale = _compactInitialLocalScale;
+        if (_compactCanvasGroup != null)
+        {
+            _compactCanvasGroup.alpha = _compactEnterDuration > 0f ? 0f : 1f;
+            _compactCanvasGroup.interactable = true;
+            _compactCanvasGroup.blocksRaycasts = true;
+        }
+
+        _panelSequence.InsertCallback(compactStart, () =>
+        {
+            if (_compactPanelRoot != null)
+            {
+                _compactPanelRoot.SetActive(true);
+            }
+        });
+
+        if (_compactEnterDuration > 0f)
+        {
+            _panelSequence.Insert(compactStart,
+                _compactPanelRect.DOAnchorPos(_compactInitialAnchoredPosition, _compactEnterDuration).SetEase(_compactEnterEase));
+
+            if (_compactCanvasGroup != null)
+            {
+                _panelSequence.Insert(compactStart,
+                    _compactCanvasGroup.DOFade(1f, _compactEnterDuration).SetEase(Ease.OutQuad));
+            }
+        }
+        else
+        {
+            _panelSequence.InsertCallback(compactStart, () =>
+            {
+                if (_compactPanelRect != null)
+                {
+                    _compactPanelRect.anchoredPosition = _compactInitialAnchoredPosition;
+                }
+                if (_compactCanvasGroup != null)
+                {
+                    _compactCanvasGroup.alpha = 1f;
+                }
+            });
+        }
+
+        _panelSequence.OnComplete(() => _panelSequence = null);
+    }
+
+    private void KillPanelSequence()
+    {
+        if (_panelSequence != null)
+        {
+            _panelSequence.Kill(false);
+            _panelSequence = null;
+        }
     }
 
     private void Update()
@@ -246,15 +532,24 @@ public class SurvivalUpgradePanelUI : MonoBehaviour
         var es = EventSystem.current;
         if (es == null || es.currentSelectedGameObject == null) return;
 
-        for (int i = 0; i < _choiceSlots.Length; i++)
+        if (ContainsSelectedSlot(_choiceSlots, es.currentSelectedGameObject) ||
+            ContainsSelectedSlot(_compactChoiceSlots, es.currentSelectedGameObject))
         {
-            if (_choiceSlots[i].CardButton != null &&
-                es.currentSelectedGameObject == _choiceSlots[i].CardButton.gameObject)
+            es.SetSelectedGameObject(null);
+        }
+    }
+
+    private static bool ContainsSelectedSlot(ChoiceSlot[] slots, GameObject selected)
+    {
+        if (slots == null) return false;
+        for (int i = 0; i < slots.Length; i++)
+        {
+            if (slots[i].CardButton != null && selected == slots[i].CardButton.gameObject)
             {
-                es.SetSelectedGameObject(null);
-                return;
+                return true;
             }
         }
+        return false;
     }
 
     private void SelectChoice(int index)

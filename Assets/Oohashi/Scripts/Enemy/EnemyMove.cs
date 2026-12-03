@@ -158,10 +158,37 @@ public class EnemyMove : Unity.Netcode.NetworkBehaviour
         }
     }
 
+    // 前フレームで移動不可状態だったか（復帰時の経路リセット用）
+    private bool _wasCantMove = false;
+
+    /// <summary>
+    /// 指定されたプレイヤーが敵の追跡・攻撃対象として有効かを判定する。
+    /// 非アクティブ、サバイバルでのダウン・死亡、および落下中（PlayerState.Fall）のプレイヤーは除外する。
+    /// </summary>
+    public static bool IsTargetablePlayer(GameObject player)
+    {
+        if (player == null || !player.activeInHierarchy) return false;
+        if (SurvivalPlayerAgent.IsIncapacitated(player)) return false;
+
+        if (player.TryGetComponent<PlayerStateManager>(out var stateManager))
+        {
+            if (stateManager.PlayerState == PlayerState.Fall)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     protected void FindPlayer()
     {
         GameObject[] players = GameObject.FindGameObjectsWithTag(PLAYERTAGNAME);
-        if (players == null || players.Length == 0) return;
+        if (players == null || players.Length == 0)
+        {
+            ClearTarget();
+            return;
+        }
 
         GameObject nearestPlayer = null;
         float minDistance = float.MaxValue;
@@ -169,8 +196,7 @@ public class EnemyMove : Unity.Netcode.NetworkBehaviour
 
         foreach (GameObject p in players)
         {
-            if (p == null || !p.activeInHierarchy) continue;
-            if (SurvivalPlayerAgent.IsIncapacitated(p)) continue;
+            if (!IsTargetablePlayer(p)) continue;
             float dist = Vector2.Distance(curPos, p.transform.position);
             if (dist < minDistance)
             {
@@ -181,15 +207,29 @@ public class EnemyMove : Unity.Netcode.NetworkBehaviour
 
         if (nearestPlayer != null)
         {
+            if (_playerObject != nearestPlayer && _agent != null)
+            {
+                _agent.ResetPath();
+            }
             _playerObject = nearestPlayer;
             _playerStateManager = _playerObject.GetComponent<PlayerStateManager>();
             _target = _playerObject.transform;
         }
-        else if (_playerObject != null && SurvivalPlayerAgent.IsIncapacitated(_playerObject))
+        else
         {
-            _playerObject = null;
-            _playerStateManager = null;
-            _target = null;
+            // 有効なプレイヤーが一人もいない場合（全員落下中・ダウン中など）はターゲットをクリアして無駄に崖外へ移動しないようにする
+            ClearTarget();
+        }
+    }
+
+    protected void ClearTarget()
+    {
+        _playerObject = null;
+        _playerStateManager = null;
+        _target = null;
+        if (_agent != null)
+        {
+            _agent.ResetPath();
         }
     }
 
@@ -263,10 +303,14 @@ public class EnemyMove : Unity.Netcode.NetworkBehaviour
             _wasServerControlled = false;
             transform.position = new Vector3(serverPos.x, serverPos.y, curPos.z);
             curPos = transform.position;
+            if (_agent != null)
+            {
+                _agent.ResetPath();
+            }
         }
 
         _findPlayerTimer += Time.fixedDeltaTime;
-        if (_playerObject == null || !_playerObject.activeInHierarchy || SurvivalPlayerAgent.IsIncapacitated(_playerObject) || _findPlayerTimer >= FIND_PLAYER_INTERVAL)
+        if (!IsTargetablePlayer(_playerObject) || _findPlayerTimer >= FIND_PLAYER_INTERVAL)
         {
             _findPlayerTimer = 0f;
             FindPlayer();
@@ -300,19 +344,32 @@ public class EnemyMove : Unity.Netcode.NetworkBehaviour
             return;
         }
 
+        _cantMove = _enemyState.Value == EnemyState.knockback || 
+                    _enemyState.Value == EnemyState.fall || 
+                    _enemyState.Value == EnemyState.Wait;
+
+        if (_cantMove)
+        {
+            _wasCantMove = true;
+            return;
+        }
+
+        if (_wasCantMove)
+        {
+            _wasCantMove = false;
+            if (_agent != null)
+            {
+                _agent.ResetPath();
+            }
+        }
+
         _findPlayerTimer += Time.fixedDeltaTime;
-        if (_playerObject == null || !_playerObject.activeInHierarchy || SurvivalPlayerAgent.IsIncapacitated(_playerObject) || _findPlayerTimer >= FIND_PLAYER_INTERVAL)
+        if (!IsTargetablePlayer(_playerObject) || _findPlayerTimer >= FIND_PLAYER_INTERVAL)
         {
             _findPlayerTimer = 0f;
             FindPlayer();
             if (_playerObject == null) return;
         }
-
-        _cantMove = _enemyState.Value == EnemyState.knockback || 
-                    _enemyState.Value == EnemyState.fall || 
-                    _enemyState.Value == EnemyState.Wait;
-
-        if (_cantMove) return;
 
         Moving();
     }

@@ -67,6 +67,8 @@ public class PlayerMove : Unity.Netcode.NetworkBehaviour
     public static event System.Action<PlayerMove> LocalPlayerDespawned;
 
     public bool IsLocalControl => IsOwner || !IsSpawned;
+    public float CurrentAnimSpeed => IsLocalControl ? _localAnimSpeed : _netAnimSpeed.Value;
+    public Vector2 CurrentMoveDirection => _moveDirection;
 
     //操作してる側から書き込める変数
     private NetworkVariable<float> _netAnimSpeed = new NetworkVariable<float>(
@@ -211,6 +213,8 @@ public class PlayerMove : Unity.Netcode.NetworkBehaviour
     public void DeathMethod()
     {
         _isAlive = false;
+        _localAnimSpeed = 0f;
+        _moveDirection = Vector2.zero;
     }
 
     private float _survivalSpeedMultiplier = 1f;
@@ -220,6 +224,7 @@ public class PlayerMove : Unity.Netcode.NetworkBehaviour
     {
         _isAlive = true;
         _isSurvivalDowned = false;
+        _canPlayWait = true;
     }
 
     public void SetSurvivalMoveSpeedMultiplier(float multiplier)
@@ -230,10 +235,20 @@ public class PlayerMove : Unity.Netcode.NetworkBehaviour
     public void SetSurvivalDowned(bool isDowned)
     {
         _isSurvivalDowned = isDowned;
+        if (!isDowned)
+        {
+            _canPlayWait = true;
+        }
     }
 
     private void Update()
     {
+        // 死亡中またはサバイバルのダウン中はダウンモーションを維持するため歩き/待機アニメを上書きしない
+        if (!_isAlive || _isSurvivalDowned)
+        {
+            return;
+        }
+
         // 被弾ノックバック中、またはショットガンの反動ノックバック中は歩き/待機アニメの適用を一時停止
         bool isDamageKb = _playerStateManger != null && _playerStateManger.PlayerState == PlayerState.DamageKnockBack;
         bool isShotKb = _playerKnockBack != null && _playerKnockBack.IsKnockBacking;
@@ -388,12 +403,15 @@ public class PlayerMove : Unity.Netcode.NetworkBehaviour
         if (_input.x != 0 || _input.y != 0)
         {
             _playerKnockBack.IsInputLeftStick = true;
-            _playerAnimation.Run(Mathf.Max(Mathf.Abs(_input.x), Mathf.Abs(_input.y)));
-            _canPlayWait = true;
+            if (!_isSurvivalDowned)
+            {
+                _playerAnimation.Run(Mathf.Max(Mathf.Abs(_input.x), Mathf.Abs(_input.y)));
+                _canPlayWait = true;
+            }
         }
         else
         {
-            if (_canPlayWait)
+            if (!_isSurvivalDowned && _canPlayWait)
             {
                 _playerAnimation.Wait();
                 _canPlayWait = false;
