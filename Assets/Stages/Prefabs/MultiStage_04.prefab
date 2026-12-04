@@ -6129,7 +6129,7 @@ MonoBehaviour:
     _waveGimmick: {fileID: 3291859989833438713}
   _waveType: 0
   _autoTransition: 1
-  _waveStartText: "- \u30C0\u30F3\u30B8\u30E7\u30F3 \u5730\u4E0B2\u968E -"
+  _waveStartText: "- \u30C0\u30F3\u30B8\u30E7\u30F3 \u5730\u4E0B4\u968E -"
 --- !u!1 &1700082440734698531
 GameObject:
   m_ObjectHideFlags: 0
