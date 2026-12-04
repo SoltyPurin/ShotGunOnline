@@ -7,6 +7,13 @@ public class CandleTakeFire : NetworkBehaviour
     #region 変数
     public event Action<bool> IsCandleTakeFire;
 
+    [SerializeField, Header("同期する番号")]
+    private int _syncNumber = 1;
+    public int SyncNumber
+    {
+        get { return _syncNumber; }
+    }
+
     [SerializeField, Header("火が消えるまでの時間")]
     private float _timeUntileItFireOff = 10.0f;
     [SerializeField, Header("火が弱まるまでの時間")]
@@ -49,6 +56,15 @@ public class CandleTakeFire : NetworkBehaviour
     {
         base.OnNetworkDespawn();
         _isFireOn.OnValueChanged -= OnFireChanged;
+    }
+
+    /// <summary>
+    /// Waveでクローンされた際、オリジナルが持ってた同期番号をセットする
+    /// </summary>
+    /// <param name="number">同期番号</param>
+    public void SetNumber(int number)
+    {
+        _syncNumber = number;
     }
 
     private void OnFireChanged(bool prevBool,bool curBool)

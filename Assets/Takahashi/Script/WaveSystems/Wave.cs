@@ -318,6 +318,8 @@ public class Wave : MonoBehaviour
                 string cleanedName = System.Text.RegularExpressions.Regex.Replace(waveGimmickObj.name, @"\s*\(\d+\)", "");
                 string targetPrefabName = cleanedName.Replace("(Clone)", "").Trim();
                 GameObject prefabToSpawn = null;
+                //int operationObjNumber = GetOperationSyncNumber(waveGimmickObj.gameObject);
+                //bool 
 
                 // 2. NetworkManager の登録リストから「本物のギミックプレハブ」を探す
                 if (NetworkManager.Singleton != null)
@@ -344,6 +346,8 @@ public class Wave : MonoBehaviour
                         waveGimmickObj.transform.position,
                         waveGimmickObj.transform.rotation
                     );
+
+                    //spawnedGimmick = SetSyncNumberAndReturn(spawnedGimmick,operationObjNumber);
                     _spawnedGimmickObjects.Add(spawnedGimmick);
 
                     // ネットワーク上に一斉スポーン（クライアント側にも自動同期生成）
@@ -393,6 +397,70 @@ public class Wave : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// 作動オブジェクトについてる同期番号を返す
+    /// </summary>
+    /// <param name="waveGimmickObj"></param>
+    /// <returns>もし作動オブジェクトであればそれの同期番号、そうでなければ100を返す</returns>
+    private int GetOperationSyncNumber(GameObject waveGimmickObj)
+    {
+        //もし作動ギミックだった場合、番号を取ってクローンに同期させる
+        if (waveGimmickObj.gameObject.GetComponent<CandleManager>())
+        {
+            CandleManager candleManager = waveGimmickObj.gameObject.GetComponent<CandleManager>();
+            return candleManager.SyncNumber;
+        }
+        if (waveGimmickObj.gameObject.GetComponent<KanatubanManager>())
+        {
+            KanatubanManager kanatuManager = waveGimmickObj.gameObject.GetComponent <KanatubanManager>();
+            return kanatuManager.SyncNumber;
+        }
+        if (waveGimmickObj.gameObject.GetComponent<DetectOnPlayer>())
+        {
+            DetectOnPlayer detect = waveGimmickObj.gameObject.GetComponent<DetectOnPlayer>();
+            return detect.SyncNumber;
+        }
+        if (waveGimmickObj.gameObject.GetComponent<ClearFunctionBaseClass>())
+        {
+            ClearFunctionBaseClass clearFuncClass = waveGimmickObj.gameObject.GetComponent<ClearFunctionBaseClass>();
+            return clearFuncClass.SyncNumber;
+        }
+        if (waveGimmickObj.gameObject.GetComponent<CandleTakeFire>())
+        {
+            CandleTakeFire candleTakeFire = waveGimmickObj.gameObject.GetComponent<CandleTakeFire>();
+            return candleTakeFire.SyncNumber;
+        }
+        return 100;
+    }
+
+    private GameObject SetSyncNumberAndReturn(GameObject spawnedGimmick,int operationObjNumber)
+    {
+        if (spawnedGimmick.GetComponent<CandleManager>())
+        {
+            CandleManager candleManager = spawnedGimmick.GetComponent<CandleManager>();
+            candleManager.SetNumber(operationObjNumber);
+        }
+        if (spawnedGimmick.GetComponent<KanatubanManager>())
+        {
+            KanatubanManager kanatu = spawnedGimmick.GetComponent<KanatubanManager>();
+            kanatu.SetNumber(operationObjNumber);
+        }
+        if (spawnedGimmick.GetComponent<DetectOnPlayer>())
+        {
+            DetectOnPlayer detect = spawnedGimmick.GetComponent <DetectOnPlayer>();
+            detect.SetNumber(operationObjNumber);
+        }
+        if (spawnedGimmick.GetComponent<ClearFunctionBaseClass>()){
+            ClearFunctionBaseClass clear = spawnedGimmick.GetComponent<ClearFunctionBaseClass>();
+            clear.SetNumber(operationObjNumber);
+        }
+        if (spawnedGimmick.GetComponent<CandleTakeFire>())
+        {
+            CandleTakeFire candle = spawnedGimmick.GetComponent<CandleTakeFire>();
+            candle.SetNumber(operationObjNumber);
+        }
+        return spawnedGimmick;
+    }
     /// <summary>
     /// 敵の有効化用メソッド、同じ座標にネットワーク対応の敵を出現させて元の敵を削除
     /// </summary>

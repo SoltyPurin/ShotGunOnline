@@ -12,6 +12,8 @@ GameObject:
   - component: {fileID: 523875706676281326}
   - component: {fileID: 9152049907546793967}
   - component: {fileID: 703168954013180510}
+  - component: {fileID: 1525744807271056071}
+  - component: {fileID: -629519017725655755}
   m_Layer: 0
   m_Name: PlayerKanatuBan
   m_TagString: Untagged
@@ -106,6 +108,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::DetectOnPlayer
   ShowTopMostFoldoutHeaderGroup: 1
+  _syncNumber: 1
   _notSteppedOnSprite: {fileID: 3677998864388330804, guid: b6f4d55fb1301fd45a41627b30064f53, type: 3}
   _steppedOnSprite: {fileID: 3396570105665887373, guid: b6f4d55fb1301fd45a41627b30064f53, type: 3}
 --- !u!61 &703168954013180510
@@ -154,3 +157,35 @@ BoxCollider2D:
   m_AutoTiling: 0
   m_Size: {x: 1, y: 1}
   m_EdgeRadius: 0
+--- !u!114 &1525744807271056071
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4123485178095744039}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d792cd55ff7620e4ab2edbf4a5e72626, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::WaveGimmick
+  ShowTopMostFoldoutHeaderGroup: 1
+  _waveGimmickSpawn: {fileID: 0}
+--- !u!114 &-629519017725655755
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4123485178095744039}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b7eeb02bdb3fd1141b0fec9723234d46, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::WaveGimmickSpawn
+  _spawnAnim: {fileID: 0}
+  _spawnPoint: {fileID: 0}
+  _spawnCollider: {fileID: 0}
+  _spriteRenderers: []
+  _spawnTime: 2
+  _colliderOnTime: 0.55

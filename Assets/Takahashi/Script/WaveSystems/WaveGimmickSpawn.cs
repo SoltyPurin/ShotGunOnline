@@ -83,8 +83,14 @@ public class WaveGimmickSpawn : MonoBehaviour
                     sr.enabled = true;
                 }
             }
-            _spawnAnim.SetTrigger("Spawn");
-            _spawnPoint.SetTrigger("Wait");
+            if(_spawnAnim != null)
+            {
+                _spawnAnim.SetTrigger("Spawn");
+            }
+            if(_spawnPoint != null)
+            {
+                _spawnPoint.SetTrigger("Wait");
+            }
             _state = GimmickState.GimmickSpawn;
             return;
         }
@@ -117,7 +123,10 @@ public class WaveGimmickSpawn : MonoBehaviour
     /// </summary>
     public void StartSpawn()
     {
-        _spawnPoint.SetTrigger("Spawn");
+        if(_spawnPoint != null)
+        {
+            _spawnPoint.SetTrigger("Spawn");
+        }
         _state = GimmickState.Notice;
     }
 
@@ -127,7 +136,9 @@ public class WaveGimmickSpawn : MonoBehaviour
     public IEnumerator RespawnFallHole()
     {
         yield return new WaitForSeconds(2);
-        _spawnAnim.SetTrigger("Spawn");
+        if(_spawnAnim != null){
+            _spawnAnim.SetTrigger("Spawn");
+        }
         float randomRangeX = Random.Range(-20, 20);
         float randomRangeY = Random.Range(-20, 20);
         this.transform.position = new Vector2(randomRangeX, randomRangeY);

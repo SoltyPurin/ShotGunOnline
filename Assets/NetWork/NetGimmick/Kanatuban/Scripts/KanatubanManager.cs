@@ -2,20 +2,45 @@ using UnityEngine;
 using System;
 using System.Collections.Generic;
 using Unity.Netcode;
+using System.Linq;
 //このクラスでやること
 //子オブジェクトとして登録した感圧板から全てtrueが帰ってくるかを監視する
 //全てのtrueが帰ってきたらクリアオブジェクトを作動させる
 public class KanatubanManager : NetworkBehaviour
 {
+    [SerializeField, Header("管理する番号")]
+    private int _manageNumber = 1;
+    public int SyncNumber
+    {
+        get { return _manageNumber; }
+    }
 
-    private List<ClearFunctionBaseClass> _clearFunctionObject = new List<ClearFunctionBaseClass>();
+    //private List<ClearFunctionBaseClass> _clearFunctionObject = new List<ClearFunctionBaseClass>();
+    private HashSet<ClearFunctionBaseClass> _clearFunctionObject = new HashSet<ClearFunctionBaseClass>();
 
-    private List<DetectOnPlayer> _pressurePlateList = new List<DetectOnPlayer>();
+    //private List<DetectOnPlayer> _pressurePlateList = new List<DetectOnPlayer>();
+    private HashSet<DetectOnPlayer> _pressurePlateList = new HashSet<DetectOnPlayer>();
 
     private void Awake()
     {
-        _pressurePlateList.AddRange(GetComponentsInChildren<DetectOnPlayer>());
-        _clearFunctionObject.AddRange(GetComponentsInChildren<ClearFunctionBaseClass>());
+        //_pressurePlateList.AddRange(GetComponentsInChildren<DetectOnPlayer>());
+        _pressurePlateList.UnionWith(GetComponents<DetectOnPlayer>());
+        foreach (DetectOnPlayer detectOnPlayer in _pressurePlateList)
+        {
+            if (detectOnPlayer.SyncNumber != _manageNumber)
+            {
+                _pressurePlateList.Remove(detectOnPlayer);
+            }
+        }
+            //_clearFunctionObject.AddRange(GetComponentsInChildren<ClearFunctionBaseClass>());
+            _clearFunctionObject.UnionWith(GetComponents<ClearFunctionBaseClass>());
+            foreach (ClearFunctionBaseClass clearObj in _clearFunctionObject)
+            {
+                if (clearObj.SyncNumber != _manageNumber)
+                {
+                    _clearFunctionObject.Remove(clearObj);
+                }
+            }
     }
     public override void OnNetworkSpawn()
     {
@@ -42,13 +67,25 @@ public class KanatubanManager : NetworkBehaviour
         }
 
     }
+
+    /// <summary>
+    /// Waveでクローンされた際、オリジナルが持ってた同期番号をセットする
+    /// </summary>
+    /// <param name="number">同期番号</param>
+    public void SetNumber(int number)
+    {
+        _manageNumber = number;
+    }
+
+
     private void CheckAllChildState(bool newState)
     {
         if (!IsServer)
         {
             return;
         }
-        bool isAllTrue = _pressurePlateList.TrueForAll(plate => plate.IsStepped);
+        //bool isAllTrue = _pressurePlateList.TrueForAll(plate => plate.IsStepped);
+        bool isAllTrue = _pressurePlateList.All(plate => plate != null && plate.IsStepped);
         if (isAllTrue)
         {
             if (Unity.Netcode.NetworkManager.Singleton != null && Unity.Netcode.NetworkManager.Singleton.IsServer)

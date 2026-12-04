@@ -4,12 +4,13 @@ using System.Collections;
 
 public class ClearFunctionBaseClass : NetworkBehaviour
 {
-    [Header("このオブジェクトは絶対にPlateParentオブジェクトの子オブジェクトにしてください")]
-    [Header("絶対にこのオブジェクトにNetworkObjectクラスをアタッチしないでください")]
-    [Header("もしNetworkObjectをアタッチしてしまったら絶対に削除してください")]
-    [Space(10)]
-    [SerializeField] private bool _dummy;
 
+    [SerializeField, Header("同期する番号")]
+    private int _syncNumber = 1;
+    public int SyncNumber
+    {
+        get { return _syncNumber; }
+    }
     [SerializeField, Header("踏まれた後何秒で消えるか")]
     private float _deactiveTime = 3;
 
@@ -22,6 +23,7 @@ public class ClearFunctionBaseClass : NetworkBehaviour
 
     [SerializeField, Header("クリアしたら消えるオブジェクト？")]
     private bool _isClearedVanishObj = false;
+
 
     [SerializeField,Header("出てきたら床になるオブジェクト？")]
     private bool _isFloorObject = false;
@@ -84,6 +86,14 @@ public class ClearFunctionBaseClass : NetworkBehaviour
             StopCoroutine(_deactiveCoroutine);
             _deactiveCoroutine = null;
         }
+    }
+    /// <summary>
+    /// Waveでクローンされた際、オリジナルが持ってた同期番号をセットする
+    /// </summary>
+    /// <param name="number">同期番号</param>
+    public void SetNumber(int number)
+    {
+        _syncNumber = number;
     }
 
     private void Awake()
@@ -227,47 +237,5 @@ public class ClearFunctionBaseClass : NetworkBehaviour
         if (_collider != null) _collider.enabled = false;
 
         _deactiveCoroutine = null;
-    }
-    [ClientRpc]
-    private void SyncGimmickFunctionClientRpc(bool isPress)
-    {
-        //押された時
-        if (isPress)
-        {
-            if (_isClearedVanishObj)
-            {
-                _sprite.enabled = false;
-                _collider.enabled = false;
-            }
-            else
-            {
-                if (_isFloorObject)
-                {
-                    _collider.isTrigger = true;
-                }
-                _sprite.enabled = true;
-                _collider.enabled = true;
-            }
-        }
-        //離したとき
-        else
-        {
-            if (_isClearedVanishObj)
-            {
-                if (_isFloorObject)
-                {
-                    _collider.isTrigger = true;
-                }
-
-                _sprite.enabled = true;
-                _collider.enabled = true;
-            }
-            else
-            {
-                _sprite.enabled = false;
-                _collider.enabled = false;
-            }
-
-        }
     }
 }

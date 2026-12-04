@@ -16,7 +16,7 @@ GameObject:
   - component: {fileID: 995946487650912271}
   - component: {fileID: 7794949617877650183}
   m_Layer: 0
-  m_Name: PlateParent
+  m_Name: PlateManager
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0

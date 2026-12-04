@@ -6,6 +6,12 @@ using UnityEngine;
 
 public class DetectOnPlayer : NetworkBehaviour
 {
+    [SerializeField, Header("同期する番号")]
+    private int _syncNumber = 1;
+    public int SyncNumber
+    {
+        get { return _syncNumber; }
+    }
     public event Action<bool> OnPlayerOnPlate;
 
     private SpriteRenderer _spriteRenderer = default;
@@ -36,13 +42,21 @@ public class DetectOnPlayer : NetworkBehaviour
 
         RefreshSprite();
     }
-
     public override void OnNetworkDespawn()
     {
         base.OnNetworkDespawn();
         _isStepped.OnValueChanged -= OnSteppedChanged;
         _isCleared.OnValueChanged -= OnClearedChanged;
 
+    }
+
+    /// <summary>
+    /// Waveでクローンされた際、オリジナルが持ってた同期番号をセットする
+    /// </summary>
+    /// <param name="number">同期番号</param>
+    public void SetNumber(int number)
+    {
+        _syncNumber = number;
     }
     public virtual void OnTriggerEnter2D(Collider2D collision)
     {
