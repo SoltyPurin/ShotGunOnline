@@ -2,6 +2,14 @@ using Unity.Netcode;
 using UnityEngine;
 using System.Collections;
 
+[System.Serializable]
+public struct ClearFunctionInformation
+{
+    public bool isClearedVanish;
+    public DetectOnPlayer pressurePlate;
+    public CandleTakeFire candle;
+}
+
 public class ClearFunctionBaseClass : NetworkBehaviour
 {
 
@@ -14,25 +22,19 @@ public class ClearFunctionBaseClass : NetworkBehaviour
     [SerializeField, Header("踏まれた後何秒で消えるか")]
     private float _deactiveTime = 3;
 
+    [SerializeField, Header("作動オブジェクトの設定")]
+    private ClearFunctionInformation _information = default;
+    public ClearFunctionInformation Information
+    {
+        get { return _information; }
+    }
+
+
     private float _saveTheDeactiveTime = 0;
 
     private Coroutine _deactiveCoroutine;
 
     private NetworkVariable<bool> _isStepOn = new NetworkVariable<bool>();
-
-
-    [SerializeField, Header("クリアしたら消えるオブジェクト？")]
-    private bool _isClearedVanishObj = false;
-
-
-    [SerializeField,Header("出てきたら床になるオブジェクト？")]
-    private bool _isFloorObject = false;
-
-    [SerializeField, Header("(感圧板と同期させて動かしたい場合)同期する感圧板")]
-    private DetectOnPlayer _pressurePlate = default;
-
-    [SerializeField, Header("(キャンドルと同期させて動かしたい場合)同期するキャンドル")]
-    private CandleTakeFire _candle = default;
 
     private SpriteRenderer _sprite = default;
     private BoxCollider2D _collider = default;
@@ -41,15 +43,15 @@ public class ClearFunctionBaseClass : NetworkBehaviour
     {
         base.OnNetworkSpawn();
         //感圧板と同期させるオブジェクトの場合は公開してあるboolを購読する
-        if (_pressurePlate != null)
+        if (_information.pressurePlate != null)
         {
-            _pressurePlate.OnPlayerOnPlate += SyncGimmickFunction;
+            _information.pressurePlate.OnPlayerOnPlate += SyncGimmickFunctionClientRpc;
         }
 
         //キャンドルと同期させるオブジェクトの場合も同じく
-        if(_candle != null)
+        if(_information.candle != null)
         {
-            _candle.IsCandleTakeFire += SyncGimmickFunction;
+            _information.candle.IsCandleTakeFire += SyncGimmickFunctionClientRpc;
         }
 
     }
@@ -57,19 +59,26 @@ public class ClearFunctionBaseClass : NetworkBehaviour
     public override void OnNetworkDespawn()
     {
         base.OnNetworkDespawn();
-        if (_pressurePlate != null)
+        if (_information.pressurePlate != null)
         {
-            _pressurePlate.OnPlayerOnPlate -= SyncGimmickFunction;
+            _information.pressurePlate.OnPlayerOnPlate -= SyncGimmickFunctionClientRpc;
         }
-
-        if (_candle != null)
+        if (_information.candle != null)
         {
-            _candle.IsCandleTakeFire -= SyncGimmickFunction;
+            _information.candle.IsCandleTakeFire -= SyncGimmickFunctionClientRpc;
         }
-
         StopDeactiveCoroutine();
         if (_sprite != null) _sprite.enabled = false;
         if (_collider != null) _collider.enabled = false;
+    }
+
+    /// <summary>
+    /// コピー元の情報を受け取ってコピー
+    /// </summary>
+    /// <param name="info"></param>
+    public void SetInformation(ClearFunctionInformation info)
+    {
+        _information = info;
     }
 
     private void OnDisable()
@@ -101,7 +110,7 @@ public class ClearFunctionBaseClass : NetworkBehaviour
         _sprite = GetComponent<SpriteRenderer>();
         _collider = GetComponent<BoxCollider2D>();
 
-        if (!_isClearedVanishObj)
+        if (!_information.isClearedVanish)
         {
             _sprite.enabled = false;
             _collider.enabled = false;
@@ -115,10 +124,11 @@ public class ClearFunctionBaseClass : NetworkBehaviour
     /// </summary>
     public virtual void Function()
     {
+        Debug.Log("作動は呼んだ");
         // サーバーから全クライアント端末へ実行を呼びかける
         if (IsServer)
         {
-            FunctionClientRpc();
+            FunctionClientRpc(_information.isClearedVanish);
         }
     }
 
@@ -126,27 +136,40 @@ public class ClearFunctionBaseClass : NetworkBehaviour
     /// 全端末（ホスト・クライアント）で一斉に消去/出現処理を実行する ClientRpc
     /// </summary>
     [ClientRpc]
-    private void FunctionClientRpc()
+    private void FunctionClientRpc(bool isClearedVanish)
     {
-        ExecuteFunction();
+        ExecuteFunction(isClearedVanish);
     }
 
-    private void ExecuteFunction()
+    private void ExecuteFunction(bool isClearedVanish)
     {
-        // クリアした時に消えるオブジェクトだったらスプライトとコライダーを無効化
-        if (_isClearedVanishObj)
+        Debug.Log("作動");
+        //// クリアした時に消えるオブジェクトだったらスプライトとコライダーを無効化
+        //if (_information.isClearedVanish)
+        //{
+        //    _sprite.enabled = false;
+        //    _collider.enabled = false;
+        //}
+        //// そうでなければ出現
+        //else
+        //{
+        //    if (_information.isFloorObject)
+        //    {
+        //        _collider.isTrigger = true;
+        //    }
+
+        //    _sprite.enabled = true;
+        //    _collider.enabled = true;
+        //}
+        //// クリアした時に消えるオブジェクトだったらスプライトとコライダーを無効化
+        if (isClearedVanish)
         {
             _sprite.enabled = false;
             _collider.enabled = false;
         }
-        // そうでなければ出現
+        //// そうでなければ出現
         else
         {
-            if (_isFloorObject)
-            {
-                _collider.isTrigger = true;
-            }
-
             _sprite.enabled = true;
             _collider.enabled = true;
         }
@@ -155,7 +178,8 @@ public class ClearFunctionBaseClass : NetworkBehaviour
     /// 特定の感圧板が押された時等に作動するメソッド
     /// </summary>
     /// <param name="isPress"></param>
-    public virtual void SyncGimmickFunction(bool isPress)
+    [ClientRpc]
+    public virtual void SyncGimmickFunctionClientRpc(bool isPress)
     {
         if (!enabled || !IsSpawned) return;
 
@@ -166,7 +190,7 @@ public class ClearFunctionBaseClass : NetworkBehaviour
             StopDeactiveCoroutine();
 
             // オブジェクトを表示
-            if (!_isClearedVanishObj)
+            if (!_information.isClearedVanish)
             {
                 _sprite.enabled = true;
                 _collider.enabled = true;

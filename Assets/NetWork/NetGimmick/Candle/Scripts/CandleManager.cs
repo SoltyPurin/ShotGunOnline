@@ -30,33 +30,29 @@ public class CandleManager : NetworkBehaviour
 
     private void Awake()
     {
-        //_clearFunctionObjects.AddRange(GetComponentsInChildren<ClearFunctionBaseClass>());
-        _clearFunctionObjects.UnionWith(GetComponents<ClearFunctionBaseClass>());
-        foreach(ClearFunctionBaseClass clearObect in _clearFunctionObjects)
-        {
-            if(clearObect.SyncNumber != _manageSyncNumber)
-            {
-                _clearFunctionObjects.Remove(clearObect);
-            }
-        }
-        //_candleList.AddRange(GetComponentsInChildren<CandleTakeFire>());
-        _candleList.UnionWith(GetComponents<CandleTakeFire>());
-        foreach(CandleTakeFire candle in _candleList)
-        {
-            if(candle.SyncNumber != _manageSyncNumber)
-            {
-                _candleList.Remove(candle);
-            }
-        }
+        ////_clearFunctionObjects.AddRange(GetComponentsInChildren<ClearFunctionBaseClass>());
+        //_clearFunctionObjects.UnionWith(GetComponents<ClearFunctionBaseClass>());
+        //foreach(ClearFunctionBaseClass clearObect in _clearFunctionObjects)
+        //{
+        //    if(clearObect.SyncNumber != _manageSyncNumber)
+        //    {
+        //        _clearFunctionObjects.Remove(clearObect);
+        //    }
+        //}
+        ////_candleList.AddRange(GetComponentsInChildren<CandleTakeFire>());
+        //_candleList.UnionWith(GetComponents<CandleTakeFire>());
+        //foreach(CandleTakeFire candle in _candleList)
+        //{
+        //    if(candle.SyncNumber != _manageSyncNumber)
+        //    {
+        //        _candleList.Remove(candle);
+        //    }
+        //}
     }
 
     public override void OnNetworkSpawn()
     {
         base.OnNetworkSpawn();
-            foreach (CandleTakeFire candle in _candleList)
-            {
-                candle.IsCandleTakeFire += CheckAllChildState;
-            }
     }
     public override void OnNetworkDespawn()
     {
@@ -77,9 +73,38 @@ public class CandleManager : NetworkBehaviour
         _manageSyncNumber = number;
     }
 
+    public void InitializeObjects()
+    {
+        _clearFunctionObjects.Clear();
+        _candleList.Clear();
 
+        _clearFunctionObjects.UnionWith(FindObjectsByType<ClearFunctionBaseClass>());
+        foreach (ClearFunctionBaseClass clearObect in _clearFunctionObjects)
+        {
+            if (clearObect.SyncNumber != _manageSyncNumber)
+            {
+                _clearFunctionObjects.Remove(clearObect);
+            }
+        }
+        //_candleList.AddRange(GetComponentsInChildren<CandleTakeFire>());
+        _candleList.UnionWith(FindObjectsByType<CandleTakeFire>());
+        foreach (CandleTakeFire candle in _candleList)
+        {
+            if (candle.SyncNumber != _manageSyncNumber)
+            {
+                _candleList.Remove(candle);
+            }
+        }
+
+        foreach (CandleTakeFire candle in _candleList)
+        {
+            candle.IsCandleTakeFire += CheckAllChildState;
+        }
+
+    }
     private void CheckAllChildState(bool newState)
     {
+        Debug.Log("チェック");
         if (!IsServer || _isSolved)
         {
             return;
@@ -124,7 +149,7 @@ public class CandleManager : NetworkBehaviour
                 {
                     if (gimmick != null)
                     {
-                        gimmick.SyncGimmickFunction(true);
+                        gimmick.SyncGimmickFunctionClientRpc(true);
                     }
                 }
             }
@@ -142,7 +167,7 @@ public class CandleManager : NetworkBehaviour
                 {
                     if (gimmick != null)
                     {
-                        gimmick.SyncGimmickFunction(false);
+                        gimmick.SyncGimmickFunctionClientRpc(false);
                     }
                 }
             }

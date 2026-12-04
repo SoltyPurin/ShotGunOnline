@@ -69,6 +69,7 @@ public class CandleTakeFire : NetworkBehaviour
 
     private void OnFireChanged(bool prevBool,bool curBool)
     {
+        Debug.Log("イベント発火");
         IsCandleTakeFire?.Invoke(curBool);
     }
     public void TakeFire(float chargeTime)
@@ -125,6 +126,7 @@ public class CandleTakeFire : NetworkBehaviour
 
     private void ApplyFireOnVisualLocal()
     {
+        Debug.Log("炎状態変更");
         _isFireOff = false;
         _currentFireOnTime = 0;
 

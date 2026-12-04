@@ -318,8 +318,12 @@ public class Wave : MonoBehaviour
                 string cleanedName = System.Text.RegularExpressions.Regex.Replace(waveGimmickObj.name, @"\s*\(\d+\)", "");
                 string targetPrefabName = cleanedName.Replace("(Clone)", "").Trim();
                 GameObject prefabToSpawn = null;
-                //int operationObjNumber = GetOperationSyncNumber(waveGimmickObj.gameObject);
-                //bool 
+                int operationObjNumber = GetOperationSyncNumber(waveGimmickObj.gameObject);
+                ClearFunctionInformation info = new ClearFunctionInformation();
+                if (waveGimmickObj.GetComponent<ClearFunctionBaseClass>())
+                {
+                    info = waveGimmickObj.GetComponent<ClearFunctionBaseClass>().Information;
+                }
 
                 // 2. NetworkManager の登録リストから「本物のギミックプレハブ」を探す
                 if (NetworkManager.Singleton != null)
@@ -347,7 +351,22 @@ public class Wave : MonoBehaviour
                         waveGimmickObj.transform.rotation
                     );
 
-                    //spawnedGimmick = SetSyncNumberAndReturn(spawnedGimmick,operationObjNumber);
+                    spawnedGimmick = SetSyncNumberAndReturn(spawnedGimmick, operationObjNumber);
+                    if (spawnedGimmick.GetComponent<CandleManager>())
+                    {
+                        CandleManager candleManager = spawnedGimmick.GetComponent <CandleManager>();
+                        candleManager.InitializeObjects();
+                    }
+                    if (spawnedGimmick.GetComponent<KanatubanManager>())
+                    {
+                        KanatubanManager kanatuManager = spawnedGimmick.GetComponent<KanatubanManager>();
+                        kanatuManager.InitializeObjects();
+                    }
+                        if (spawnedGimmick.GetComponent<ClearFunctionBaseClass>())
+                    {
+                        ClearFunctionBaseClass clear = spawnedGimmick.GetComponent<ClearFunctionBaseClass>();
+                        clear.SetInformation(info);
+                    }
                     _spawnedGimmickObjects.Add(spawnedGimmick);
 
                     // ネットワーク上に一斉スポーン（クライアント側にも自動同期生成）

@@ -24,34 +24,10 @@ public class KanatubanManager : NetworkBehaviour
     private void Awake()
     {
         //_pressurePlateList.AddRange(GetComponentsInChildren<DetectOnPlayer>());
-        _pressurePlateList.UnionWith(GetComponents<DetectOnPlayer>());
-        foreach (DetectOnPlayer detectOnPlayer in _pressurePlateList)
-        {
-            if (detectOnPlayer.SyncNumber != _manageNumber)
-            {
-                _pressurePlateList.Remove(detectOnPlayer);
-            }
-        }
-            //_clearFunctionObject.AddRange(GetComponentsInChildren<ClearFunctionBaseClass>());
-            _clearFunctionObject.UnionWith(GetComponents<ClearFunctionBaseClass>());
-            foreach (ClearFunctionBaseClass clearObj in _clearFunctionObject)
-            {
-                if (clearObj.SyncNumber != _manageNumber)
-                {
-                    _clearFunctionObject.Remove(clearObj);
-                }
-            }
     }
     public override void OnNetworkSpawn()
     {
         base.OnNetworkSpawn();
-        foreach (DetectOnPlayer doPlayer in _pressurePlateList)
-        {
-            if (doPlayer != null)
-            {
-                doPlayer.OnPlayerOnPlate += CheckAllChildState;
-            }
-        }
 
     }
 
@@ -68,6 +44,36 @@ public class KanatubanManager : NetworkBehaviour
 
     }
 
+    public void InitializeObjects()
+    {
+        _pressurePlateList.UnionWith(FindObjectsByType<DetectOnPlayer>());
+        foreach (DetectOnPlayer detectOnPlayer in _pressurePlateList)
+        {
+            if (detectOnPlayer.SyncNumber != _manageNumber)
+            {
+                _pressurePlateList.Remove(detectOnPlayer);
+            }
+        }
+        //_clearFunctionObject.AddRange(GetComponentsInChildren<ClearFunctionBaseClass>());
+        _clearFunctionObject.UnionWith(FindObjectsByType<ClearFunctionBaseClass>());
+        foreach (ClearFunctionBaseClass clearObj in _clearFunctionObject)
+        {
+            if (clearObj.SyncNumber != _manageNumber)
+            {
+                _clearFunctionObject.Remove(clearObj);
+            }
+        }
+
+        foreach (DetectOnPlayer doPlayer in _pressurePlateList)
+        {
+            if (doPlayer != null)
+            {
+                doPlayer.OnPlayerOnPlate += CheckAllChildState;
+            }
+        }
+
+
+    }
     /// <summary>
     /// Waveでクローンされた際、オリジナルが持ってた同期番号をセットする
     /// </summary>
