@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Unity.Netcode;
 using UnityEngine;
+using static UnityEngine.AdaptivePerformance.Provider.AdaptivePerformanceSubsystemDescriptor;
 
 /// <summary>
 /// 1つのウェーブに出現するオブジェクトを管理するクラスで、オブジェクトと出現タイミングを設定できる。
@@ -325,6 +326,8 @@ public class Wave : MonoBehaviour
                     info = waveGimmickObj.GetComponent<ClearFunctionBaseClass>().Information;
                 }
 
+                string actionObjPassword = GetActionObjPass(waveGimmickObj.gameObject);
+
                 // 2. NetworkManager の登録リストから「本物のギミックプレハブ」を探す
                 if (NetworkManager.Singleton != null)
                 {
@@ -352,21 +355,8 @@ public class Wave : MonoBehaviour
                     );
 
                     spawnedGimmick = SetSyncNumberAndReturn(spawnedGimmick, operationObjNumber);
-                    if (spawnedGimmick.GetComponent<CandleManager>())
-                    {
-                        CandleManager candleManager = spawnedGimmick.GetComponent <CandleManager>();
-                        candleManager.InitializeObjects();
-                    }
-                    if (spawnedGimmick.GetComponent<KanatubanManager>())
-                    {
-                        KanatubanManager kanatuManager = spawnedGimmick.GetComponent<KanatubanManager>();
-                        kanatuManager.InitializeObjects();
-                    }
-                        if (spawnedGimmick.GetComponent<ClearFunctionBaseClass>())
-                    {
-                        ClearFunctionBaseClass clear = spawnedGimmick.GetComponent<ClearFunctionBaseClass>();
-                        clear.SetInformation(info);
-                    }
+                    SetActionObjPass(actionObjPassword,spawnedGimmick);
+                    ManagersInitialize(spawnedGimmick,info);
                     _spawnedGimmickObjects.Add(spawnedGimmick);
 
                     // ネットワーク上に一斉スポーン（クライアント側にも自動同期生成）
@@ -411,11 +401,71 @@ public class Wave : MonoBehaviour
 
             if (_nowState != Transition.Gimmick)
             {
+                ClearFunctionBaseClass[] clearFunctions = FindObjectsByType<ClearFunctionBaseClass>();
+                foreach(ClearFunctionBaseClass clearFunction in clearFunctions)
+                {
+                    clearFunction.Initialize();
+                }
                 break;
             }
         }
     }
 
+    /// <summary>
+    /// 感圧板又はキャンドルにオリジナルが持ってたパスワードを設定
+    /// </summary>
+    /// <param name="password"></param>
+    private void SetActionObjPass(string password,GameObject copyObj)
+    {
+        if (copyObj.GetComponent<DetectOnPlayer>())
+        {
+            copyObj.GetComponent<DetectOnPlayer>().SetPassWord(password);
+        }
+        if (copyObj.GetComponent<CandleTakeFire>())
+        {
+            copyObj.GetComponent<CandleTakeFire>().SetPassWord(password);
+        }
+    }
+    private void ManagersInitialize(GameObject spawnedGimmick,ClearFunctionInformation info)
+    {
+        if (spawnedGimmick.GetComponent<CandleManager>())
+        {
+            spawnedGimmick.GetComponent<CandleManager>().InitializeObjects();
+        }
+        if (spawnedGimmick.GetComponent<KanatubanManager>())
+        {
+            spawnedGimmick.GetComponent<KanatubanManager>().InitializeObjects();
+        }
+        if (spawnedGimmick.GetComponent<ClearFunctionBaseClass>())
+        {
+            ClearFunctionBaseClass clear = spawnedGimmick.GetComponent<ClearFunctionBaseClass>();
+            clear.SetInformation(info);
+            //clear.Initialize();
+        }
+
+    }
+    private string GetActionObjPass(GameObject waveGimmickObj)
+    {
+        string returnPass = null;
+        if (waveGimmickObj.GetComponent<DetectOnPlayer>())
+        {
+            DetectOnPlayer plate = waveGimmickObj.GetComponent<DetectOnPlayer>();
+            if (!string.IsNullOrEmpty(plate.Password))
+            {
+                returnPass = plate.Password;
+            }
+        }
+        if (waveGimmickObj.GetComponent <CandleTakeFire>())
+        {
+            CandleTakeFire candle = waveGimmickObj.GetComponent<CandleTakeFire>();
+            if (!string.IsNullOrEmpty(candle.PassWord))
+            {
+                returnPass = candle.PassWord;
+            }
+        }
+
+        return returnPass;
+    }
     /// <summary>
     /// 作動オブジェクトについてる同期番号を返す
     /// </summary>
@@ -456,27 +506,23 @@ public class Wave : MonoBehaviour
     {
         if (spawnedGimmick.GetComponent<CandleManager>())
         {
-            CandleManager candleManager = spawnedGimmick.GetComponent<CandleManager>();
-            candleManager.SetNumber(operationObjNumber);
+            spawnedGimmick.GetComponent<CandleManager>().SetNumber(operationObjNumber);
         }
         if (spawnedGimmick.GetComponent<KanatubanManager>())
         {
-            KanatubanManager kanatu = spawnedGimmick.GetComponent<KanatubanManager>();
-            kanatu.SetNumber(operationObjNumber);
+            spawnedGimmick.GetComponent<KanatubanManager>().SetNumber(operationObjNumber);
         }
         if (spawnedGimmick.GetComponent<DetectOnPlayer>())
         {
-            DetectOnPlayer detect = spawnedGimmick.GetComponent <DetectOnPlayer>();
-            detect.SetNumber(operationObjNumber);
+            spawnedGimmick.GetComponent <DetectOnPlayer>().SetNumber(operationObjNumber);
+
         }
         if (spawnedGimmick.GetComponent<ClearFunctionBaseClass>()){
-            ClearFunctionBaseClass clear = spawnedGimmick.GetComponent<ClearFunctionBaseClass>();
-            clear.SetNumber(operationObjNumber);
+            spawnedGimmick.GetComponent<ClearFunctionBaseClass>().SetNumber(operationObjNumber);
         }
         if (spawnedGimmick.GetComponent<CandleTakeFire>())
         {
-            CandleTakeFire candle = spawnedGimmick.GetComponent<CandleTakeFire>();
-            candle.SetNumber(operationObjNumber);
+            spawnedGimmick.GetComponent<CandleTakeFire>().SetNumber(operationObjNumber);
         }
         return spawnedGimmick;
     }

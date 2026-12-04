@@ -33,6 +33,13 @@ public class CandleTakeFire : NetworkBehaviour
     private Animator _fireAnimator = default;
     private float _middleShotUnder = 0.6f;
     private float _middleShotCeil = 1.4f;
+
+    [SerializeField,Header("同期する場合はパスワードを設定")]
+    private string _password = default;
+    public string PassWord
+    {
+        get { return _password; }
+    }
     #endregion
     #region 定数
     private readonly string FIRE_ON = "FireOn";
@@ -66,6 +73,16 @@ public class CandleTakeFire : NetworkBehaviour
     {
         _syncNumber = number;
     }
+
+    /// <summary>
+    /// クローンされた際に元の個体が持ってたパスワードをセット
+    /// </summary>
+    /// <param name="pass"></param>
+    public void SetPassWord(string pass)
+    {
+        _password = pass;
+    }
+
 
     private void OnFireChanged(bool prevBool,bool curBool)
     {

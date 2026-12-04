@@ -12,6 +12,13 @@ public class DetectOnPlayer : NetworkBehaviour
     {
         get { return _syncNumber; }
     }
+    [SerializeField, Header("同期する場合はパスワードを設定")]
+    private string _password = default;
+    public string Password
+    {
+        get { return _password; }
+    }
+
     public event Action<bool> OnPlayerOnPlate;
 
     private SpriteRenderer _spriteRenderer = default;
@@ -28,6 +35,7 @@ public class DetectOnPlayer : NetworkBehaviour
     }
 
     private NetworkVariable<bool> _isCleared = new NetworkVariable<bool>(false);
+
 
 
     private void Start()
@@ -57,6 +65,15 @@ public class DetectOnPlayer : NetworkBehaviour
     public void SetNumber(int number)
     {
         _syncNumber = number;
+    }
+
+    /// <summary>
+    /// クローンされた際に元の個体が持ってたパスワードをセット
+    /// </summary>
+    /// <param name="pass"></param>
+    public void SetPassWord(string pass)
+    {
+        _password = pass;
     }
     public virtual void OnTriggerEnter2D(Collider2D collision)
     {
