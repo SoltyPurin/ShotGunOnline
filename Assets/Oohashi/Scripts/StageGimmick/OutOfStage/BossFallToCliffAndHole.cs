@@ -23,6 +23,8 @@ public class BossFallToCliffAndHole : EnemyFallToCliff
 
     private BossStateManagement _state = default;
 
+    private Vector3 _bossInitialPos = default;
+
     // 登場直後の落下防止ガード
     [SerializeField, Header("登場直後の無敵時間（秒）")]
     private float _spawnProtectTime = 2.0f;
@@ -34,6 +36,7 @@ public class BossFallToCliffAndHole : EnemyFallToCliff
 
     private void Start()
     {
+        _bossInitialPos = this.transform.position;
         _state = GetComponent<BossStateManagement>();
         FindReturnPoint();
     }
@@ -60,6 +63,14 @@ public class BossFallToCliffAndHole : EnemyFallToCliff
     /// </summary>
     public override void FallMethod()
     {
+        if(_state != null)
+        {
+            if (_state.CurrentState == BossStateManagement.BossState.Drop)
+            {
+                //既に落下中の場合は処理しない
+                return;
+            }
+        }
         if (_spawnTimer < _spawnProtectTime)
         {
             return;
@@ -200,7 +211,7 @@ public class BossFallToCliffAndHole : EnemyFallToCliff
 
         Vector3 returnPos = _returnPointTransform != null
             ? _returnPointTransform.transform.position
-            : new Vector3(0, 0, 0);
+            : _bossInitialPos;
 
         Vector3 initialScale = Vector3.one;
         NetworkTransform netTransform = GetComponent<NetworkTransform>();

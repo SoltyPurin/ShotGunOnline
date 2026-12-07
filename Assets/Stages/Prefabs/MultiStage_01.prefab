@@ -8202,7 +8202,15 @@ MonoBehaviour:
     _waveObj: {fileID: 6122650058112220228}
   - _generateFrame: 0
     _waveObj: {fileID: 4682933125813969319}
-  _gimmickList: []
+  _gimmickList:
+  - _generateFrame: 0
+    _waveGimmick: {fileID: 0}
+  - _generateFrame: 0
+    _waveGimmick: {fileID: 0}
+  - _generateFrame: 0
+    _waveGimmick: {fileID: 0}
+  - _generateFrame: 0
+    _waveGimmick: {fileID: 0}
   _waveType: 0
   _autoTransition: 1
   _waveStartText: "- \u30C0\u30F3\u30B8\u30E7\u30F3 \u5730\u4E0B1\u968E -"

@@ -7,6 +7,13 @@ public class CandleTakeFire : NetworkBehaviour
     #region 変数
     public event Action<bool> IsCandleTakeFire;
 
+    [SerializeField, Header("同期する番号")]
+    private int _syncNumber = 1;
+    public int SyncNumber
+    {
+        get { return _syncNumber; }
+    }
+
     [SerializeField, Header("火が消えるまでの時間")]
     private float _timeUntileItFireOff = 10.0f;
     [SerializeField, Header("火が弱まるまでの時間")]
@@ -26,6 +33,13 @@ public class CandleTakeFire : NetworkBehaviour
     private Animator _fireAnimator = default;
     private float _middleShotUnder = 0.6f;
     private float _middleShotCeil = 1.4f;
+
+    [SerializeField,Header("同期する場合はパスワードを設定")]
+    private string _password = default;
+    public string PassWord
+    {
+        get { return _password; }
+    }
     #endregion
     #region 定数
     private readonly string FIRE_ON = "FireOn";
@@ -51,8 +65,28 @@ public class CandleTakeFire : NetworkBehaviour
         _isFireOn.OnValueChanged -= OnFireChanged;
     }
 
+    /// <summary>
+    /// Waveでクローンされた際、オリジナルが持ってた同期番号をセットする
+    /// </summary>
+    /// <param name="number">同期番号</param>
+    public void SetNumber(int number)
+    {
+        _syncNumber = number;
+    }
+
+    /// <summary>
+    /// クローンされた際に元の個体が持ってたパスワードをセット
+    /// </summary>
+    /// <param name="pass"></param>
+    public void SetPassWord(string pass)
+    {
+        _password = pass;
+    }
+
+
     private void OnFireChanged(bool prevBool,bool curBool)
     {
+        Debug.Log("イベント発火");
         IsCandleTakeFire?.Invoke(curBool);
     }
     public void TakeFire(float chargeTime)
@@ -109,6 +143,7 @@ public class CandleTakeFire : NetworkBehaviour
 
     private void ApplyFireOnVisualLocal()
     {
+        Debug.Log("炎状態変更");
         _isFireOff = false;
         _currentFireOnTime = 0;
 

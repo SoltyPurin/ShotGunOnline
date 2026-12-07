@@ -6,6 +6,19 @@ using UnityEngine;
 
 public class DetectOnPlayer : NetworkBehaviour
 {
+    [SerializeField, Header("同期する番号")]
+    private int _syncNumber = 1;
+    public int SyncNumber
+    {
+        get { return _syncNumber; }
+    }
+    [SerializeField, Header("同期する場合はパスワードを設定")]
+    private string _password = default;
+    public string Password
+    {
+        get { return _password; }
+    }
+
     public event Action<bool> OnPlayerOnPlate;
 
     private SpriteRenderer _spriteRenderer = default;
@@ -24,6 +37,7 @@ public class DetectOnPlayer : NetworkBehaviour
     private NetworkVariable<bool> _isCleared = new NetworkVariable<bool>(false);
 
 
+
     private void Start()
     {
         _spriteRenderer = GetComponent<SpriteRenderer>();
@@ -36,13 +50,30 @@ public class DetectOnPlayer : NetworkBehaviour
 
         RefreshSprite();
     }
-
     public override void OnNetworkDespawn()
     {
         base.OnNetworkDespawn();
         _isStepped.OnValueChanged -= OnSteppedChanged;
         _isCleared.OnValueChanged -= OnClearedChanged;
 
+    }
+
+    /// <summary>
+    /// Waveでクローンされた際、オリジナルが持ってた同期番号をセットする
+    /// </summary>
+    /// <param name="number">同期番号</param>
+    public void SetNumber(int number)
+    {
+        _syncNumber = number;
+    }
+
+    /// <summary>
+    /// クローンされた際に元の個体が持ってたパスワードをセット
+    /// </summary>
+    /// <param name="pass"></param>
+    public void SetPassWord(string pass)
+    {
+        _password = pass;
     }
     public virtual void OnTriggerEnter2D(Collider2D collision)
     {

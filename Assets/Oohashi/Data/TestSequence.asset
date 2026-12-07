@@ -13,8 +13,8 @@ MonoBehaviour:
   m_Name: TestSequence
   m_EditorClassIdentifier: Assembly-CSharp::StageSequenceSO
   _stages:
-  - StageName: testwave
-    StagePrefab: {fileID: 6952941111589211781, guid: 7c1373fa9de506d449a631ee9fd07952, type: 3}
+  - StageName: Stage test - Wave test
+    StagePrefab: {fileID: 8457255721104602552, guid: 9ef403080f5e3ae43abf5d7e29d0028b, type: 3}
     WavePrefabOverride: {fileID: 0}
-    WaveStartTextOverride: TestWave
+    WaveStartTextOverride: 
   _nextSceneNameOverride: 

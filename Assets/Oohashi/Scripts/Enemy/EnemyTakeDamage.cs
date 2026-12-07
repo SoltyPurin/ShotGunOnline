@@ -44,8 +44,9 @@ public class EnemyTakeDamage : NetworkBehaviour
         {
             int curPlayerCount = (NetworkManager.Singleton.ConnectedClientsList.Count);
             float modifyHPValue = curPlayerCount * _modifyValue;
-            _enemyHP.Value = hp * modifyHPValue;
-            _maxHP.Value = hp * modifyHPValue;
+            float scaledHp = Mathf.Max(1f, hp * modifyHPValue * _survivalHpMultiplier);
+            _enemyHP.Value = scaledHp;
+            _maxHP.Value = scaledHp;
         }
         if (_hpUI != null)
         {
@@ -94,6 +95,22 @@ public class EnemyTakeDamage : NetworkBehaviour
     protected GameObject _lastAttackerPlayer = null;
 
     private bool _isZombiMode = false;
+    private float _survivalHpMultiplier = 1f;
+
+    public void ApplySurvivalWaveScaling(float hpMultiplier)
+    {
+        _survivalHpMultiplier = Mathf.Max(0.25f, hpMultiplier);
+        if (IsServer)
+        {
+            _maxHP.Value = Mathf.Max(1f, _maxHP.Value * _survivalHpMultiplier);
+            _enemyHP.Value = _maxHP.Value;
+            if (_hpUI != null)
+            {
+                _hpUI.Initialize(_maxHP.Value);
+                _hpUI.UpdateHP(_enemyHP.Value);
+            }
+        }
+    }
 
     public virtual void Start()
     {
@@ -274,6 +291,10 @@ public class EnemyTakeDamage : NetworkBehaviour
             {
                 float damage = chargeTime * _damageMultiplier;
                 damage = Mathf.Max(damage, _minDamage);
+                if (SurvivalModeManager.Instance != null && _lastAttackerPlayer != null)
+                {
+                    damage *= SurvivalModeManager.Instance.GetPlayerAttackMultiplier(_lastAttackerPlayer);
+                }
                 _enemyHP.Value = (_enemyHP.Value - (int)damage);
                 if (_hpUI != null) _hpUI.UpdateHP(_enemyHP.Value);
                 if (_playTheSEManager != null) _playTheSEManager.PlayEnemyDamageSound();
@@ -372,21 +393,33 @@ public class EnemyTakeDamage : NetworkBehaviour
         _isDead = true;
 
         GameObject attacker = _lastAttackerPlayer != null ? _lastAttackerPlayer : GetTargetPlayer();
-        SoulKeep soul = attacker != null ? attacker.GetComponent<SoulKeep>() : null;
-        if (soul != null)
+        bool isSurvivalMode = SurvivalModeManager.Instance != null;
+
+        if (!isSurvivalMode)
         {
-            //ソウルが直接触れて入手する形式だとバグった時にソウルが獲得できないため、直接付与する仕組みにする
-            soul.CollectCoin();
+            SoulKeep soul = attacker != null ? attacker.GetComponent<SoulKeep>() : null;
+            if (soul != null)
+            {
+                //ソウルが直接触れて入手する形式だとバグった時にソウルが獲得できないため、直接付与する仕組みにする
+                soul.CollectCoin();
+            }
+            if (_shouldDropCoin && _playerCoinDrop != null)
+            {
+                bool isPlayerSoulGot = soul != null;
+                _playerCoinDrop.CoinDrop(1, isPlayerSoulGot, attacker);
+            }
         }
-        if (_shouldDropCoin && _playerCoinDrop != null)
-        {
-            bool isPlayerSoulGot = soul != null;
-            _playerCoinDrop.CoinDrop(1, isPlayerSoulGot, attacker);
-        }
-        ScoreData scoreManager = FindAnyObjectByType<ScoreData>();
-        if (scoreManager != null && _isZombiMode)
+
+        ScoreData scoreManager = ScoreData._scoreData != null ? ScoreData._scoreData : FindAnyObjectByType<ScoreData>();
+        if (scoreManager != null && (_isZombiMode || isSurvivalMode))
         {
             scoreManager.GetEnemyCount(_enemyType);
+        }
+
+        if (isSurvivalMode)
+        {
+            SurvivalModeManager.Instance.RecordPlayerKillServer(attacker);
+            SurvivalModeManager.Instance.SpawnExpSoulServer(transform.position, _enemyType);
         }
 
         PlayDeathEffectsClientRpc(_shouldDropCoin);

@@ -11,8 +11,10 @@ GameObject:
   - component: {fileID: 734933925165317503}
   - component: {fileID: 7237690387672122937}
   - component: {fileID: 1567784040034309061}
+  - component: {fileID: 8067286909294488800}
+  - component: {fileID: -2403826872211977951}
   m_Layer: 0
-  m_Name: CandleParent
+  m_Name: CandleManager
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -72,4 +74,37 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::CandleManager
   ShowTopMostFoldoutHeaderGroup: 1
-  _isAllIgnited: 1
+  _manageSyncNumber: 1
+  _isAllIgnited: 0
+--- !u!114 &8067286909294488800
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3481381339294164341}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d792cd55ff7620e4ab2edbf4a5e72626, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::WaveGimmick
+  ShowTopMostFoldoutHeaderGroup: 1
+  _waveGimmickSpawn: {fileID: 0}
+--- !u!114 &-2403826872211977951
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3481381339294164341}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b7eeb02bdb3fd1141b0fec9723234d46, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::WaveGimmickSpawn
+  _spawnAnim: {fileID: 0}
+  _spawnPoint: {fileID: 0}
+  _spawnCollider: {fileID: 0}
+  _spriteRenderers: []
+  _spawnTime: 2
+  _colliderOnTime: 0.55

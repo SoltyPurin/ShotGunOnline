@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using Unity.Netcode;
 using UnityEngine;
+using UnityEngine.AI;
 
 public enum MoveState
 {
@@ -58,7 +59,7 @@ public class KeepDistanceMove : EnemyMove
     } 
     public override void Moving()
     {
-        if (_playerObject == null)
+        if (!IsTargetablePlayer(_playerObject))
         {
             FindPlayer();
             if (_playerObject == null) return;
@@ -78,7 +79,10 @@ public class KeepDistanceMove : EnemyMove
                 {
                     return;
                 }
-                _agent.destination = _target.position; //agentの目的地をtargetの座標にする
+                if (_agent != null && _agent.isActiveAndEnabled)
+                {
+                    _agent.destination = _target.position; //agentの目的地をtargetの座標にする
+                }
 
                 if (distance <= _keepDistance) //一定距離まで近づいたら停止
                 {
@@ -101,7 +105,7 @@ public class KeepDistanceMove : EnemyMove
                         break;
                     }
 
-                    if (_playerObject == null)
+                    if (!IsTargetablePlayer(_playerObject))
                     {
                         FindPlayer();
                     }
@@ -156,7 +160,19 @@ public class KeepDistanceMove : EnemyMove
             case MoveState.Leave:
 
                 _direction = (_playerObject.transform.position - transform.position).normalized * -1;
-                transform.position += (Vector3)_direction * _moveSpeed * 3 * Time.fixedDeltaTime;
+                Vector2 nextLeavePos = (Vector2)transform.position + _direction * _moveSpeed * 3 * Time.fixedDeltaTime;
+
+                // 崖や落とし穴に自ら後退して落ちないよう、移動先がNavMesh上にある場合のみ後退する
+                if (NavMesh.SamplePosition(nextLeavePos, out NavMeshHit leaveHit, 0.5f, NavMesh.AllAreas))
+                {
+                    transform.position = new Vector3(leaveHit.position.x, leaveHit.position.y, transform.position.z);
+                }
+                else
+                {
+                    // 背後に足場がない場合は無理に後退せず停止状態へ戻す
+                    _initState = MoveState.Stop;
+                    break;
+                }
 
                 if (distance > _leaveStopDistance)
                 {

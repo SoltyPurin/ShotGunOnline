@@ -26,7 +26,7 @@ public class BossKnockBack : EnemyKnockBack
         //チャージ時間の乗を求める
         _powValue = Mathf.Pow(chargeTime, 5f);
         //最低3からpowValueまでの間で線形補正を行い、チャージ値ごとの吹き飛ばしをなめらかに
-        _force = Mathf.Lerp(3, _powValue, 0.5f);
+        _force = Mathf.Clamp(Mathf.Lerp(3, _powValue, 0.5f),0,40);
         //敵のノックバックは初速最速で瞬間的に最高速度から抵抗に負けて減速するみたいなシステムにする
         //長距離飛ぶわけではないけど沢山飛ぶわけではない
         //3つプレイヤーに気づかせることでプレイヤーは面白いと感じる

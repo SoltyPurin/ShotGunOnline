@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a1010000000040008000000000000017, type: 3}
+  m_Name: Upgrade_TeamHeal
+  m_EditorClassIdentifier: Assembly-CSharp::TeamHealUpgradeSO
+  _id: heal_team
+  _title: "\u305C\u3093\u3044\u3093\u304B\u3044\u3075\u304F"
+  _tag: HEAL
+  _description: "\u307F\u304B\u305F\u305C\u3093\u3044\u3093\u306EHP\u3092 +30 \u304B\u3044\u3075\u304F"
+  _accentColor: {r: 0.54, g: 0.95, b: 0.72, a: 1}
+  _weight: 8
+  _maxStacks: 0
+  _enabled: 1
+  _healAmountPerPlayer: 30

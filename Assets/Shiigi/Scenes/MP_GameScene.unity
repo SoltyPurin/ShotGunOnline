@@ -2322,7 +2322,7 @@ AudioSource:
   m_audioClip: {fileID: 0}
   m_Resource: {fileID: 0}
   m_PlayOnAwake: 1
-  m_Volume: 1
+  m_Volume: 0.2
   m_Pitch: 1
   Loop: 0
   Mute: 0
@@ -5571,7 +5571,7 @@ PrefabInstance:
     - target: {fileID: 4857914789793552881, guid: f6cc869eb23d4ca4aa507de903e09185, type: 3}
       propertyPath: _stageSequence
       value: 
-      objectReference: {fileID: 11400000, guid: f1e45fddfd54a5b47a1d1e762d12edb4, type: 2}
+      objectReference: {fileID: 11400000, guid: 05bbcb92424e6694eab37d1d08230089, type: 2}
     - target: {fileID: 4857914789793552881, guid: f6cc869eb23d4ca4aa507de903e09185, type: 3}
       propertyPath: _waveTransition
       value: 

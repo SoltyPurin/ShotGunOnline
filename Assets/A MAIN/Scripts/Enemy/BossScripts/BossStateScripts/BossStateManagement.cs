@@ -59,6 +59,9 @@ public class BossStateManagement : EnemyMove
     [SerializeField]
     private int _canAttackTimes = 0;
 
+    // デバッグ用フィールド
+    private Vector3 _prevPos;
+
 
     //---stringなどの文字---------------------------------
 
@@ -128,10 +131,14 @@ public class BossStateManagement : EnemyMove
     public override void FixedUpdate()
     {
         if (!IsServer) return;
-        if (_playerObject == null)
+
+        _findPlayerTimer += Time.fixedDeltaTime;
+        bool canPeriodicRetarget = _currentState != BossState.Punch && _currentState != BossState.JumpAtack;
+        if (!IsTargetablePlayer(_playerObject) || (canPeriodicRetarget && _findPlayerTimer >= FIND_PLAYER_INTERVAL))
         {
+            _findPlayerTimer = 0f;
             FindPlayer();
-            return;
+            if (_playerObject == null) return;
         }
 
         _enemyToPlayerDistance = Vector2.Distance(_playerObject.transform.position,
@@ -144,6 +151,7 @@ public class BossStateManagement : EnemyMove
             _changed = true;
             if (_changeSecondForm != null)
             {
+                CancelAttack();
                 _changeSecondForm.ToBESecondFormClientRpc();
             }
             _currentState = BossState.Stop;
@@ -331,7 +339,7 @@ public class BossStateManagement : EnemyMove
         {
             CancelAttack();
             transform.rotation = Quaternion.identity;
-            _currentState = BossState.Approach;
+            _currentState = BossState.Cooldown;
         }
     }
 

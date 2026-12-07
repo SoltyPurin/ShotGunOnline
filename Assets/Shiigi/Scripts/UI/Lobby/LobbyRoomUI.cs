@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
+using TMPro;
 using Unity.Services.Multiplayer;
 using UnityEngine;
-using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 public class LobbyRoomUI : LobbyViewBase
@@ -19,15 +19,23 @@ public class LobbyRoomUI : LobbyViewBase
     [SerializeField] private Button _startButton;
     [SerializeField] private Button _leaveButton;
 
+    [Header("ゲームモード表示・切替（シーン上でアサイン）")]
+    [SerializeField] private TMP_Text _gameModeNameText;
+    [SerializeField] private TMP_Text _gameModeDescriptionText;
+    [SerializeField] private Button _prevGameModeButton;
+    [SerializeField] private Button _nextGameModeButton;
+
     public event Action OnLeaveRequested;
     public event Action OnReadyToggleRequested;
     public event Action OnStartGameRequested;
+    public event Action<string> OnGameModeChangeRequested;
 
     private readonly List<LobbyPlayerEntryUI> _spawnedEntries = new();
     private bool _localIsReady;
     private bool _isLocalHost;
     private bool _canHostStartGame;
     private bool _isStartRequested;
+    private string _currentGameModeId;
 
     protected override void Awake()
     {
@@ -62,6 +70,16 @@ public class LobbyRoomUI : LobbyViewBase
                 OnStartGameRequested?.Invoke();
             });
             UIButtonSound.ConfigureButton(_startButton, UIButtonType.Default);
+        }
+        if (_prevGameModeButton != null)
+        {
+            _prevGameModeButton.onClick.AddListener(() => RequestStepGameMode(-1));
+            UIButtonSound.ConfigureButton(_prevGameModeButton, UIButtonType.SubAction);
+        }
+        if (_nextGameModeButton != null)
+        {
+            _nextGameModeButton.onClick.AddListener(() => RequestStepGameMode(1));
+            UIButtonSound.ConfigureButton(_nextGameModeButton, UIButtonType.SubAction);
         }
     }
 
@@ -116,6 +134,8 @@ public class LobbyRoomUI : LobbyViewBase
         if (_startButton != null) _startButton.gameObject.SetActive(_isLocalHost);
         if (_readyButton != null) _readyButton.gameObject.SetActive(!_isLocalHost);
 
+        RefreshGameModeUI(session, _isLocalHost);
+
         if (_isLocalHost)
         {
             _canHostStartGame = SessionPlayerPropertyHelper.CanHostStartGame(session);
@@ -147,6 +167,9 @@ public class LobbyRoomUI : LobbyViewBase
         if (_leaveButton != null) _leaveButton.interactable = interactable;
         if (_readyButton != null) _readyButton.interactable = interactable;
         if (_startButton != null) _startButton.interactable = interactable && _canHostStartGame && !_isStartRequested;
+        bool canSwitchMode = interactable && _isLocalHost && !_isStartRequested && GameModeCatalogSO.Instance.Modes.Count > 1;
+        if (_prevGameModeButton != null) _prevGameModeButton.interactable = canSwitchMode;
+        if (_nextGameModeButton != null) _nextGameModeButton.interactable = canSwitchMode;
         if (interactable)
         {
             RebuildControllerNavigation(_isLocalHost);
@@ -158,6 +181,10 @@ public class LobbyRoomUI : LobbyViewBase
         if (_startButton != null && _startButton.gameObject.activeInHierarchy && _startButton.IsInteractable())
         {
             return _startButton.gameObject;
+        }
+        if (_prevGameModeButton != null && _prevGameModeButton.gameObject.activeInHierarchy && _prevGameModeButton.IsInteractable())
+        {
+            return _prevGameModeButton.gameObject;
         }
         if (_readyButton != null && _readyButton.gameObject.activeInHierarchy && _readyButton.IsInteractable())
         {
@@ -175,11 +202,36 @@ public class LobbyRoomUI : LobbyViewBase
         Button primary = isLocalHost ? _startButton : _readyButton;
         if (primary == null || _leaveButton == null) return;
 
+        bool hasModeControls = isLocalHost &&
+                               _prevGameModeButton != null && _prevGameModeButton.gameObject.activeInHierarchy &&
+                               _nextGameModeButton != null && _nextGameModeButton.gameObject.activeInHierarchy;
+
+        if (hasModeControls)
+        {
+            _prevGameModeButton.navigation = new Navigation
+            {
+                mode = Navigation.Mode.Explicit,
+                selectOnUp = primary,
+                selectOnDown = _leaveButton,
+                selectOnLeft = _nextGameModeButton,
+                selectOnRight = _nextGameModeButton
+            };
+
+            _nextGameModeButton.navigation = new Navigation
+            {
+                mode = Navigation.Mode.Explicit,
+                selectOnUp = primary,
+                selectOnDown = _leaveButton,
+                selectOnLeft = _prevGameModeButton,
+                selectOnRight = _prevGameModeButton
+            };
+        }
+
         primary.navigation = new Navigation
         {
             mode = Navigation.Mode.Explicit,
             selectOnUp = _leaveButton,
-            selectOnDown = _leaveButton,
+            selectOnDown = hasModeControls ? _prevGameModeButton : _leaveButton,
             selectOnLeft = _leaveButton,
             selectOnRight = _leaveButton
         };
@@ -187,11 +239,69 @@ public class LobbyRoomUI : LobbyViewBase
         _leaveButton.navigation = new Navigation
         {
             mode = Navigation.Mode.Explicit,
-            selectOnUp = primary,
+            selectOnUp = hasModeControls ? _prevGameModeButton : primary,
             selectOnDown = primary,
             selectOnLeft = primary,
             selectOnRight = primary
         };
+    }
+
+    private void RefreshGameModeUI(ISession session, bool isLocalHost)
+    {
+        var mode = SessionPlayerPropertyHelper.GetSessionGameMode(session);
+        _currentGameModeId = mode != null ? mode.ModeId : GameModeCatalogSO.DefaultWaveModeId;
+
+        if (_gameModeNameText != null)
+        {
+            _gameModeNameText.text = mode != null ? mode.DisplayName : "通常モード";
+            if (mode != null)
+            {
+                _gameModeNameText.color = mode.AccentColor;
+            }
+        }
+
+        if (_gameModeDescriptionText != null)
+        {
+            _gameModeDescriptionText.text = mode != null ? mode.Description : string.Empty;
+        }
+
+        bool hasMultipleModes = GameModeCatalogSO.Instance.Modes.Count > 1;
+        bool showArrows = isLocalHost && hasMultipleModes;
+        bool canInteract = showArrows && !_isStartRequested && (_canvasGroup == null || _canvasGroup.interactable);
+
+        if (_prevGameModeButton != null)
+        {
+            _prevGameModeButton.gameObject.SetActive(showArrows);
+            _prevGameModeButton.interactable = canInteract;
+        }
+        if (_nextGameModeButton != null)
+        {
+            _nextGameModeButton.gameObject.SetActive(showArrows);
+            _nextGameModeButton.interactable = canInteract;
+        }
+    }
+
+    private void RequestStepGameMode(int step)
+    {
+        if (!_isLocalHost || _isStartRequested) return;
+        var next = GameModeCatalogSO.Instance.GetNextMode(_currentGameModeId, step);
+        if (next == null || string.Equals(next.ModeId, _currentGameModeId, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        _currentGameModeId = next.ModeId;
+        if (_gameModeNameText != null)
+        {
+            _gameModeNameText.text = next.DisplayName;
+            _gameModeNameText.color = next.AccentColor;
+        }
+        if (_gameModeDescriptionText != null)
+        {
+            _gameModeDescriptionText.text = next.Description;
+        }
+
+        OnGameModeChangeRequested?.Invoke(next.ModeId);
     }
 
     private void ClearPlayerList()

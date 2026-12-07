@@ -8,27 +8,27 @@ public class ZombiModeSummonEnemy : NetworkBehaviour
     [System.Serializable]
     public struct EnemyAndSpawnOdds
     {
-        [Tooltip("oŒ»‚³‚¹‚é“G")]
+        [Tooltip("å‡ºç¾ã•ã›ã‚‹æ•µ")]
         public GameObject enemy;
-        [Tooltip("oŒ»Šm—¦")]
+        [Tooltip("å‡ºç¾ç¢ºç‡")]
         public int odds;
     }
 
-    [SerializeField, Header("oŒ»‚³‚¹‚é“G‚ÌŠi”[êŠ")]
+    [SerializeField, Header("å‡ºç¾ã•ã›ã‚‹æ•µã®æ ¼ç´å ´æ‰€")]
     private List<EnemyAndSpawnOdds> _enemyList = new List<EnemyAndSpawnOdds>();
-    [SerializeField, Header("“G‚ª—N‚­”¼Œa")]
+    [SerializeField, Header("æ•µãŒæ¹§ãåŠå¾„")]
     private int _enemySpawnRadius = 5;
-    [SerializeField, Header("1ƒEƒF[ƒuI‚í‚é‚½‚Ñ‚É‰½moŒ»”ÍˆÍ‚ğL‚°‚é‚©")]
+    [SerializeField, Header("1ã‚¦ã‚§ãƒ¼ãƒ–çµ‚ã‚ã‚‹ãŸã³ã«ä½•må‡ºç¾ç¯„å›²ã‚’åºƒã’ã‚‹ã‹")]
     private int _spawnRadiusPlusValue = 1;
-    [SerializeField, Header("‰½m‚Éˆê‘Ì“G‚ª—N‚­‚©")]
+    [SerializeField, Header("ä½•mã«ä¸€ä½“æ•µãŒæ¹§ãã‹")]
     private int _enemyApartSpawnMeters = 2;
-    [SerializeField, Header("“G‚ª—N‚­ŠÔŠu")]
+    [SerializeField, Header("æ•µãŒæ¹§ãé–“éš”")]
     private float _enemySpawnInterval = 5;
     public float EnemySpawnInterval
     {
         get { return _enemySpawnInterval; }
     }
-    [SerializeField, Header("ƒCƒ“ƒ^[ƒoƒ‹‚ğ‰½•b‚¸‚Â’Zk‚·‚é‚©")]
+    [SerializeField, Header("ã‚¤ãƒ³ã‚¿ãƒ¼ãƒãƒ«ã‚’ä½•ç§’ãšã¤çŸ­ç¸®ã™ã‚‹ã‹")]
     private float _intervalReductionTime = 0.1f;
 
 
@@ -47,6 +47,126 @@ public class ZombiModeSummonEnemy : NetworkBehaviour
     {
         get { return _spawnCount; }
     }
+    private bool _hasPoppedAtLeastOnce = false;
+    private float _clearAllDelayTimer = 0f;
+    private bool _isWaitingForClearAll = false;
+
+    // --- ã‚µãƒã‚¤ãƒãƒ«ãƒ¢ãƒ¼ãƒ‰ç”¨: ãƒãƒƒãƒ—ã®ã‚¿ã‚¤ãƒŸãƒ³ã‚°é€šçŸ¥ãƒ»ç”Ÿå­˜æ•°ä¸Šé™ç®¡ç† ---
+    private static readonly List<ZombiModeSummonEnemy> s_instances = new List<ZombiModeSummonEnemy>();
+    private static readonly List<GameObject> s_spawnedEnemies = new List<GameObject>();
+    public static event System.Action<ZombiModeSummonEnemy> OnAnyPopped;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStaticState()
+    {
+        s_instances.Clear();
+        s_spawnedEnemies.Clear();
+        OnAnyPopped = null;
+    }
+
+    /// <summary>ã‚¦ã‚§ãƒ¼ãƒ–é€²è¡Œãƒ»ã‚¹ãƒ©ã‚¤ãƒ€ãƒ¼è¡¨ç¤ºã®åŸºæº–ã«ã™ã‚‹ã€å®Ÿéš›ã«ç¨¼åƒä¸­ã®ã‚¹ãƒãƒŠãƒ¼</summary>
+    public static ZombiModeSummonEnemy Primary
+    {
+        get
+        {
+            bool isNetworked = NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening;
+            for (int i = 0; i < s_instances.Count; i++)
+            {
+                var inst = s_instances[i];
+                if (inst == null || !inst.isActiveAndEnabled) continue;
+                // Wave ãƒ—ãƒ¬ãƒãƒ–å†…ã®æœªã‚¹ãƒãƒ¼ãƒ³ãªãƒ€ãƒŸãƒ¼ã§ã¯ãªãã€å®Ÿéš›ã«ã‚µãƒ¼ãƒãƒ¼ã§ç¨¼åƒã—ã¦ã„ã‚‹ã‚¹ãƒãƒŠãƒ¼ã®ã¿æ¡ç”¨
+                if (isNetworked && (!inst.IsSpawned || !inst.IsServer)) continue;
+                return inst;
+            }
+            return null;
+        }
+    }
+
+    public static void StopAllActiveSpawners()
+    {
+        for (int i = 0; i < s_instances.Count; i++)
+        {
+            if (s_instances[i] != null)
+            {
+                s_instances[i].SpawnStop();
+            }
+        }
+    }
+
+    public static void RestartAllActiveSpawners()
+    {
+        for (int i = 0; i < s_instances.Count; i++)
+        {
+            var inst = s_instances[i];
+            if (inst != null && inst.IsSpawned && inst.IsServer)
+            {
+                inst.SpawnRestart();
+            }
+        }
+    }
+
+    public static int TotalSpawnCountAcrossInstances()
+    {
+        int total = 0;
+        for (int i = 0; i < s_instances.Count; i++)
+        {
+            if (s_instances[i] != null)
+            {
+                total += s_instances[i].SpawnCount;
+            }
+        }
+        return total;
+    }
+
+    /// <summary>ã“ã®ã‚¹ãƒãƒŠãƒ¼ãŒç”Ÿæˆã—ã¦ç¾åœ¨ãƒ•ã‚£ãƒ¼ãƒ«ãƒ‰ã«æ®‹ã£ã¦ã„ã‚‹æ•µã®ç·æ•°</summary>
+    public static int AliveSpawnedCount
+    {
+        get
+        {
+            s_spawnedEnemies.RemoveAll(e => e == null);
+            return s_spawnedEnemies.Count;
+        }
+    }
+
+    public float PopRemainingSeconds =>
+        SurvivalModeManager.Instance != null && SurvivalModeManager.Instance.IsWaitingForStartBanner
+            ? PopIntervalSeconds
+            : Mathf.Max(0f, _enemySpawnInterval - _popTimer);
+    public float PopIntervalSeconds => Mathf.Max(0.1f, _enemySpawnInterval);
+    public bool IsSpawnStopped => _isSpawnStop;
+    public bool IsWaitingForClearAll => _isWaitingForClearAll;
+
+    /// <summary>
+    /// SurvivalWaveConfig ãŒå‰²ã‚Šå½“ã¦ã‚‰ã‚Œã¦ã„ã‚‹å ´åˆã€ç¾åœ¨ã®ãƒ†ã‚£ã‚¢ã«å¿œã˜ãŸãƒãƒƒãƒ—é–“éš”ãƒ»ã‚¹ãƒãƒ¼ãƒ³åŠå¾„ã‚’åæ˜ ã™ã‚‹ã€‚
+    /// </summary>
+    public void ApplySurvivalWaveConfigIfPresent()
+    {
+        var survival = SurvivalModeManager.Instance;
+        if (survival == null || survival.WaveConfig == null) return;
+
+        SurvivalResolvedTier tier = survival.CurrentResolvedTier;
+        _enemySpawnInterval = tier.PopIntervalSeconds;
+        _enemySpawnRadius = tier.SpawnRadius;
+    }
+
+    private void OnEnable()
+    {
+        if (!s_instances.Contains(this)) s_instances.Add(this);
+    }
+
+    private void OnDisable()
+    {
+        s_instances.Remove(this);
+    }
+
+    private void ShufflePositions()
+    {
+        for (int i = _spawnPositions.Count - 1; i > 0; i--)
+        {
+            int j = Random.Range(0, i + 1);
+            (_spawnPositions[i], _spawnPositions[j]) = (_spawnPositions[j], _spawnPositions[i]);
+        }
+    }
 
     private void Start()
     {
@@ -54,23 +174,78 @@ public class ZombiModeSummonEnemy : NetworkBehaviour
         {
             _enemyPopTime = JsonSaver.Instance.EnemyJson.EnemyPopTime;
         }
-        _popTimer = Mathf.Max(0, _enemyPopTime - 5f);
+
+        ApplySurvivalWaveConfigIfPresent();
+
+        // ã‚µãƒã‚¤ãƒãƒ«ãƒ¢ãƒ¼ãƒ‰ã§ã¯ã‚¹ã‚¿ãƒ¼ãƒˆãƒãƒŠãƒ¼çµ‚äº†ç›´å¾Œã« WAVE 01 ã®æ•µã‚’å³åº§ã«ãƒãƒƒãƒ—ã•ã›ã‚‹
+        _popTimer = SurvivalModeManager.Instance != null
+            ? _enemySpawnInterval
+            : Mathf.Max(0, _enemyPopTime - 5f);
 
         _center = this.transform.position;
-        //‰~Œ`‚ÌƒXƒ|[ƒ“’n“_A“Œ¼“ì–k‚É1‘Ì‚¸‚ÂƒXƒ|[ƒ“‚³‚¹‚é‚½‚ßÅ¬’PˆÊ‚Í4
-        //ƒEƒF[ƒu‚ª‘‚¦‚é‚½‚Ñ‚É”ÍˆÍ‚ªL‚ª‚èA_enemySpawnRadius‚ğ_enemyApartSpawnMeters‚ÅŠ„‚Á‚½”(x)*4
-        //center‚É_enemyApartSpawnMeters‚Éx‚ğŠ|‚¯‚½’l‚ğ‘«‚µZorˆø‚«Z‚µ‚½À•W‚ğƒXƒ|[ƒ“’n“_‚Æ‚·‚é
+        //å††å½¢ã®ã‚¹ãƒãƒ¼ãƒ³åœ°ç‚¹ã€æ±è¥¿å—åŒ—ã«1ä½“ãšã¤ã‚¹ãƒãƒ¼ãƒ³ã•ã›ã‚‹ãŸã‚æœ€å°å˜ä½ã¯4
+        //ã‚¦ã‚§ãƒ¼ãƒ–ãŒå¢—ãˆã‚‹ãŸã³ã«ç¯„å›²ãŒåºƒãŒã‚Šã€_enemySpawnRadiusã‚’_enemyApartSpawnMetersã§å‰²ã£ãŸæ•°(x)*4
+        //centerã«_enemyApartSpawnMetersã«xã‚’æ›ã‘ãŸå€¤ã‚’è¶³ã—ç®—orå¼•ãç®—ã—ãŸåº§æ¨™ã‚’ã‚¹ãƒãƒ¼ãƒ³åœ°ç‚¹ã¨ã™ã‚‹
         CalcAndSetSpawnPos();
     }
 
     private void FixedUpdate()
     {
-        if (!IsServer) return;
+        bool isServerAuthority = NetworkManager.Singleton == null ||
+                                 !NetworkManager.Singleton.IsListening ||
+                                 (IsSpawned && IsServer);
+        if (!isServerAuthority) return;
         if (_isSpawnStop)
+        {
+            _isWaitingForClearAll = false;
+            return;
+        }
+        if (SurvivalModeManager.Instance != null && SurvivalModeManager.Instance.IsWaitingForStartBanner)
         {
             return;
         }
+
+        var waveConfig = SurvivalModeManager.Instance != null ? SurvivalModeManager.Instance.WaveConfig : null;
+        SurvivalPopTriggerMode triggerMode = waveConfig != null
+            ? waveConfig.PopTriggerMode
+            : SurvivalPopTriggerMode.TimerOnly;
+        float clearDelay = waveConfig != null ? waveConfig.ClearAllNextPopDelaySeconds : 0.8f;
+
+        if (triggerMode == SurvivalPopTriggerMode.ClearAllOnly && _hasPoppedAtLeastOnce)
+        {
+            if (AliveSpawnedCount > 0)
+            {
+                _isWaitingForClearAll = true;
+                _clearAllDelayTimer = 0f;
+                _popTimer = 0f;
+                return;
+            }
+
+            _isWaitingForClearAll = false;
+            _clearAllDelayTimer += Time.fixedDeltaTime;
+            _popTimer = Mathf.Clamp(_enemySpawnInterval - Mathf.Max(0f, clearDelay - _clearAllDelayTimer), 0f, _enemySpawnInterval);
+            if (_clearAllDelayTimer >= clearDelay)
+            {
+                _clearAllDelayTimer = 0f;
+                CalcAndSetSpawnPos();
+                PopEnemy();
+            }
+            return;
+        }
+
+        _isWaitingForClearAll = false;
         _popTimer += Time.fixedDeltaTime;
+
+        // ãƒã‚¤ãƒ–ãƒªãƒƒãƒ‰æ–¹å¼: æ•µã‚’å…¨æ»…ã•ã›ãŸã‚‰æ®‹ã‚Šæ™‚é–“ã‚’çŸ­ã„ãƒ‡ã‚£ãƒ¬ã‚¤ã¾ã§ä¸€æ°—ã«çŸ­ç¸®ã—ã¦æ¬¡ã‚’ãƒãƒƒãƒ—
+        if (triggerMode == SurvivalPopTriggerMode.TimerOrClearAll && _hasPoppedAtLeastOnce && AliveSpawnedCount == 0)
+        {
+            float acceleratedTimer = Mathf.Max(0f, _enemySpawnInterval - clearDelay);
+            if (_popTimer < acceleratedTimer)
+            {
+                _popTimer = acceleratedTimer;
+            }
+        }
+
         if (_popTimer >= _enemySpawnInterval)
         {
             CalcAndSetSpawnPos();
@@ -81,23 +256,44 @@ public class ZombiModeSummonEnemy : NetworkBehaviour
     public void SpawnStop()
     {
         _isSpawnStop = true;
-        Debug.Log("ƒXƒ|[ƒ“’â~");
+        Debug.Log("ã‚¹ãƒãƒ¼ãƒ³åœæ­¢");
     }
 
     public void SpawnRestart()
     {
         _isSpawnStop = false;
-        Debug.Log("ƒXƒ|[ƒ“ÄŠJ");
+        Debug.Log("ã‚¹ãƒãƒ¼ãƒ³å†é–‹");
     }
 
     private void PopEnemy()
     {
-        if (_enemyList != null && _enemyList.Count > 0)
+        SurvivalModeManager survival = SurvivalModeManager.Instance;
+        bool useWaveConfig = survival != null && survival.WaveConfig != null;
+        SurvivalResolvedTier tier = useWaveConfig ? survival.CurrentResolvedTier : default;
+        bool hasConfigEnemies = useWaveConfig && tier.EnemyTable != null && tier.EnemyTable.Count > 0;
+
+        if (hasConfigEnemies || (_enemyList != null && _enemyList.Count > 0))
         {
-            for(int i = 0; i< _spawnPositions.Count; i++)
+            int spawnNum = _spawnPositions.Count;
+            if (survival != null)
             {
-                GameObject spawnEnemy = OddsLotteryGameObjectReturn();
-                if (spawnEnemy == null)
+                // ã‚µãƒã‚¤ãƒãƒ«ãƒ¢ãƒ¼ãƒ‰ã§ã¯ 1 å›ã®ãƒãƒƒãƒ—æ•°ã¨åŒæ™‚ç”Ÿå­˜æ•°ã«ä¸Šé™ã‚’è¨­ã‘ã¦éå‰°ã‚¹ãƒãƒ¼ãƒ³ï¼ˆã‚¯ãƒ©ãƒƒã‚·ãƒ¥ï¼‰ã‚’é˜²ã
+                int maxAlive = useWaveConfig ? tier.MaxAliveEnemies : survival.MaxAliveEnemies;
+                int maxPerPop = useWaveConfig ? tier.MaxEnemiesPerPop : survival.MaxEnemiesPerPop;
+                int room = Mathf.Max(0, maxAlive - AliveSpawnedCount);
+                spawnNum = Mathf.Min(spawnNum, maxPerPop, room);
+            }
+            if (spawnNum < _spawnPositions.Count)
+            {
+                ShufflePositions();
+            }
+
+            for (int i = 0; i < spawnNum; i++)
+            {
+                GameObject spawnEnemy = hasConfigEnemies
+                    ? SurvivalWaveConfig.PickEnemyPrefab(tier.EnemyTable)
+                    : OddsLotteryGameObjectReturn();
+                if (spawnEnemy == null && _enemyList != null && _enemyList.Count > 0)
                 {
                     spawnEnemy = _enemyList[0].enemy;
                 }
@@ -105,26 +301,40 @@ public class ZombiModeSummonEnemy : NetworkBehaviour
                 _spawnCount++;
             }
         }
-        _enemySpawnRadius += _spawnRadiusPlusValue;
-        _enemySpawnInterval -= _intervalReductionTime;
+
+        if (!useWaveConfig)
+        {
+            _enemySpawnRadius += _spawnRadiusPlusValue;
+            _enemySpawnInterval -= _intervalReductionTime;
+            if (survival != null)
+            {
+                _enemySpawnRadius = Mathf.Min(_enemySpawnRadius, survival.MaxSpawnRadius);
+                _enemySpawnInterval = Mathf.Max(_enemySpawnInterval, survival.MinPopIntervalSeconds);
+            }
+        }
+
+        _hasPoppedAtLeastOnce = true;
+        _clearAllDelayTimer = 0f;
         _popTimer = 0;
-        Debug.Log("‚±‚±‚Ü‚Å—N‚¢‚½“G‚Ì”‚Í" + _spawnCount);
+        Debug.Log("ã“ã“ã¾ã§æ¹§ã„ãŸæ•µã®æ•°ã¯" + _spawnCount);
+        OnAnyPopped?.Invoke(this);
+        ApplySurvivalWaveConfigIfPresent();
     }
     /// <summary>
-    /// ƒ‰ƒ“ƒ_ƒ€‚È’l‚ğ¶¬‚µA‚»‚ê‚É‘Î‰‚µ‚½”z—ñ”Ô†‚ğ•Ô‚·
+    /// ãƒ©ãƒ³ãƒ€ãƒ ãªå€¤ã‚’ç”Ÿæˆã—ã€ãã‚Œã«å¯¾å¿œã—ãŸé…åˆ—ç•ªå·ã‚’è¿”ã™
     /// </summary>
     /// <returns></returns>
     private GameObject OddsLotteryGameObjectReturn()
     {
 
         int totalOdds = 0;
-        //Šm—¦‚Ì‡Œv’l‚ğ‹‚ß‚é
+        //ç¢ºç‡ã®åˆè¨ˆå€¤ã‚’æ±‚ã‚ã‚‹
         foreach (EnemyAndSpawnOdds data in _enemyList)
         {
             totalOdds += data.odds;
         }
 
-        // ‡Œv‚ª0ˆÈ‰º‚Ìê‡‚Í’Š‘I‚Å‚«‚È‚¢‚½‚ßI—¹
+        // åˆè¨ˆãŒ0ä»¥ä¸‹ã®å ´åˆã¯æŠ½é¸ã§ããªã„ãŸã‚çµ‚äº†
         if (totalOdds <= 0) return null;
         int randomValue = Random.Range(1, totalOdds);
         foreach(EnemyAndSpawnOdds data in _enemyList)
@@ -147,19 +357,18 @@ public class ZombiModeSummonEnemy : NetworkBehaviour
 
         if (nEnemy != null)
         {
-            // ƒlƒbƒgƒ[ƒNã‚ÉƒXƒ|[ƒ“‚³‚¹‚éi‘SƒNƒ‰ƒCƒAƒ“ƒg‚É“¯Šúj
+            // ãƒãƒƒãƒˆãƒ¯ãƒ¼ã‚¯ä¸Šã«ã‚¹ãƒãƒ¼ãƒ³ã•ã›ã‚‹ï¼ˆWaveObj.OnNetworkSpawn() å†…ã§ PopAnim ãŒè‡ªå‹•å†ç”Ÿã•ã‚Œã‚‹ï¼‰
             nEnemy.Spawn();
-
-            WaveObj waveObj = enemy.GetComponent<WaveObj>();
-            if (waveObj != null)
-            {
-                waveObj.PopAnim();
-            }
+            s_spawnedEnemies.Add(enemy);
 
             EnemyTakeDamage takeDamage = enemy.GetComponent<EnemyTakeDamage>();
             if(takeDamage != null)
             {
                 takeDamage.SetZombiMode();
+                if (SurvivalModeManager.Instance != null)
+                {
+                    takeDamage.ApplySurvivalWaveScaling(SurvivalModeManager.Instance.GetEnemyHpMultiplier());
+                }
             }
         }
     }
@@ -174,13 +383,13 @@ public class ZombiModeSummonEnemy : NetworkBehaviour
         for (int i = 1; i <= _divisionValueIncludeValue; i++)
         {
             int calcValue = _enemyApartSpawnMeters * i;
-            //–k
+            //åŒ—
             _spawnPositions.Add(new Vector2(_center.x, _center.y + calcValue));
-            //“ì
+            //å—
             _spawnPositions.Add(new Vector2(_center.x, _center.y - calcValue));
-            //“Œ
+            //æ±
             _spawnPositions.Add(new Vector2(_center.x + calcValue, _center.y));
-            //¼
+            //è¥¿
             _spawnPositions.Add(new Vector2(_center.x - calcValue, _center.y));
         }
 

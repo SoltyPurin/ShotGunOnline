@@ -38,7 +38,7 @@ public class RollingShot : NetworkBehaviour
         float minDistance = float.MaxValue;
         foreach (GameObject p in players)
         {
-            if (p == null) continue;
+            if (!EnemyMove.IsTargetablePlayer(p)) continue;
             float dist = Vector2.Distance(transform.position, p.transform.position);
             if (dist < minDistance)
             {

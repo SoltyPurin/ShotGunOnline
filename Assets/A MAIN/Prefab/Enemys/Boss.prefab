@@ -323,7 +323,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   ShowTopMostFoldoutHeaderGroup: 1
-  _enemyKnockBack: {fileID: 0}
+  _enemyKnockBack: {fileID: 5066842935737198753}
   _takeDamage: {fileID: 5664278761013691538}
 --- !u!114 &2991768862254151718
 MonoBehaviour:

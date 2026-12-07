@@ -49,6 +49,7 @@ public class LobbyUIManager : MonoBehaviour
     private bool _hasRefreshedOnce;
     private bool _isBusyOperation;
     private bool _isUpdatingReady;
+    private bool _isUpdatingGameMode;
     private bool _isEditingPlayerName;
     private bool _isStartingGame;
 
@@ -88,6 +89,7 @@ public class LobbyUIManager : MonoBehaviour
             _roomUI.OnLeaveRequested += HandleLeaveRoomRequested;
             _roomUI.OnReadyToggleRequested += HandleToggleReadyRequested;
             _roomUI.OnStartGameRequested += StartGame;
+            _roomUI.OnGameModeChangeRequested += HandleGameModeChangeRequested;
         }
 
         if (_sessionService != null)
@@ -157,6 +159,7 @@ public class LobbyUIManager : MonoBehaviour
             _roomUI.OnLeaveRequested -= HandleLeaveRoomRequested;
             _roomUI.OnReadyToggleRequested -= HandleToggleReadyRequested;
             _roomUI.OnStartGameRequested -= StartGame;
+            _roomUI.OnGameModeChangeRequested -= HandleGameModeChangeRequested;
         }
 
         if (_sessionService != null)
@@ -657,6 +660,7 @@ public class LobbyUIManager : MonoBehaviour
     }
     private void HandleLeaveRoomRequested() => RunBusyOperationAsync(LeaveRoomCoreAsync).Forget();
     private void HandleToggleReadyRequested() => ToggleReadyStateAsync().Forget();
+    private void HandleGameModeChangeRequested(string gameModeId) => ChangeGameModeAsync(gameModeId).Forget();
 
     private async UniTask RefreshRoomListCoreAsync()
     {
@@ -718,7 +722,7 @@ public class LobbyUIManager : MonoBehaviour
         }
 
         await ExecuteSessionConnectionAsync(
-            () => _sessionService.CreateRoomSessionAsync(result.RoomName, result.MaxPlayers, result.Protocol),
+            () => _sessionService.CreateRoomSessionAsync(result.RoomName, result.MaxPlayers, result.Protocol, result.GameModeId),
             failureDialogMessage: "ルームの作成に失敗しました。",
             errorLogPrefix: "ルーム作成中");
     }
@@ -846,6 +850,24 @@ public class LobbyUIManager : MonoBehaviour
         finally
         {
             _isUpdatingReady = false;
+        }
+    }
+
+    private async UniTaskVoid ChangeGameModeAsync(string gameModeId)
+    {
+        if (_isUpdatingGameMode || _isBusyOperation || _isStartingGame) return;
+
+        var session = _sessionService?.CurrentSession;
+        if (session == null || !session.IsHost) return;
+
+        _isUpdatingGameMode = true;
+        try
+        {
+            await _sessionService.UpdateSessionGameModeAsync(gameModeId);
+        }
+        finally
+        {
+            _isUpdatingGameMode = false;
         }
     }
 

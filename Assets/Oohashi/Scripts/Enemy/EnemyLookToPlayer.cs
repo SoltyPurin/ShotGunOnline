@@ -59,7 +59,7 @@ public class EnemyLookToPlayer : MonoBehaviour
         float minDistance = float.MaxValue;
         foreach (GameObject p in players)
         {
-            if (p == null) continue;
+            if (!EnemyMove.IsTargetablePlayer(p)) continue;
             float dist = Vector2.Distance(transform.position, p.transform.position);
             if (dist < minDistance)
             {
@@ -72,13 +72,13 @@ public class EnemyLookToPlayer : MonoBehaviour
 
     public void BossLook()
     {
-        if (_player == null || !_player.activeInHierarchy)
-        {
-            _player = FindNearestPlayer();
-            if (_player == null) return;
-        }
-
         if (_stateManagement == null) return;
+
+        // サーバー側で追跡中のターゲットがあれば優先し、なければ最寄りの有効プレイヤーを向く
+        _player = EnemyMove.IsTargetablePlayer(_stateManagement.Player)
+            ? _stateManagement.Player
+            : FindNearestPlayer();
+        if (_player == null) return;
 
         bool jumpAttack = _stateManagement._currentState == BossStateManagement.BossState.JumpAtack;
         bool cooldown = _stateManagement._currentState == BossStateManagement.BossState.Cooldown;

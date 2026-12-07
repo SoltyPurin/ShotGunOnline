@@ -1,5 +1,6 @@
 ﻿using Unity.Netcode;
 using UnityEngine;
+using UnityEngine.InputSystem.Utilities;
 
 public class PlayerKnockBack : NetworkBehaviour
 {
@@ -76,13 +77,57 @@ public class PlayerKnockBack : NetworkBehaviour
         return currentForce >= KNOCKBACK_FORCE ? STATE_STRONG : STATE_LIGHT;
     }
 
+    /// <summary>
+    /// ロビー等で他プレイヤーのショットガンを受けた際のダメージなしノックバック要求（Owner権限で実行）
+    /// </summary>
+    [Rpc(SendTo.Owner)]
+    public void RequestShotgunKnockBackOwnerRpc(Vector2 shooterPos, float chargeTime, bool isCritical)
+    {
+        ApplyShotgunKnockBackLocal(shooterPos, chargeTime, isCritical);
+    }
+
+    /// <summary>
+    /// ダメージや無敵を伴わず、チャージ度合いに応じて押し出すノックバックを適用する
+    /// FF用
+    /// </summary>
+    public void ApplyShotgunKnockBackLocal(Vector2 shooterPos, float chargeTime, bool isCritical)
+    {
+        if (!IsLocalControl) return;
+        if (_playerState != null && _playerState.PlayerState == PlayerState.Fall) return;
+
+        Vector2 diff = (Vector2)transform.position - shooterPos;
+        _minusDiretion = diff.sqrMagnitude > 0.0001f ? diff.normalized : Vector2.right;
+
+        float chargeRatio = Mathf.Clamp01(chargeTime / 2f);
+        _force = isCritical ? 25.0f : Mathf.Lerp(chargeTime, 27.0f, chargeRatio);
+        SetKnockBackState(EvaluateStateFromForce(chargeTime));
+        if (!IsServer && IsSpawned)
+        {
+            SyncShotgunKnockBackServerRpc(_minusDiretion, chargeTime);
+        }
+    }
+    /// <summary>
+    /// 味方ショットガン被弾時のノックバックとアニメーションをサーバー側へ同期するRPC
+    /// こっちじゃないと状態が戻らない
+    /// </summary>
+    [ServerRpc]
+    private void SyncShotgunKnockBackServerRpc(Vector2 direction, float chargeTime)
+    {
+        if (_playerState != null && _playerState.PlayerState == PlayerState.Fall) return;
+
+        _minusDiretion = direction;
+        _force = chargeTime;
+        SetKnockBackState(EvaluateStateFromForce(chargeTime));
+    }
+
+
+
     public void SetDirection(Vector3 direction, float chargeTime)
     {
         if (!IsLocalControl)
         {
             return;
         }
-
         // 現在見ている方向と逆の方向を出す
         _minusDiretion = (direction * -1f).normalized;
         _powValue = Mathf.Pow(chargeTime, 5f);
@@ -113,6 +158,12 @@ public class PlayerKnockBack : NetworkBehaviour
         SetKnockBackState(STATE_NONE);
     }
 
+    public void CollisionWall()
+    {
+        _force = 0;
+        SetKnockBackState(STATE_NONE);
+    }
+
     private void FixedUpdate()
     {
         if (!IsLocalControl)
@@ -131,7 +182,6 @@ public class PlayerKnockBack : NetworkBehaviour
             SetKnockBackState(STATE_NONE);
             return;
         }
-
         KnockBacking();
     }
 

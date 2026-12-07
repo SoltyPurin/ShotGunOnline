@@ -70,7 +70,7 @@ public class LobbySessionService : ILobbySessionService, IDisposable
         return true;
     }
 
-    public async UniTask<bool> CreateRoomSessionAsync(string roomName, int maxPlayers, RelayProtocol protocol = RelayProtocol.DTLS)
+    public async UniTask<bool> CreateRoomSessionAsync(string roomName, int maxPlayers, RelayProtocol protocol = RelayProtocol.DTLS, string gameModeId = null)
     {
         if (!CanStartConnectionAttempt("ルーム作成")) return false;
 
@@ -92,13 +92,13 @@ public class LobbySessionService : ILobbySessionService, IDisposable
 
         try
         {
-            // Relay接続が完了するまでは一覧に表示されないよう非公開で作成し、公開プロパティにプロトコルを記録
+            // Relay接続が完了するまでは一覧に表示されないよう非公開で作成し、公開プロパティにプロトコルとゲームモードを記録
             var options = new SessionOptions
             {
                 Name = roomName,
                 MaxPlayers = maxPlayers,
                 IsPrivate = true,
-                SessionProperties = SessionPlayerPropertyHelper.CreateSessionProperties(protocol, isInGame: false)
+                SessionProperties = SessionPlayerPropertyHelper.CreateSessionProperties(protocol, isInGame: false, gameModeId: gameModeId)
             }
             .WithRelayNetwork()
             .WithNetworkOptions(new NetworkOptions { RelayProtocol = protocol });
@@ -281,6 +281,7 @@ public class LobbySessionService : ILobbySessionService, IDisposable
         {
             _currentSession = null;
             _relayConnectionHandler.Shutdown();
+            GameModeRuntimeContext.ResetToDefault();
             _isLeavingIntentionally = false;
             _isLeaving = false;
         }
@@ -355,6 +356,7 @@ public class LobbySessionService : ILobbySessionService, IDisposable
     private void CompleteConnectionAttempt(string logMessage)
     {
         _isSessionConnected = true;
+        GameModeRuntimeContext.SyncFromSession(_currentSession);
         _onSessionConnected?.Invoke();
         Debug.Log($"[MSM]: {logMessage}");
     }
@@ -424,6 +426,30 @@ public class LobbySessionService : ILobbySessionService, IDisposable
         }
     }
 
+    public async UniTask UpdateSessionGameModeAsync(string gameModeId)
+    {
+        if (_currentSession == null || !_currentSession.IsHost) return;
+
+        try
+        {
+            var mode = GameModeCatalogSO.Instance.GetModeById(gameModeId);
+            string resolvedId = mode != null ? mode.ModeId : GameModeCatalogSO.DefaultWaveModeId;
+
+            GameModeRuntimeContext.SetActiveMode(resolvedId);
+
+            var hostSession = _currentSession.AsHost();
+            hostSession.SetProperty(
+                SessionPlayerPropertyHelper.GameModeIdPropertyKey,
+                new SessionProperty(resolvedId, VisibilityPropertyOptions.Public));
+            await hostSession.SavePropertiesAsync();
+            OnSessionChanged?.Invoke();
+        }
+        catch (Exception ex)
+        {
+            Debug.LogWarning($"[MSM]: ゲームモードの更新に失敗しました: {ex.Message}");
+        }
+    }
+
     private async UniTask SaveCurrentPlayerPropertiesAsync(Dictionary<string, PlayerProperty> properties)
     {
         if (_currentSession?.CurrentPlayer == null) return;
@@ -450,6 +476,11 @@ public class LobbySessionService : ILobbySessionService, IDisposable
 
     private void HandleSessionChanged()
     {
+        if (_currentSession != null)
+        {
+            GameModeRuntimeContext.SyncFromSession(_currentSession);
+        }
+
         OnSessionChanged?.Invoke();
 
         // クライアント側でセッションからホストがいなくなった場合を検知
