@@ -5,6 +5,8 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.Controls;
+using UnityEngine.InputSystem.DualShock;
 using UnityEngine.UI;
 
 /// <summary>
@@ -55,6 +57,12 @@ public class SurvivalUpgradePanelUI : MonoBehaviour
     [SerializeField] private GameObject _compactPanelRoot;
     [SerializeField] private TMP_Text _compactPendingText;
     [SerializeField] private ChoiceSlot[] _compactChoiceSlots = new ChoiceSlot[3];
+    [SerializeField] private GameObject _compactDetailHintRoot;
+    [SerializeField] private TMP_Text _compactDetailHintText;
+    [SerializeField] private Image _compactDetailKeyboardHintIcon;
+    [SerializeField] private Image _compactDetailGamepadHintIcon;
+    [SerializeField] private string _compactDetailHintWithIcons = "ながおし で せつめい";
+    [SerializeField] private string _compactDetailHintFallback = "[Tab] / タッチパッド ながおし で せつめい";
 
     [Header("出現・切り替えアニメーション (DOTween)")]
     [SerializeField] private float _popInStartScale = 0.88f;
@@ -75,6 +83,8 @@ public class SurvivalUpgradePanelUI : MonoBehaviour
     private Action<int> _onSelectedIndexCallback;
     private bool _hasSelected;
     private bool _isShowing;
+    private bool _isCompactView;
+    private bool _isManualExpanded;
 
     private RectTransform _panelRect;
     private CanvasGroup _panelCanvasGroup;
@@ -143,6 +153,8 @@ public class SurvivalUpgradePanelUI : MonoBehaviour
         _onSelectedIndexCallback = onSelectedIndex;
         _hasSelected = false;
         _isShowing = true;
+        _isCompactView = false;
+        _isManualExpanded = false;
         _currentChoices.Clear();
 
         if (catalog != null && catalog.Upgrades != null && catalog.Upgrades.Count > 0)
@@ -204,6 +216,7 @@ public class SurvivalUpgradePanelUI : MonoBehaviour
             }
         }
 
+        ApplyCompactDetailHint();
         ApplyChoicesToSlots(_choiceSlots);
         ApplyChoicesToSlots(_compactChoiceSlots);
 
@@ -218,6 +231,31 @@ public class SurvivalUpgradePanelUI : MonoBehaviour
 
         PlayShowAnimation();
         ClearCardSelectionFocus();
+    }
+
+    private void ApplyCompactDetailHint()
+    {
+        bool hasKeyboardIcon = _compactDetailKeyboardHintIcon != null && _compactDetailKeyboardHintIcon.sprite != null;
+        bool hasGamepadIcon = _compactDetailGamepadHintIcon != null && _compactDetailGamepadHintIcon.sprite != null;
+
+        if (_compactDetailKeyboardHintIcon != null)
+        {
+            _compactDetailKeyboardHintIcon.gameObject.SetActive(hasKeyboardIcon);
+        }
+        if (_compactDetailGamepadHintIcon != null)
+        {
+            _compactDetailGamepadHintIcon.gameObject.SetActive(hasGamepadIcon);
+        }
+        if (_compactDetailHintText != null)
+        {
+            _compactDetailHintText.text = (hasKeyboardIcon || hasGamepadIcon)
+                ? _compactDetailHintWithIcons
+                : _compactDetailHintFallback;
+        }
+        if (_compactDetailHintRoot != null)
+        {
+            _compactDetailHintRoot.SetActive(true);
+        }
     }
 
     private void ApplyChoicesToSlots(ChoiceSlot[] slots)
@@ -271,6 +309,8 @@ public class SurvivalUpgradePanelUI : MonoBehaviour
     public void Hide()
     {
         _isShowing = false;
+        _isCompactView = false;
+        _isManualExpanded = false;
         _onSelectedIndexCallback = null;
         KillPanelSequence();
         ResetPanelTransform();
@@ -442,6 +482,7 @@ public class SurvivalUpgradePanelUI : MonoBehaviour
 
         _panelSequence.InsertCallback(compactStart, () =>
         {
+            _isCompactView = true;
             if (_compactPanelRoot != null)
             {
                 _compactPanelRoot.SetActive(true);
@@ -486,12 +527,212 @@ public class SurvivalUpgradePanelUI : MonoBehaviour
         }
     }
 
+    private void UpdateDetailHoldState()
+    {
+        if (_compactPanelRoot == null || _compactPanelRect == null || _panelRoot == null || _panelRect == null) return;
+
+        bool isHolding = IsDetailHoldActive();
+        if (isHolding)
+        {
+            if (!_isManualExpanded)
+            {
+                ExpandToFullPanel();
+            }
+        }
+        else
+        {
+            if (_isManualExpanded)
+            {
+                CollapseToCompactPanel();
+            }
+        }
+    }
+
+    private void ExpandToFullPanel()
+    {
+        CacheInitialPanelTransform();
+        bool wasAlreadyFullVisible = _panelRoot != null && _panelRoot.activeSelf && !_isCompactView;
+        KillPanelSequence();
+
+        _isCompactView = false;
+        _isManualExpanded = true;
+
+        if (_compactCanvasGroup != null)
+        {
+            _compactCanvasGroup.interactable = false;
+            _compactCanvasGroup.blocksRaycasts = false;
+        }
+        if (_compactPanelRoot != null)
+        {
+            _compactPanelRoot.SetActive(false);
+        }
+
+        _panelRoot.SetActive(true);
+        _panelRect.anchoredPosition = _initialAnchoredPosition;
+        if (_panelCanvasGroup != null)
+        {
+            _panelCanvasGroup.interactable = true;
+            _panelCanvasGroup.blocksRaycasts = true;
+        }
+
+        if (wasAlreadyFullVisible)
+        {
+            _panelRect.localScale = _initialLocalScale;
+            if (_panelCanvasGroup != null)
+            {
+                _panelCanvasGroup.alpha = 1f;
+            }
+            ClearCardSelectionFocus();
+            return;
+        }
+
+        _panelRect.localScale = _initialLocalScale * _popInStartScale;
+        if (_panelCanvasGroup != null)
+        {
+            _panelCanvasGroup.alpha = _popInDuration > 0f ? 0f : 1f;
+        }
+
+        _panelSequence = DOTween.Sequence()
+            .SetUpdate(_useUnscaledTime)
+            .SetLink(gameObject);
+
+        if (_popInDuration > 0f)
+        {
+            _panelSequence.Append(
+                _panelRect.DOScale(_initialLocalScale, _popInDuration).SetEase(_popInEase));
+            if (_panelCanvasGroup != null)
+            {
+                _panelSequence.Join(_panelCanvasGroup.DOFade(1f, _popInDuration));
+            }
+        }
+        else
+        {
+            _panelRect.localScale = _initialLocalScale;
+        }
+
+        _panelSequence.OnComplete(() => _panelSequence = null);
+        ClearCardSelectionFocus();
+    }
+
+    private void CollapseToCompactPanel()
+    {
+        CacheInitialPanelTransform();
+        KillPanelSequence();
+
+        _isCompactView = true;
+        _isManualExpanded = false;
+
+        if (_panelCanvasGroup != null)
+        {
+            _panelCanvasGroup.interactable = false;
+            _panelCanvasGroup.blocksRaycasts = false;
+        }
+
+        Vector2 fullExitPos = _initialAnchoredPosition + new Vector2(0f, _fullExitOffsetY);
+        Vector3 fullExitScale = _initialLocalScale * _fullExitScale;
+        Vector2 compactStartPos = _compactInitialAnchoredPosition + new Vector2(0f, _compactEnterOffsetY);
+
+        _compactPanelRect.anchoredPosition = compactStartPos;
+        _compactPanelRect.localScale = _compactInitialLocalScale;
+        if (_compactCanvasGroup != null)
+        {
+            _compactCanvasGroup.alpha = _compactEnterDuration > 0f ? 0f : 1f;
+            _compactCanvasGroup.interactable = true;
+            _compactCanvasGroup.blocksRaycasts = true;
+        }
+
+        _panelSequence = DOTween.Sequence()
+            .SetUpdate(_useUnscaledTime)
+            .SetLink(gameObject);
+
+        if (_fullExitDuration > 0f && _panelRoot.activeSelf)
+        {
+            _panelSequence.Insert(0f,
+                _panelRect.DOAnchorPos(fullExitPos, _fullExitDuration).SetEase(_fullExitEase));
+            _panelSequence.Insert(0f,
+                _panelRect.DOScale(fullExitScale, _fullExitDuration).SetEase(_fullExitEase));
+            if (_panelCanvasGroup != null)
+            {
+                _panelSequence.Insert(0f,
+                    _panelCanvasGroup.DOFade(0f, _fullExitDuration).SetEase(Ease.InQuad));
+            }
+        }
+
+        _panelSequence.InsertCallback(Mathf.Max(0f, _fullExitDuration), () =>
+        {
+            if (_panelRoot != null)
+            {
+                _panelRoot.SetActive(false);
+            }
+        });
+
+        float compactStart = Mathf.Max(0f, _compactEnterDelay);
+        _panelSequence.InsertCallback(compactStart, () =>
+        {
+            if (_compactPanelRoot != null)
+            {
+                _compactPanelRoot.SetActive(true);
+            }
+        });
+
+        if (_compactEnterDuration > 0f)
+        {
+            _panelSequence.Insert(compactStart,
+                _compactPanelRect.DOAnchorPos(_compactInitialAnchoredPosition, _compactEnterDuration).SetEase(_compactEnterEase));
+            if (_compactCanvasGroup != null)
+            {
+                _panelSequence.Insert(compactStart,
+                    _compactCanvasGroup.DOFade(1f, _compactEnterDuration).SetEase(Ease.OutQuad));
+            }
+        }
+        else
+        {
+            _panelSequence.InsertCallback(compactStart, () =>
+            {
+                if (_compactPanelRect != null)
+                {
+                    _compactPanelRect.anchoredPosition = _compactInitialAnchoredPosition;
+                }
+                if (_compactCanvasGroup != null)
+                {
+                    _compactCanvasGroup.alpha = 1f;
+                }
+            });
+        }
+
+        _panelSequence.OnComplete(() => _panelSequence = null);
+        ClearCardSelectionFocus();
+    }
+
+    private static bool IsDetailHoldActive()
+    {
+        if (Keyboard.current != null && Keyboard.current.tabKey.isPressed)
+        {
+            return true;
+        }
+
+        var gamepad = Gamepad.current;
+        if (gamepad == null) return false;
+
+        if (gamepad is DualShockGamepad dualShock &&
+            dualShock.touchpadButton != null &&
+            dualShock.touchpadButton.isPressed)
+        {
+            return true;
+        }
+
+        var touchpadControl = gamepad.TryGetChildControl<ButtonControl>("touchpadButton");
+        return touchpadControl != null && touchpadControl.isPressed;
+    }
+
     private void Update()
     {
         if (!_isShowing || _hasSelected) return;
 
         // クリック直後やフォーカス復帰で Space が反応しないよう常にフォーカスを外す
         ClearCardSelectionFocus();
+
+        UpdateDetailHoldState();
 
         if (Keyboard.current != null)
         {
