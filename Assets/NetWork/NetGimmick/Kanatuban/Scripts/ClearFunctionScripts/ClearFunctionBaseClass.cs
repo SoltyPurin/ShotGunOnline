@@ -82,9 +82,9 @@ public class ClearFunctionBaseClass : NetworkBehaviour
             }
         }
 
-        if(_syncCandle != null)
+        if(_syncPlate != null)
         {
-            Debug.Log("初期化時に登録されたオブジェクトは" + _syncCandle.name);
+            Debug.Log("初期化時に登録されたオブジェクトは" + _syncPlate.name);
         }
     }
 
