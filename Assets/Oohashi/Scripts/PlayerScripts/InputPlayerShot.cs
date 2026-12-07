@@ -186,6 +186,8 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
     }
 
     private float _survivalChargeMultiplier = 1f;
+    private int _survivalPelletBonus = 0;
+    private float _survivalSpreadMultiplier = 1f;
     private bool _isSurvivalDowned = false;
 
     public void ReviveMethod()
@@ -197,6 +199,12 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
     public void SetSurvivalChargeSpeedMultiplier(float multiplier)
     {
         _survivalChargeMultiplier = Mathf.Max(0.2f, multiplier);
+    }
+
+    public void SetSurvivalShotVisualModifiers(int pelletBonus, float spreadMultiplier)
+    {
+        _survivalPelletBonus = Mathf.Clamp(pelletBonus, -4, 10);
+        _survivalSpreadMultiplier = Mathf.Clamp(spreadMultiplier, 0.25f, 3.0f);
     }
 
     public void SetSurvivalDowned(bool isDowned)
@@ -676,7 +684,7 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
         // 銃弾(当たり判定無し)の表示
         if (_bulletPool != null && _playerAiming != null)
         {
-            _bulletPool.ActiveBullet(_playerAiming.Direction, this.transform.position, shotCharge);
+            _bulletPool.ActiveBullet(_playerAiming.Direction, this.transform.position, shotCharge, _survivalPelletBonus, _survivalSpreadMultiplier);
         }
 
         // 発射音を確実に再生（クリティカルまたは最大チャージ時はshotSE_Largeを再生）
@@ -774,7 +782,7 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
             Vector3 dir = aimDirection.sqrMagnitude > 0.001f
                 ? aimDirection
                 : (_playerAiming != null ? _playerAiming.Direction : Vector3.right);
-            _bulletPool.ActiveBullet(dir, this.transform.position, chargeTime);
+            _bulletPool.ActiveBullet(dir, this.transform.position, chargeTime, _survivalPelletBonus, _survivalSpreadMultiplier);
         }
 
         if (_seScript != null)

@@ -266,6 +266,28 @@ public class EnemyTakeDamage : NetworkBehaviour
     }
 
     /// <summary>
+    /// サバイバルモードのスキル（死体爆破など）による範囲ダメージをサーバー権威で適用する。
+    /// </summary>
+    public virtual void ApplySurvivalSkillDamageServer(float rawDamage, ulong attackerClientId)
+    {
+        if (!IsServer || _isDead || rawDamage <= 0f) return;
+
+        ResolveAttacker(attackerClientId);
+        PlayDamageEffectsClientRpc();
+
+        int dmg = Mathf.Max(1, Mathf.RoundToInt(rawDamage));
+        _enemyHP.Value = _enemyHP.Value - dmg;
+        if (_hpUI != null) _hpUI.UpdateHP(_enemyHP.Value);
+        if (_playTheSEManager != null) _playTheSEManager.PlayEnemyDamageSound();
+
+        if (_enemyHP.Value <= 0)
+        {
+            _isDead = true;
+            StartCoroutine(DeathProtocol(1.0f));
+        }
+    }
+
+    /// <summary>
     /// ダメージを喰らったときのメソッド、ウルトと通常で挙動が変わる
     /// </summary>
     public virtual void SetTakeDamege(float chargeTime, PlayerState state)

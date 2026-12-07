@@ -57,6 +57,11 @@ public class ArmorTakeDamage : EnemyTakeDamage
             if (_playTheSEManager != null) _playTheSEManager.PlayEnemyDamageSound();
         }
 
+        if (SurvivalModeManager.Instance != null && _lastAttackerPlayer != null)
+        {
+            _damage *= SurvivalModeManager.Instance.GetPlayerAttackMultiplier(_lastAttackerPlayer);
+        }
+
         // HP更新
         _enemyHP.Value = (_enemyHP.Value - (int)_damage);
         if (_hpUI != null) _hpUI.UpdateHP(_enemyHP.Value);

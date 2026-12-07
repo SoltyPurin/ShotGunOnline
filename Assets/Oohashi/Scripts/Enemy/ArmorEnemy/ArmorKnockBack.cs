@@ -70,7 +70,7 @@ public class ArmorKnockBack : EnemyKnockBack
         else if (!isCrit && !isUlt)
         {
             float powVal = Mathf.Pow(chargeTime, _powMultiplicationValue);
-            predictedForce = Mathf.Lerp(_minBlowAwayValue, powVal, _t);
+            predictedForce = Mathf.Lerp(_minBlowAwayValue, powVal, _t) * ResolveSurvivalKnockbackMultiplier(true);
         }
 
         _enemyMove.OnKnockBackPredicted(blowDir, predictedForce, _decelerationValue);
@@ -112,7 +112,7 @@ public class ArmorKnockBack : EnemyKnockBack
         else
         {
             _powValue = Mathf.Pow(chargeTime, _powMultiplicationValue);
-            _force = Mathf.Lerp(_minBlowAwayValue, _powValue, _t);
+            _force = Mathf.Lerp(_minBlowAwayValue, _powValue, _t) * ResolveSurvivalKnockbackMultiplier(false);
 
             if (_trenble != null)
             {

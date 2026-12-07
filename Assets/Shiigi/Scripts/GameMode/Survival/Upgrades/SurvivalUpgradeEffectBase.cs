@@ -55,24 +55,32 @@ public readonly struct SurvivalUpgradeContext
     public IReadOnlyList<SurvivalPlayerState> AllPlayerStates { get; }
 
     private readonly Action<ulong> _notifyHealthChanged;
+    private readonly Action _markStatesDirty;
 
     public SurvivalUpgradeContext(
         ulong targetClientId,
         SurvivalPlayerState targetState,
         SurvivalPlayerAgent targetAgent,
         IReadOnlyList<SurvivalPlayerState> allPlayerStates,
-        Action<ulong> notifyHealthChanged)
+        Action<ulong> notifyHealthChanged,
+        Action markStatesDirty = null)
     {
         TargetClientId = targetClientId;
         TargetState = targetState;
         TargetAgent = targetAgent;
         AllPlayerStates = allPlayerStates;
         _notifyHealthChanged = notifyHealthChanged;
+        _markStatesDirty = markStatesDirty;
     }
 
     public void NotifyHealthChanged(ulong clientId)
     {
         _notifyHealthChanged?.Invoke(clientId);
+    }
+
+    public void MarkStatesDirty()
+    {
+        _markStatesDirty?.Invoke();
     }
 }
 

@@ -39,6 +39,20 @@ public class ShootRange : MonoBehaviour
         get { return _maxAngle; }
     }
 
+    private float _survivalSpreadMultiplier = 1f;
+    private float _survivalRangeMultiplier = 1f;
+
+    public float EffectiveMinRange => _minRange * _survivalRangeMultiplier;
+    public float EffectiveMaxRange => _maxRange * _survivalRangeMultiplier;
+    public float EffectiveMinAngle => Mathf.Clamp(_minAngle * _survivalSpreadMultiplier, 4f, 150f);
+    public float EffectiveMaxAngle => Mathf.Clamp((_originMaxAngle > 0f ? _originMaxAngle : _maxAngle) * _survivalSpreadMultiplier, 8f, 165f);
+
+    public void SetSurvivalShotModifiers(float spreadMultiplier, float rangeMultiplier)
+    {
+        _survivalSpreadMultiplier = Mathf.Clamp(spreadMultiplier, 0.25f, 3.0f);
+        _survivalRangeMultiplier = Mathf.Clamp(rangeMultiplier, 0.4f, 2.5f);
+    }
+
     private float _originMaxAngle = default;
     //表示用に返す最大角度
     private float _viewMaxAngle = default;
@@ -114,13 +128,15 @@ public class ShootRange : MonoBehaviour
         //チャージ時間を2で割ってそれを0か1で補正値を代入
         _t = Mathf.Clamp01(chargeTime / 2f);
         //射程距離をLerpで変更する
-        _range = Mathf.Lerp(_minRange, _maxRange, _t);
+        _range = Mathf.Lerp(EffectiveMinRange, EffectiveMaxRange, _t);
+        float minAngle = EffectiveMinAngle;
+        float maxAngle = EffectiveMaxAngle;
         //float halfAngleRad = Mathf.Deg2Rad * (_maxAngle / 2);
         if (chargeTime < MAX_CHARGETIME)
         {
             _didSwingStart = false;
             //チャージ2秒未満の場合は最大角度から最低角度まで下げていく
-            _viewMaxAngle = Mathf.Lerp(_originMaxAngle, _minAngle, _t) ;
+            _viewMaxAngle = Mathf.Lerp(maxAngle, minAngle, _t);
             //_viewMaxAngle = _maxAngle;
         }
         else
@@ -133,7 +149,7 @@ public class ShootRange : MonoBehaviour
 
             float elapsed = Time.time - _swingStartTime;
 
-            _viewMaxAngle = _minAngle + Mathf.PingPong(elapsed * _swingTime, _swingWidth);
+            _viewMaxAngle = Mathf.Clamp(minAngle + Mathf.PingPong(elapsed * _swingTime, _swingWidth), 4f, 165f);
         }
         //半分の角度の値を度からラジアンに変換して渡す
         //当たり判定の横幅を設定

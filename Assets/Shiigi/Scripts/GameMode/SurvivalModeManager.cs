@@ -29,6 +29,7 @@ public class SurvivalModeManager : MonoBehaviour
     private const string WorldEventMsg = "SurvivalWorldEvent";
     private const string BonusUpgradeMsg = "SurvivalBonusUpgrade";
     private const string RequestRerollMsg = "SurvivalRequestReroll";
+    private const string SkillVfxMsg = "SurvivalSkillVfx";
     private const float AllDeadTransitionDelaySeconds = 4.5f;
 
     private readonly struct PendingUpgradePrompt
@@ -382,14 +383,27 @@ public class SurvivalModeManager : MonoBehaviour
         if (attackerObject.TryGetComponent<SurvivalPlayerAgent>(out var agent))
         {
             var state = GetPlayerState(agent.OwnerClientId);
-            if (state != null) return state.Upgrades.AttackMultiplier;
+            if (state != null) return state.EffectiveAttackMultiplier;
         }
         else if (attackerObject.TryGetComponent<NetworkObject>(out var netObj))
         {
             var state = GetPlayerState(netObj.OwnerClientId);
-            if (state != null) return state.Upgrades.AttackMultiplier;
+            if (state != null) return state.EffectiveAttackMultiplier;
         }
         return 1f;
+    }
+
+    public float GetPlayerKnockbackMultiplier(ulong clientId)
+    {
+        var state = GetPlayerState(clientId);
+        return state != null ? Mathf.Max(0.1f, state.Upgrades.KnockbackMultiplier) : 1f;
+    }
+
+    public float GetLocalPlayerKnockbackMultiplier()
+    {
+        var localAgent = SurvivalPlayerAgent.FindLocalAgent();
+        if (localAgent == null) return 1f;
+        return GetPlayerKnockbackMultiplier(localAgent.OwnerClientId);
     }
 
     public void RecordPlayerKillServer(
@@ -644,6 +658,14 @@ public class SurvivalModeManager : MonoBehaviour
                 _eventDirector.TickServer(Time.deltaTime, _eventCatalog, _eventContext);
             }
 
+            foreach (var kv in _playerStates)
+            {
+                if (kv.Value != null && kv.Value.TickBuffs(Time.deltaTime))
+                {
+                    _playerStatesDirty = true;
+                }
+            }
+
             if (Time.unscaledTime - _lastSyncSendTime >= 0.25f)
             {
                 BroadcastSyncState();
@@ -663,6 +685,16 @@ public class SurvivalModeManager : MonoBehaviour
             if (!_isSpawnerPaused && !_isWaitingForStartBanner)
             {
                 _popRemainingSeconds = Mathf.Max(0f, _popRemainingSeconds - Time.deltaTime);
+            }
+
+            var localAgent = SurvivalPlayerAgent.FindLocalAgent();
+            if (localAgent != null)
+            {
+                var localState = GetPlayerState(localAgent.OwnerClientId);
+                if (localState != null && localState.TickBuffs(Time.deltaTime))
+                {
+                    ApplyAgentStateLocal(localAgent.OwnerClientId, localState);
+                }
             }
         }
 
@@ -741,7 +773,8 @@ public class SurvivalModeManager : MonoBehaviour
             targetState,
             targetAgent,
             _allStatesBuffer,
-            NotifyPlayerHealthChangedServer);
+            NotifyPlayerHealthChangedServer,
+            () => { _playerStatesDirty = true; });
     }
 
     private void ApplyPlayerUpgradeIndexServer(ulong clientId, int upgradeIndex)
@@ -756,6 +789,11 @@ public class SurvivalModeManager : MonoBehaviour
             var nullableCtx = BuildUpgradeContextForPlayerServer(clientId);
             if (!nullableCtx.HasValue) return;
             var context = nullableCtx.Value;
+
+            if (!effect.CanOffer(upgradeIndex, context.TargetState, context.TargetState.OwnedUpgradeStacks, _upgradeCatalog))
+            {
+                return;
+            }
 
             context.TargetState.RecordUpgradeStack(upgradeIndex);
             effect.Apply(context);
@@ -835,6 +873,7 @@ public class SurvivalModeManager : MonoBehaviour
         var state = EnsurePlayerState(collectorClientId);
         if (state.Heal(_healOrbAmount))
         {
+            ApplyAgentStateLocal(collectorClientId, state);
             OnPlayerHealthChanged?.Invoke(collectorClientId, state.CurrentHp, state.MaxHp);
             OnPlayerStatesChanged?.Invoke();
             BroadcastPlayerStates();
@@ -1150,6 +1189,12 @@ public class SurvivalModeManager : MonoBehaviour
         }
         else
         {
+            var localAgent = SurvivalPlayerAgent.FindLocalAgent();
+            if (localAgent != null)
+            {
+                var localState = GetPlayerState(localAgent.OwnerClientId);
+                localState?.RecordUpgradeStack(upgradeIndex);
+            }
             SendRequestUpgradeToServer(upgradeIndex);
         }
 
@@ -1329,6 +1374,7 @@ public class SurvivalModeManager : MonoBehaviour
         nm.CustomMessagingManager.RegisterNamedMessageHandler(WorldEventMsg, OnWorldEventReceived);
         nm.CustomMessagingManager.RegisterNamedMessageHandler(BonusUpgradeMsg, OnBonusUpgradeReceived);
         nm.CustomMessagingManager.RegisterNamedMessageHandler(RequestRerollMsg, OnRequestRerollReceived);
+        nm.CustomMessagingManager.RegisterNamedMessageHandler(SkillVfxMsg, OnSkillVfxReceived);
         _messagingRegistered = true;
     }
 
@@ -1355,6 +1401,7 @@ public class SurvivalModeManager : MonoBehaviour
         nm.CustomMessagingManager.UnregisterNamedMessageHandler(WorldEventMsg);
         nm.CustomMessagingManager.UnregisterNamedMessageHandler(BonusUpgradeMsg);
         nm.CustomMessagingManager.UnregisterNamedMessageHandler(RequestRerollMsg);
+        nm.CustomMessagingManager.UnregisterNamedMessageHandler(SkillVfxMsg);
     }
 
     private void BroadcastSyncState()
@@ -1877,6 +1924,87 @@ public class SurvivalModeManager : MonoBehaviour
         SurvivalWorldEventSnapshot snapshot = SurvivalWorldEventSnapshot.ReadFrom(reader);
         _eventDirector.ApplySnapshotLocal(in snapshot, _eventCatalog);
         OnWorldEventSnapshotUpdated?.Invoke(snapshot);
+    }
+
+    private readonly HashSet<GameObject> _skillExplosionHitBuffer = new HashSet<GameObject>();
+
+    /// <summary>
+    /// 死体爆破などのスキル範囲爆発をサーバー権威で実行し、全クライアントへ爆風VFXを同期する。
+    /// </summary>
+    public void TriggerSkillExplosionServer(
+        Vector3 position,
+        float radius,
+        float rawDamage,
+        ulong attackerClientId,
+        GameObject ignoreObject = null)
+    {
+        if (!IsServerAuthority || !_isGameActive || _hasTriggeredAllDeadEnd) return;
+        float safeRadius = Mathf.Max(0.5f, radius);
+
+        PlaySkillExplosionVfxLocal(position, safeRadius);
+        BroadcastSkillExplosionVfx(position, safeRadius);
+
+        Collider2D[] hits = Physics2D.OverlapCircleAll(position, safeRadius);
+        _skillExplosionHitBuffer.Clear();
+
+        for (int i = 0; i < hits.Length; i++)
+        {
+            Collider2D col = hits[i];
+            if (col == null) continue;
+
+            NetworkObject netObj = col.GetComponentInParent<NetworkObject>();
+            GameObject targetGo = netObj != null ? netObj.gameObject : col.gameObject;
+            if (targetGo == null || targetGo == ignoreObject) continue;
+            if (targetGo.CompareTag("Player")) continue;
+            if (!_skillExplosionHitBuffer.Add(targetGo)) continue;
+
+            EnemyTakeDamage takeDamage = targetGo.GetComponent<EnemyTakeDamage>();
+            if (takeDamage == null || takeDamage.IsDead) continue;
+
+            if (targetGo.TryGetComponent<EnemyKnockBack>(out var knockBack))
+            {
+                knockBack.SetDirectionAndForce((Vector2)position, 1.3f, false, false);
+            }
+            takeDamage.ApplySurvivalSkillDamageServer(rawDamage, attackerClientId);
+        }
+    }
+
+    private void BroadcastSkillExplosionVfx(Vector3 position, float radius)
+    {
+        var nm = NetworkManager.Singleton;
+        if (nm == null || !nm.IsServer || nm.CustomMessagingManager == null) return;
+
+        using var writer = new FastBufferWriter(24, Unity.Collections.Allocator.Temp);
+        writer.WriteValueSafe(position);
+        writer.WriteValueSafe(radius);
+        SendToNonHostClients(nm, SkillVfxMsg, writer);
+    }
+
+    private void OnSkillVfxReceived(ulong senderId, FastBufferReader reader)
+    {
+        var nm = NetworkManager.Singleton;
+        if (nm != null && nm.IsServer) return;
+
+        reader.ReadValueSafe(out Vector3 position);
+        reader.ReadValueSafe(out float radius);
+        PlaySkillExplosionVfxLocal(position, radius);
+    }
+
+    private void PlaySkillExplosionVfxLocal(Vector3 position, float radius)
+    {
+        SurvivalExplosionRingVfx.Spawn(position, radius);
+
+        GameObject effectObj = GameObject.FindWithTag("EffectManager");
+        if (effectObj != null && effectObj.TryGetComponent<PlayTheBombEffect>(out var bombEffect))
+        {
+            bombEffect.BombEffect(position);
+        }
+
+        GameObject seObj = GameObject.FindWithTag("SEManager");
+        if (seObj != null && seObj.TryGetComponent<SEManager>(out var seManager))
+        {
+            seManager.PlayBombSound();
+        }
     }
     #endregion
 

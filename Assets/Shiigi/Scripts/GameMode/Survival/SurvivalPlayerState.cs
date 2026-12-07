@@ -17,8 +17,12 @@ public struct SurvivalPlayerUpgrades
     public float SoulCollectRadiusMultiplier;
     public float KnockbackMultiplier;
     public float ShotSpreadMultiplier;
+    public float ShotRangeMultiplier;
     public int PelletBonus;
     public bool IsPiercingShot;
+    public float LowHpThreshold01;
+    public float LowHpAttackBonus;
+    public float LowHpChargeBonus;
 
     public static SurvivalPlayerUpgrades Default => new SurvivalPlayerUpgrades
     {
@@ -30,8 +34,12 @@ public struct SurvivalPlayerUpgrades
         SoulCollectRadiusMultiplier = 1f,
         KnockbackMultiplier = 1f,
         ShotSpreadMultiplier = 1f,
+        ShotRangeMultiplier = 1f,
         PelletBonus = 0,
         IsPiercingShot = false,
+        LowHpThreshold01 = 0.5f,
+        LowHpAttackBonus = 0f,
+        LowHpChargeBonus = 0f,
     };
 
     public void ApplyUpgrade(SurvivalUpgradeKind kind, ref int maxHp, ref int currentHp, bool isIncapacitated)
@@ -106,8 +114,38 @@ public class SurvivalPlayerState
     public SurvivalPlayerUpgrades Upgrades;
     public SurvivalPlayerStats Stats;
 
+    // --- 時限バフ（永続倍率を汚染せず、切れたら元に戻る） ---
+    public float TimedMoveSpeedBonus { get; private set; }
+    public float TimedMoveSpeedRemaining { get; private set; }
+    public float TimedAttackBonus { get; private set; }
+    public float TimedAttackRemaining { get; private set; }
+
     public IReadOnlyDictionary<int, int> OwnedUpgradeStacks => _ownedUpgradeStacks;
     public bool IsIncapacitated => IsDead || IsDowned;
+
+    public bool IsLowHpActive =>
+        !IsIncapacitated &&
+        MaxHp > 0 &&
+        ((float)CurrentHp / MaxHp) <= Mathf.Clamp(Upgrades.LowHpThreshold01, 0.1f, 0.9f);
+
+    public float EffectiveAttackMultiplier =>
+        Mathf.Max(
+            0.1f,
+            Upgrades.AttackMultiplier +
+            (TimedAttackRemaining > 0f ? TimedAttackBonus : 0f) +
+            (IsLowHpActive ? Upgrades.LowHpAttackBonus : 0f));
+
+    public float EffectiveChargeSpeedMultiplier =>
+        Mathf.Max(
+            0.2f,
+            Upgrades.ChargeSpeedMultiplier +
+            (IsLowHpActive ? Upgrades.LowHpChargeBonus : 0f));
+
+    public float EffectiveMoveSpeedMultiplier =>
+        Mathf.Max(
+            0.2f,
+            Upgrades.MoveSpeedMultiplier +
+            (TimedMoveSpeedRemaining > 0f ? TimedMoveSpeedBonus : 0f));
 
     public SurvivalPlayerState(ulong clientId, int maxHp, float bleedoutSeconds, int baseExpToNextLevel = 5, int initialRerollTokens = 2)
     {
@@ -129,7 +167,55 @@ public class SurvivalPlayerState
         RerollTokens = Mathf.Max(0, initialRerollTokens);
         Upgrades = SurvivalPlayerUpgrades.Default;
         Stats = default;
+        TimedMoveSpeedBonus = 0f;
+        TimedMoveSpeedRemaining = 0f;
+        TimedAttackBonus = 0f;
+        TimedAttackRemaining = 0f;
         _ownedUpgradeStacks.Clear();
+    }
+
+    public void ApplyTimedMoveSpeedBuff(float bonusAdd, float durationSeconds)
+    {
+        if (bonusAdd <= 0f || durationSeconds <= 0f) return;
+        TimedMoveSpeedBonus = Mathf.Max(TimedMoveSpeedBonus, bonusAdd);
+        TimedMoveSpeedRemaining = Mathf.Max(TimedMoveSpeedRemaining, durationSeconds);
+    }
+
+    public void ApplyTimedAttackBuff(float bonusAdd, float durationSeconds)
+    {
+        if (bonusAdd <= 0f || durationSeconds <= 0f) return;
+        TimedAttackBonus = Mathf.Max(TimedAttackBonus, bonusAdd);
+        TimedAttackRemaining = Mathf.Max(TimedAttackRemaining, durationSeconds);
+    }
+
+    public bool TickBuffs(float dt)
+    {
+        if (dt <= 0f) return false;
+        bool expired = false;
+
+        if (TimedMoveSpeedRemaining > 0f)
+        {
+            TimedMoveSpeedRemaining -= dt;
+            if (TimedMoveSpeedRemaining <= 0f)
+            {
+                TimedMoveSpeedRemaining = 0f;
+                TimedMoveSpeedBonus = 0f;
+                expired = true;
+            }
+        }
+
+        if (TimedAttackRemaining > 0f)
+        {
+            TimedAttackRemaining -= dt;
+            if (TimedAttackRemaining <= 0f)
+            {
+                TimedAttackRemaining = 0f;
+                TimedAttackBonus = 0f;
+                expired = true;
+            }
+        }
+
+        return expired;
     }
 
     public int GetUpgradeStack(int catalogIndex)
@@ -209,7 +295,7 @@ public class SurvivalPlayerState
     public int EstimateSerializedBytes()
     {
         int stackEntries = Mathf.Min(MaxSyncedUpgradeEntries, _ownedUpgradeStacks.Count);
-        return 128 + stackEntries * 8;
+        return 168 + stackEntries * 8;
     }
 
     public void WriteTo(FastBufferWriter writer)
@@ -229,8 +315,16 @@ public class SurvivalPlayerState
         writer.WriteValueSafe(Upgrades.SoulCollectRadiusMultiplier);
         writer.WriteValueSafe(Upgrades.KnockbackMultiplier);
         writer.WriteValueSafe(Upgrades.ShotSpreadMultiplier);
+        writer.WriteValueSafe(Upgrades.ShotRangeMultiplier);
         writer.WriteValueSafe(Upgrades.PelletBonus);
         writer.WriteValueSafe(Upgrades.IsPiercingShot);
+        writer.WriteValueSafe(Upgrades.LowHpThreshold01);
+        writer.WriteValueSafe(Upgrades.LowHpAttackBonus);
+        writer.WriteValueSafe(Upgrades.LowHpChargeBonus);
+        writer.WriteValueSafe(TimedMoveSpeedBonus);
+        writer.WriteValueSafe(TimedMoveSpeedRemaining);
+        writer.WriteValueSafe(TimedAttackBonus);
+        writer.WriteValueSafe(TimedAttackRemaining);
         writer.WriteValueSafe(Stats.Kills);
         writer.WriteValueSafe(Stats.Revives);
         writer.WriteValueSafe(Stats.DamageTaken);
@@ -269,8 +363,16 @@ public class SurvivalPlayerState
         reader.ReadValueSafe(out float soulRadiusMul);
         reader.ReadValueSafe(out float knockbackMul);
         reader.ReadValueSafe(out float shotSpreadMul);
+        reader.ReadValueSafe(out float shotRangeMul);
         reader.ReadValueSafe(out int pelletBonus);
         reader.ReadValueSafe(out bool isPiercing);
+        reader.ReadValueSafe(out float lowHpThreshold01);
+        reader.ReadValueSafe(out float lowHpAttackBonus);
+        reader.ReadValueSafe(out float lowHpChargeBonus);
+        reader.ReadValueSafe(out float timedMoveBonus);
+        reader.ReadValueSafe(out float timedMoveRemaining);
+        reader.ReadValueSafe(out float timedAtkBonus);
+        reader.ReadValueSafe(out float timedAtkRemaining);
         reader.ReadValueSafe(out int kills);
         reader.ReadValueSafe(out int revives);
         reader.ReadValueSafe(out int damageTaken);
@@ -296,8 +398,16 @@ public class SurvivalPlayerState
         Upgrades.SoulCollectRadiusMultiplier = Mathf.Max(0.2f, soulRadiusMul);
         Upgrades.KnockbackMultiplier = Mathf.Max(0.1f, knockbackMul);
         Upgrades.ShotSpreadMultiplier = Mathf.Max(0.1f, shotSpreadMul);
+        Upgrades.ShotRangeMultiplier = Mathf.Clamp(shotRangeMul, 0.4f, 2.5f);
         Upgrades.PelletBonus = pelletBonus;
         Upgrades.IsPiercingShot = isPiercing;
+        Upgrades.LowHpThreshold01 = Mathf.Clamp(lowHpThreshold01, 0.1f, 0.9f);
+        Upgrades.LowHpAttackBonus = Mathf.Max(0f, lowHpAttackBonus);
+        Upgrades.LowHpChargeBonus = Mathf.Max(0f, lowHpChargeBonus);
+        TimedMoveSpeedBonus = Mathf.Max(0f, timedMoveBonus);
+        TimedMoveSpeedRemaining = Mathf.Max(0f, timedMoveRemaining);
+        TimedAttackBonus = Mathf.Max(0f, timedAtkBonus);
+        TimedAttackRemaining = Mathf.Max(0f, timedAtkRemaining);
         Stats.Kills = kills;
         Stats.Revives = revives;
         Stats.DamageTaken = damageTaken;

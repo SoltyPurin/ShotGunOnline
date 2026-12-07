@@ -130,9 +130,9 @@ public class ShootShape : Unity.Netcode.NetworkBehaviour
         //現在のチャージ時間を割って0,1で出力、補正値とする
         float t = Mathf.Clamp01(_playerShot.ChargeValue / 2f);
         //射程距離を代入
-        float radius = Mathf.Lerp(_shootRange.MinRange, _shootRange.MaxRange, t);
+        float radius = Mathf.Lerp(_shootRange.EffectiveMinRange, _shootRange.EffectiveMaxRange, t);
         //現在の最大角度を代入
-        float maxAngle = Mathf.Lerp(_shootRange.MaxAngle, _shootRange.MinAngle, t);
+        float maxAngle = Mathf.Lerp(_shootRange.EffectiveMaxAngle, _shootRange.EffectiveMinAngle, t);
         //最大チャージではないかのフラグ
         bool isNotMaxCharge = (_playerShot.ChargeValue<  2);
         if (isNotMaxCharge)

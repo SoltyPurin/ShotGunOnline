@@ -149,7 +149,29 @@ public class BossHP : EnemyTakeDamage
         BossTakeDamageEffectClientRpc();
 
         float damage = (state == PlayerState.Ultimate) ? _ultMultiplier : Mathf.Max(chargeTime * _damageMultiplier, _minDamage);
+        if (state != PlayerState.Ultimate && SurvivalModeManager.Instance != null && _lastAttackerPlayer != null)
+        {
+            damage *= SurvivalModeManager.Instance.GetPlayerAttackMultiplier(_lastAttackerPlayer);
+        }
         _enemyHP.Value = (_enemyHP.Value - (int)damage);
+
+        if (_enemyHP.Value <= 0)
+        {
+            DeadBossProcess(true);
+        }
+    }
+
+    public override void ApplySurvivalSkillDamageServer(float rawDamage, ulong attackerClientId)
+    {
+        if (!IsServer || _isDead || _isInvincible || rawDamage <= 0f) return;
+
+        ResolveAttacker(attackerClientId);
+        BossTakeDamageEffectClientRpc();
+
+        int dmg = Mathf.Max(1, Mathf.RoundToInt(rawDamage));
+        _enemyHP.Value = _enemyHP.Value - dmg;
+        if (_hpUI != null) _hpUI.UpdateHP(_enemyHP.Value);
+        if (_playTheSEManager != null) _playTheSEManager.PlayEnemyDamageSound();
 
         if (_enemyHP.Value <= 0)
         {
@@ -252,6 +274,14 @@ public class BossHP : EnemyTakeDamage
         }
         DeathObjectClientRpc();
         GetComponent<BossStateManagement>().SetBossState(BossStateManagement.BossState.Death);
+
+        if (IsServer && SurvivalModeManager.Instance != null)
+        {
+            GameObject attacker = _lastAttackerPlayer != null ? _lastAttackerPlayer : GetTargetPlayer();
+            SurvivalModeManager.Instance.RecordPlayerKillServer(attacker, gameObject, transform.position, EnemyType.Boss);
+            SurvivalModeManager.Instance.SpawnExpSoulServer(transform.position, EnemyType.Boss);
+        }
+
         FreezeWatchdogLogger.Checkpoint("BossHP.DeathProtocol: Despawn 直前");
         // ネットワークオブジェクトの場合は Despawn、ローカルの場合は Destroy
         if (NetworkObject != null && NetworkObject.IsSpawned)

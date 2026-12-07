@@ -125,8 +125,11 @@ public interface ISurvivalCombatListener
 /// </summary>
 public class SurvivalCombatEventBus
 {
+    private const int MaxDispatchDepth = 4;
+
     private readonly List<ISurvivalCombatListener> _listeners = new List<ISurvivalCombatListener>(8);
-    private readonly List<ISurvivalCombatListener> _dispatchSnapshot = new List<ISurvivalCombatListener>(8);
+    private readonly List<ISurvivalCombatListener>[] _dispatchSnapshots = CreateSnapshotBuffers();
+    private int _dispatchDepth;
 
     public event Action<SurvivalKillEvent> EnemyKilledServer;
     public event Action<SurvivalShotEvent> ShotFiredServer;
@@ -134,10 +137,24 @@ public class SurvivalCombatEventBus
     public event Action<SurvivalSoulCollectEvent> SoulCollectedServer;
     public event Action<SurvivalReviveEvent> PlayerRevivedServer;
 
+    private static List<ISurvivalCombatListener>[] CreateSnapshotBuffers()
+    {
+        var buffers = new List<ISurvivalCombatListener>[MaxDispatchDepth];
+        for (int i = 0; i < MaxDispatchDepth; i++)
+        {
+            buffers[i] = new List<ISurvivalCombatListener>(8);
+        }
+        return buffers;
+    }
+
     public void Reset()
     {
         _listeners.Clear();
-        _dispatchSnapshot.Clear();
+        _dispatchDepth = 0;
+        for (int i = 0; i < _dispatchSnapshots.Length; i++)
+        {
+            _dispatchSnapshots[i].Clear();
+        }
     }
 
     public void RegisterListener(ISurvivalCombatListener listener)
@@ -157,19 +174,29 @@ public class SurvivalCombatEventBus
         SurvivalUpgradeCatalogConfig catalog,
         Func<ulong, SurvivalUpgradeContext?> contextFactory)
     {
-        DispatchUpgradeHooksForPlayer(
-            ev.KillerClientId,
-            catalog,
-            contextFactory,
-            (effect, ctx, stacks, payload) => effect.OnOwnerKilledEnemyServer(ctx, stacks, in payload),
-            in ev);
-
-        CopyListenersForDispatch();
-        for (int i = 0; i < _dispatchSnapshot.Count; i++)
+        if (_dispatchDepth >= MaxDispatchDepth) return;
+        int depthIndex = _dispatchDepth++;
+        try
         {
-            _dispatchSnapshot[i]?.OnEnemyKilledServer(in ev);
+            DispatchUpgradeHooksForPlayer(
+                ev.KillerClientId,
+                catalog,
+                contextFactory,
+                (effect, ctx, stacks, payload) => effect.OnOwnerKilledEnemyServer(ctx, stacks, in payload),
+                in ev);
+
+            var snapshot = CopyListenersForDispatch(depthIndex);
+            for (int i = 0; i < snapshot.Count; i++)
+            {
+                snapshot[i]?.OnEnemyKilledServer(in ev);
+            }
+            EnemyKilledServer?.Invoke(ev);
         }
-        EnemyKilledServer?.Invoke(ev);
+        finally
+        {
+            _dispatchSnapshots[depthIndex].Clear();
+            _dispatchDepth--;
+        }
     }
 
     public void PublishShotFiredServer(
@@ -177,19 +204,29 @@ public class SurvivalCombatEventBus
         SurvivalUpgradeCatalogConfig catalog,
         Func<ulong, SurvivalUpgradeContext?> contextFactory)
     {
-        DispatchUpgradeHooksForPlayer(
-            ev.ShooterClientId,
-            catalog,
-            contextFactory,
-            (effect, ctx, stacks, payload) => effect.OnOwnerShotFiredServer(ctx, stacks, in payload),
-            in ev);
-
-        CopyListenersForDispatch();
-        for (int i = 0; i < _dispatchSnapshot.Count; i++)
+        if (_dispatchDepth >= MaxDispatchDepth) return;
+        int depthIndex = _dispatchDepth++;
+        try
         {
-            _dispatchSnapshot[i]?.OnShotFiredServer(in ev);
+            DispatchUpgradeHooksForPlayer(
+                ev.ShooterClientId,
+                catalog,
+                contextFactory,
+                (effect, ctx, stacks, payload) => effect.OnOwnerShotFiredServer(ctx, stacks, in payload),
+                in ev);
+
+            var snapshot = CopyListenersForDispatch(depthIndex);
+            for (int i = 0; i < snapshot.Count; i++)
+            {
+                snapshot[i]?.OnShotFiredServer(in ev);
+            }
+            ShotFiredServer?.Invoke(ev);
         }
-        ShotFiredServer?.Invoke(ev);
+        finally
+        {
+            _dispatchSnapshots[depthIndex].Clear();
+            _dispatchDepth--;
+        }
     }
 
     public void PublishPlayerDamagedServer(
@@ -197,19 +234,29 @@ public class SurvivalCombatEventBus
         SurvivalUpgradeCatalogConfig catalog,
         Func<ulong, SurvivalUpgradeContext?> contextFactory)
     {
-        DispatchUpgradeHooksForPlayer(
-            ev.VictimClientId,
-            catalog,
-            contextFactory,
-            (effect, ctx, stacks, payload) => effect.OnOwnerDamagedServer(ctx, stacks, in payload),
-            in ev);
-
-        CopyListenersForDispatch();
-        for (int i = 0; i < _dispatchSnapshot.Count; i++)
+        if (_dispatchDepth >= MaxDispatchDepth) return;
+        int depthIndex = _dispatchDepth++;
+        try
         {
-            _dispatchSnapshot[i]?.OnPlayerDamagedServer(in ev);
+            DispatchUpgradeHooksForPlayer(
+                ev.VictimClientId,
+                catalog,
+                contextFactory,
+                (effect, ctx, stacks, payload) => effect.OnOwnerDamagedServer(ctx, stacks, in payload),
+                in ev);
+
+            var snapshot = CopyListenersForDispatch(depthIndex);
+            for (int i = 0; i < snapshot.Count; i++)
+            {
+                snapshot[i]?.OnPlayerDamagedServer(in ev);
+            }
+            PlayerDamagedServer?.Invoke(ev);
         }
-        PlayerDamagedServer?.Invoke(ev);
+        finally
+        {
+            _dispatchSnapshots[depthIndex].Clear();
+            _dispatchDepth--;
+        }
     }
 
     public void PublishSoulCollectedServer(
@@ -217,19 +264,29 @@ public class SurvivalCombatEventBus
         SurvivalUpgradeCatalogConfig catalog,
         Func<ulong, SurvivalUpgradeContext?> contextFactory)
     {
-        DispatchUpgradeHooksForPlayer(
-            ev.CollectorClientId,
-            catalog,
-            contextFactory,
-            (effect, ctx, stacks, payload) => effect.OnOwnerCollectedSoulServer(ctx, stacks, in payload),
-            in ev);
-
-        CopyListenersForDispatch();
-        for (int i = 0; i < _dispatchSnapshot.Count; i++)
+        if (_dispatchDepth >= MaxDispatchDepth) return;
+        int depthIndex = _dispatchDepth++;
+        try
         {
-            _dispatchSnapshot[i]?.OnSoulCollectedServer(in ev);
+            DispatchUpgradeHooksForPlayer(
+                ev.CollectorClientId,
+                catalog,
+                contextFactory,
+                (effect, ctx, stacks, payload) => effect.OnOwnerCollectedSoulServer(ctx, stacks, in payload),
+                in ev);
+
+            var snapshot = CopyListenersForDispatch(depthIndex);
+            for (int i = 0; i < snapshot.Count; i++)
+            {
+                snapshot[i]?.OnSoulCollectedServer(in ev);
+            }
+            SoulCollectedServer?.Invoke(ev);
         }
-        SoulCollectedServer?.Invoke(ev);
+        finally
+        {
+            _dispatchSnapshots[depthIndex].Clear();
+            _dispatchDepth--;
+        }
     }
 
     public void PublishPlayerRevivedServer(
@@ -239,35 +296,45 @@ public class SurvivalCombatEventBus
         SurvivalUpgradeCatalogConfig catalog,
         Func<ulong, SurvivalUpgradeContext?> contextFactory)
     {
-        // 蘇生完了範囲内にいる生存中の味方を「蘇生貢献者」としてパッシブフックを起動する
-        if (activeAgents != null && catalog != null && contextFactory != null)
+        if (_dispatchDepth >= MaxDispatchDepth) return;
+        int depthIndex = _dispatchDepth++;
+        try
         {
-            float radiusSqr = Mathf.Max(0.5f, reviveRadius * 1.25f);
-            radiusSqr *= radiusSqr;
-
-            for (int i = 0; i < activeAgents.Count; i++)
+            // 蘇生完了範囲内にいる生存中の味方を「蘇生貢献者」としてパッシブフックを起動する
+            if (activeAgents != null && catalog != null && contextFactory != null)
             {
-                var agent = activeAgents[i];
-                if (agent == null || agent.OwnerClientId == ev.RevivedClientId) continue;
+                float radiusSqr = Mathf.Max(0.5f, reviveRadius * 1.25f);
+                radiusSqr *= radiusSqr;
 
-                Vector2 diff = (Vector2)agent.transform.position - (Vector2)ev.Position;
-                if (diff.sqrMagnitude > radiusSqr) continue;
+                for (int i = 0; i < activeAgents.Count; i++)
+                {
+                    var agent = activeAgents[i];
+                    if (agent == null || agent.OwnerClientId == ev.RevivedClientId) continue;
 
-                DispatchUpgradeHooksForPlayer(
-                    agent.OwnerClientId,
-                    catalog,
-                    contextFactory,
-                    (effect, ctx, stacks, payload) => effect.OnOwnerRevivedAllyServer(ctx, stacks, in payload),
-                    in ev);
+                    Vector2 diff = (Vector2)agent.transform.position - (Vector2)ev.Position;
+                    if (diff.sqrMagnitude > radiusSqr) continue;
+
+                    DispatchUpgradeHooksForPlayer(
+                        agent.OwnerClientId,
+                        catalog,
+                        contextFactory,
+                        (effect, ctx, stacks, payload) => effect.OnOwnerRevivedAllyServer(ctx, stacks, in payload),
+                        in ev);
+                }
             }
-        }
 
-        CopyListenersForDispatch();
-        for (int i = 0; i < _dispatchSnapshot.Count; i++)
-        {
-            _dispatchSnapshot[i]?.OnPlayerRevivedServer(in ev);
+            var snapshot = CopyListenersForDispatch(depthIndex);
+            for (int i = 0; i < snapshot.Count; i++)
+            {
+                snapshot[i]?.OnPlayerRevivedServer(in ev);
+            }
+            PlayerRevivedServer?.Invoke(ev);
         }
-        PlayerRevivedServer?.Invoke(ev);
+        finally
+        {
+            _dispatchSnapshots[depthIndex].Clear();
+            _dispatchDepth--;
+        }
     }
 
     private delegate void UpgradeHookInvoker<TPayload>(
@@ -300,15 +367,17 @@ public class SurvivalCombatEventBus
         }
     }
 
-    private void CopyListenersForDispatch()
+    private List<ISurvivalCombatListener> CopyListenersForDispatch(int depthIndex)
     {
-        _dispatchSnapshot.Clear();
+        var snapshot = _dispatchSnapshots[depthIndex];
+        snapshot.Clear();
         for (int i = 0; i < _listeners.Count; i++)
         {
             if (_listeners[i] != null)
             {
-                _dispatchSnapshot.Add(_listeners[i]);
+                snapshot.Add(_listeners[i]);
             }
         }
+        return snapshot;
     }
 }

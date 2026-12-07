@@ -32,6 +32,7 @@ public class SurvivalPlayerAgent : MonoBehaviour
     private ShotGunDirection _shotGunDirection;
     private SpriteDirection _spriteDirection;
     private ShootShape _shootShape;
+    private ShootRange _shootRange;
     private ChargeGageUI _chargeGageUI;
     private int _originalLayer;
 
@@ -160,6 +161,7 @@ public class SurvivalPlayerAgent : MonoBehaviour
         if (_shotGunDirection == null) _shotGunDirection = GetComponentInChildren<ShotGunDirection>(true);
         if (_spriteDirection == null) _spriteDirection = GetComponentInChildren<SpriteDirection>(true);
         if (_shootShape == null) _shootShape = GetComponentInChildren<ShootShape>(true);
+        if (_shootRange == null) _shootRange = GetComponentInChildren<ShootRange>(true);
         if (_chargeGageUI == null) _chargeGageUI = GetComponentInChildren<ChargeGageUI>(true);
         if (_originalLayer == 0) _originalLayer = gameObject.layer;
     }
@@ -255,8 +257,10 @@ public class SurvivalPlayerAgent : MonoBehaviour
         if (state == null) return;
         CacheComponents();
 
-        _playerMove?.SetSurvivalMoveSpeedMultiplier(state.Upgrades.MoveSpeedMultiplier);
-        _inputPlayerShot?.SetSurvivalChargeSpeedMultiplier(state.Upgrades.ChargeSpeedMultiplier);
+        _playerMove?.SetSurvivalMoveSpeedMultiplier(state.EffectiveMoveSpeedMultiplier);
+        _inputPlayerShot?.SetSurvivalChargeSpeedMultiplier(state.EffectiveChargeSpeedMultiplier);
+        _inputPlayerShot?.SetSurvivalShotVisualModifiers(state.Upgrades.PelletBonus, state.Upgrades.ShotSpreadMultiplier);
+        _shootRange?.SetSurvivalShotModifiers(state.Upgrades.ShotSpreadMultiplier, state.Upgrades.ShotRangeMultiplier);
 
         if (state.IsDead)
         {
