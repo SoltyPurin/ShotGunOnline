@@ -25,6 +25,8 @@ public class LobbyUIManager : MonoBehaviour
     [SerializeField] private bool _startWithMenuOpen;
     [Tooltip("ハンバーガーメニュー（設定時はOption/Tab/Escでこちらを開き、そこから各機能へ遷移）")]
     [SerializeField] private LobbyHamburgerMenuUI _hamburgerMenuUI;
+    [Tooltip("メニュー非表示時に画面右上へ表示する簡易パーティHUD")]
+    [SerializeField] private LobbyPartyHudUI _partyHudUI;
     [Tooltip("画面左上のメニュー開閉ボタン（未設定時は自動生成）")]
     [SerializeField] private Button _menuToggleButton;
     [SerializeField] private Text _menuToggleButtonText;
@@ -111,10 +113,16 @@ public class LobbyUIManager : MonoBehaviour
 
         ResolveAndBindHamburgerMenu();
 
+        if (_partyHudUI == null)
+        {
+            _partyHudUI = FindAnyObjectByType<LobbyPartyHudUI>(FindObjectsInactive.Include);
+        }
+
         _hudPresenter = new LobbyHudPresenter(
             transform,
             _roomUI != null ? _roomUI.transform : null,
             _hamburgerMenuUI,
+            _partyHudUI,
             _menuToggleButton,
             _menuToggleButtonText,
             _menuToggleHamburgerIcon,
@@ -188,7 +196,24 @@ public class LobbyUIManager : MonoBehaviour
             Debug.LogWarning($"[LobbyUIManager] メニュー開閉がブロックされました: state={_currentState}");
         }
 
+        HandleQuickReadyToggleInput();
         HandleControllerMenuInput();
+    }
+
+    private void HandleQuickReadyToggleInput()
+    {
+        if (!CanToggleMenu() || _isMenuOpen || _isHamburgerOpen || LobbyViewBase.IsModalOpen) return;
+        if (_currentState != LobbyUIState.InRoom) return;
+
+        var session = _sessionService?.CurrentSession;
+        if (session == null || session.IsHost || session.CurrentPlayer == null) return;
+        if (_isUpdatingReady || _isBusyOperation || _isStartingGame) return;
+
+        if (!LobbyUIInputHelper.WasQuickReadyTogglePressedThisFrame()) return;
+
+        bool currentReady = SessionPlayerPropertyHelper.IsPlayerReady(session.CurrentPlayer);
+        UISound.Play(currentReady ? UISoundType.Cancel : UISoundType.Enter);
+        HandleToggleReadyRequested();
     }
 
     private void HandleControllerMenuInput()
