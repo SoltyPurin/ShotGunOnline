@@ -40,6 +40,21 @@ public static class LobbyUIInputHelper
     }
 
     /// <summary>
+    /// メニュー非表示時の準備完了トグル操作（キーボード R / ゲームパッド R2）がこのフレームに押されたか
+    /// </summary>
+    public static bool WasQuickReadyTogglePressedThisFrame()
+    {
+        var keyboard = Keyboard.current;
+        if (keyboard != null && keyboard.rKey.wasPressedThisFrame)
+        {
+            return true;
+        }
+
+        var gamepad = Gamepad.current;
+        return gamepad != null && gamepad.rightTrigger.wasPressedThisFrame;
+    }
+
+    /// <summary>
     /// フォーカス復帰トリガーとなる方向・決定入力がこのフレームに行われたか
     /// </summary>
     public static bool WasNavigationInputPressedThisFrame()

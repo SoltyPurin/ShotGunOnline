@@ -14,6 +14,7 @@ public sealed class LobbyHudPresenter : IDisposable
     private readonly Transform _hudRoot;
     private readonly Transform _roomUiTransform;
     private readonly LobbyHamburgerMenuUI _hamburgerMenuUI;
+    private readonly LobbyPartyHudUI _partyHudUI;
     private readonly GameObject _menuToggleHamburgerIcon;
     private readonly GameObject _menuToggleCloseIcon;
     private readonly UnityAction _onToggleMenuClicked;
@@ -31,6 +32,7 @@ public sealed class LobbyHudPresenter : IDisposable
         Transform hudRoot,
         Transform roomUiTransform,
         LobbyHamburgerMenuUI hamburgerMenuUI,
+        LobbyPartyHudUI partyHudUI,
         Button menuToggleButton,
         Text menuToggleButtonText,
         GameObject menuToggleHamburgerIcon,
@@ -43,6 +45,7 @@ public sealed class LobbyHudPresenter : IDisposable
         _hudRoot = hudRoot;
         _roomUiTransform = roomUiTransform;
         _hamburgerMenuUI = hamburgerMenuUI;
+        _partyHudUI = partyHudUI;
         _menuToggleButton = menuToggleButton;
         _menuToggleButtonText = menuToggleButtonText;
         _menuToggleHamburgerIcon = menuToggleHamburgerIcon;
@@ -115,6 +118,18 @@ public sealed class LobbyHudPresenter : IDisposable
         }
 
         RefreshProfileAndHamburgerState(currentState, isEditingPlayerName, isOnline, currentSession);
+
+        if (_partyHudUI != null)
+        {
+            bool showPartyHud =
+                currentState == LobbyUIState.InRoom &&
+                currentSession != null &&
+                !isMenuOpen &&
+                !isHamburgerOpen &&
+                !isEditingPlayerName &&
+                !LobbyViewBase.IsModalOpen;
+            _partyHudUI.Refresh(showPartyHud, currentSession);
+        }
     }
 
     public void RefreshProfileAndHamburgerState(
