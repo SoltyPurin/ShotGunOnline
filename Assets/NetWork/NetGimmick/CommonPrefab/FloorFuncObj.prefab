@@ -55,8 +55,7 @@ MonoBehaviour:
   _deactiveTime: 3
   _information:
     isClearedVanish: 0
-    pressurePlate: {fileID: 0}
-    candle: {fileID: 0}
+    password: 
 --- !u!212 &7802910833499666766
 SpriteRenderer:
   serializedVersion: 2
@@ -106,7 +105,7 @@ SpriteRenderer:
   m_SortingLayer: 0
   m_SortingOrder: 0
   m_MaskInteraction: 0
-  m_Sprite: {fileID: -4945223053879467382, guid: 36174963dced31440b99c02647e97484, type: 3}
+  m_Sprite: {fileID: -2773717749991029794, guid: fa2e7bbed58ba244197b79a44535034b, type: 3}
   m_Color: {r: 1, g: 1, b: 1, a: 1}
   m_FlipX: 0
   m_FlipY: 0
@@ -154,7 +153,7 @@ BoxCollider2D:
   m_SpriteTilingProperty:
     border: {x: 0, y: 0, z: 0, w: 0}
     pivot: {x: 0.5, y: 0.5}
-    oldSize: {x: 8, y: 8}
+    oldSize: {x: 1.16, y: 1.16}
     newSize: {x: 8, y: 8}
     adaptiveTilingThreshold: 0.5
     drawMode: 0
