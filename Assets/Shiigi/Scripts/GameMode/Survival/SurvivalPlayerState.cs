@@ -99,6 +99,13 @@ public class SurvivalPlayerState
 
     private readonly Dictionary<int, int> _ownedUpgradeStacks = new Dictionary<int, int>(16);
     private readonly Dictionary<string, float> _skillCooldownUntil = new Dictionary<string, float>(8);
+    private readonly Dictionary<string, float> _localCooldownEndTimes = new Dictionary<string, float>(8);
+    private readonly Dictionary<string, float> _localCooldownDurations = new Dictionary<string, float>(8);
+
+    /// <summary>
+    /// サーバー上でスキルがクールタイムに入った瞬間に発火する通知（clientId, skillId, cooldownSeconds）。
+    /// </summary>
+    public static event System.Action<ulong, string, float> OnSkillCooldownTriggeredServer;
 
     public ulong ClientId { get; }
     public int MaxHp { get; set; }
@@ -174,6 +181,8 @@ public class SurvivalPlayerState
         TimedAttackRemaining = 0f;
         _ownedUpgradeStacks.Clear();
         _skillCooldownUntil.Clear();
+        _localCooldownEndTimes.Clear();
+        _localCooldownDurations.Clear();
     }
 
     /// <summary>
@@ -187,7 +196,40 @@ public class SurvivalPlayerState
         {
             return false;
         }
-        _skillCooldownUntil[skillId] = now + Mathf.Max(0f, cooldownSeconds);
+        float safeCd = Mathf.Max(0f, cooldownSeconds);
+        _skillCooldownUntil[skillId] = now + safeCd;
+        if (safeCd > 0f)
+        {
+            OnSkillCooldownTriggeredServer?.Invoke(ClientId, skillId, safeCd);
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// クライアント側HUD表示用にスキルのクールタイム開始を記録する。
+    /// </summary>
+    public void RecordLocalSkillCooldown(string skillId, float durationSeconds)
+    {
+        if (string.IsNullOrEmpty(skillId) || durationSeconds <= 0f) return;
+        _localCooldownDurations[skillId] = durationSeconds;
+        _localCooldownEndTimes[skillId] = Time.unscaledTime + durationSeconds;
+    }
+
+    /// <summary>
+    /// クライアント側HUD表示用にスキルの残りクールタイムと総時間を取得する。
+    /// </summary>
+    public bool TryGetLocalSkillCooldown(string skillId, out float remainingSeconds, out float totalDurationSeconds)
+    {
+        remainingSeconds = 0f;
+        totalDurationSeconds = 0f;
+        if (string.IsNullOrEmpty(skillId)) return false;
+
+        if (!_localCooldownEndTimes.TryGetValue(skillId, out float endTime)) return false;
+        float rem = endTime - Time.unscaledTime;
+        if (rem <= 0f) return false;
+
+        remainingSeconds = rem;
+        totalDurationSeconds = _localCooldownDurations.TryGetValue(skillId, out float dur) ? Mathf.Max(0.01f, dur) : rem;
         return true;
     }
 

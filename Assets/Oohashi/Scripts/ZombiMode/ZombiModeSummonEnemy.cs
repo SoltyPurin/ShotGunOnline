@@ -291,12 +291,13 @@ public class ZombiModeSummonEnemy : NetworkBehaviour
             for (int i = 0; i < spawnNum; i++)
             {
                 GameObject spawnEnemy = hasConfigEnemies
-                    ? SurvivalWaveConfig.PickEnemyPrefab(tier.EnemyTable)
+                    ? SurvivalWaveConfig.PickEnemyPrefab(tier.EnemyTable, CountAliveAcrossSurvivalByPrefab)
                     : OddsLotteryGameObjectReturn();
-                if (spawnEnemy == null && _enemyList != null && _enemyList.Count > 0)
+                if (spawnEnemy == null && !hasConfigEnemies && _enemyList != null && _enemyList.Count > 0)
                 {
                     spawnEnemy = _enemyList[0].enemy;
                 }
+                if (spawnEnemy == null) continue;
                 SpawnEnemy(spawnEnemy, _spawnPositions[i]);
                 _spawnCount++;
             }
@@ -347,6 +348,40 @@ public class ZombiModeSummonEnemy : NetworkBehaviour
 
         return null;
     }
+    /// <summary>
+    /// 指定プレハブ由来で現在フィールド上に生存している通常ウェーブ敵＋イベント敵の合計数を返す。
+    /// </summary>
+    public static int CountAliveAcrossSurvivalByPrefab(GameObject prefab)
+    {
+        if (prefab == null) return 0;
+
+        string baseName = prefab.name;
+        string cloneName = baseName + "(Clone)";
+        int count = 0;
+
+        for (int i = s_spawnedEnemies.Count - 1; i >= 0; i--)
+        {
+            var go = s_spawnedEnemies[i];
+            if (go == null)
+            {
+                s_spawnedEnemies.RemoveAt(i);
+                continue;
+            }
+            if (go.name == baseName || go.name == cloneName)
+            {
+                count++;
+            }
+        }
+
+        var survival = SurvivalModeManager.Instance;
+        if (survival != null && survival.EnemySpawnerService != null)
+        {
+            count += survival.EnemySpawnerService.CountAliveByPrefab(prefab);
+        }
+
+        return count;
+    }
+
     private void SpawnEnemy(GameObject prefab, Vector3 pos)
     {
         if (prefab == null) return;

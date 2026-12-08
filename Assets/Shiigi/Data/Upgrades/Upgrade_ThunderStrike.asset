@@ -15,6 +15,7 @@ MonoBehaviour:
   _id: thunder_strike
   _title: "サンダーストライク"
   _tag: "FULL CHARGE / EPIC"
+  _icon: {fileID: 21300000, guid: a1010000000040008000000000000082, type: 3}
   _description: "フルチャージめいちゅう時 かみなり 1ほん落下（CT 4.0びょう）"
   _accentColor: {r: 1, g: 0.88, b: 0.26, a: 1}
   _rarity: 2

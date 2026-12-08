@@ -19,6 +19,9 @@ public class ChainSparkUpgradeSO : SurvivalUpgradeEffectSO
     [Min(0f)] [SerializeField] private float _cooldownReductionPerStack = 0.4f;
     [Min(0.15f)] [SerializeField] private float _minCooldownSeconds = 0.35f;
 
+    public override bool HasSkillCooldown => true;
+    public override string CooldownShortLabel => "でんげき";
+
     public float GetCooldownForStack(int stackCount)
     {
         int extra = Mathf.Max(0, stackCount - 1);

@@ -13,9 +13,10 @@ MonoBehaviour:
   m_Name: Upgrade_CombatMedic
   m_EditorClassIdentifier: Assembly-CSharp::CombatMedicUpgradeSO
   _id: combat_medic
-  _title: "せんじょうのえいせいへい"
-  _tag: "RARE / CO-OP"
-  _description: "そせいそくど +30%・たすけると 2りとも 5びょうこうげき +35% & むてき"
+  _title: "\u3048\u3044\u305B\u3044\u3078\u3044"
+  _tag: RARE / CO-OP
+  _description: "\u305D\u305B\u3044\u305D\u304F\u3069 +30%\u30FB\u305F\u3059\u3051\u308B\u3068
+    2\u308A\u3068\u3082 5\u3073\u3087\u3046\u3053\u3046\u3052\u304D +35% & \u3080\u3066\u304D"
   _accentColor: {r: 0.45, g: 0.96, b: 0.62, a: 1}
   _rarity: 1
   _weight: 9

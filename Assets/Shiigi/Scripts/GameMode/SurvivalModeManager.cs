@@ -30,6 +30,7 @@ public class SurvivalModeManager : MonoBehaviour
     private const string BonusUpgradeMsg = "SurvivalBonusUpgrade";
     private const string RequestRerollMsg = "SurvivalRequestReroll";
     private const string SkillVfxMsg = "SurvivalSkillVfx";
+    private const string SkillCooldownMsg = "SurvivalSkillCooldown";
     private const string ReportShotMsg = "SurvivalReportShot";
     private const string ReportOverHeatMsg = "SurvivalReportOverHeat";
     private const float AllDeadTransitionDelaySeconds = 4.5f;
@@ -208,6 +209,13 @@ public class SurvivalModeManager : MonoBehaviour
     public int CurrentWaveNumber => _currentWaveNumber;
     public int BestWaveNumber => _bestWaveNumber;
     public bool IsSpawnerPaused => _isSpawnerPaused;
+    public bool IsGameActive => _isGameActive && !_hasTriggeredAllDeadEnd;
+
+    public SurvivalPlayerState GetLocalPlayerState()
+    {
+        ulong localId = NetworkManager.Singleton != null ? NetworkManager.Singleton.LocalClientId : 0;
+        return GetPlayerState(localId);
+    }
     public bool IsWaitingForStartBanner => _isWaitingForStartBanner;
     public int CurrentTierLevel => _waveConfig != null
         ? _waveConfig.EvaluateForPopCount(Mathf.Max(0, _currentWaveNumber - 1)).TierLevel
@@ -325,6 +333,8 @@ public class SurvivalModeManager : MonoBehaviour
         SurvivalPlayerAgent.OnActiveAgentsChanged += HandleActiveAgentsChanged;
         ZombiModeSummonEnemy.OnAnyPopped -= HandleEnemyPopped;
         ZombiModeSummonEnemy.OnAnyPopped += HandleEnemyPopped;
+        SurvivalPlayerState.OnSkillCooldownTriggeredServer -= HandleSkillCooldownTriggeredServer;
+        SurvivalPlayerState.OnSkillCooldownTriggeredServer += HandleSkillCooldownTriggeredServer;
         RegisterNetworkMessages();
     }
 
@@ -332,6 +342,7 @@ public class SurvivalModeManager : MonoBehaviour
     {
         SurvivalPlayerAgent.OnActiveAgentsChanged -= HandleActiveAgentsChanged;
         ZombiModeSummonEnemy.OnAnyPopped -= HandleEnemyPopped;
+        SurvivalPlayerState.OnSkillCooldownTriggeredServer -= HandleSkillCooldownTriggeredServer;
         UnregisterNetworkMessages();
     }
 
@@ -339,6 +350,7 @@ public class SurvivalModeManager : MonoBehaviour
     {
         SurvivalPlayerAgent.OnActiveAgentsChanged -= HandleActiveAgentsChanged;
         ZombiModeSummonEnemy.OnAnyPopped -= HandleEnemyPopped;
+        SurvivalPlayerState.OnSkillCooldownTriggeredServer -= HandleSkillCooldownTriggeredServer;
         UnregisterNetworkMessages();
 
         if (_endCoroutine != null)
@@ -1466,6 +1478,7 @@ public class SurvivalModeManager : MonoBehaviour
         nm.CustomMessagingManager.RegisterNamedMessageHandler(BonusUpgradeMsg, OnBonusUpgradeReceived);
         nm.CustomMessagingManager.RegisterNamedMessageHandler(RequestRerollMsg, OnRequestRerollReceived);
         nm.CustomMessagingManager.RegisterNamedMessageHandler(SkillVfxMsg, OnSkillVfxReceived);
+        nm.CustomMessagingManager.RegisterNamedMessageHandler(SkillCooldownMsg, OnSkillCooldownReceived);
         nm.CustomMessagingManager.RegisterNamedMessageHandler(ReportShotMsg, OnReportShotReceived);
         nm.CustomMessagingManager.RegisterNamedMessageHandler(ReportOverHeatMsg, OnReportOverHeatReceived);
         _messagingRegistered = true;
@@ -1495,6 +1508,7 @@ public class SurvivalModeManager : MonoBehaviour
         nm.CustomMessagingManager.UnregisterNamedMessageHandler(BonusUpgradeMsg);
         nm.CustomMessagingManager.UnregisterNamedMessageHandler(RequestRerollMsg);
         nm.CustomMessagingManager.UnregisterNamedMessageHandler(SkillVfxMsg);
+        nm.CustomMessagingManager.UnregisterNamedMessageHandler(SkillCooldownMsg);
         nm.CustomMessagingManager.UnregisterNamedMessageHandler(ReportShotMsg);
         nm.CustomMessagingManager.UnregisterNamedMessageHandler(ReportOverHeatMsg);
     }
@@ -2252,6 +2266,35 @@ public class SurvivalModeManager : MonoBehaviour
         reader.ReadValueSafe(out ulong subjectClientId);
         reader.ReadValueSafe(out float extraParam);
         PlaySkillVfxLocal((SkillVfxKind)kindByte, posA, posB, radius, subjectClientId, extraParam);
+    }
+
+    private void HandleSkillCooldownTriggeredServer(ulong clientId, string skillId, float cooldownSeconds)
+    {
+        if (!IsServerAuthority || string.IsNullOrEmpty(skillId) || cooldownSeconds <= 0f) return;
+
+        var nm = NetworkManager.Singleton;
+        ulong localId = nm != null ? nm.LocalClientId : 0;
+        if (clientId == localId)
+        {
+            GetPlayerState(clientId)?.RecordLocalSkillCooldown(skillId, cooldownSeconds);
+            return;
+        }
+
+        if (nm == null || !nm.IsListening || nm.CustomMessagingManager == null) return;
+        using var writer = new FastBufferWriter(128, Unity.Collections.Allocator.Temp);
+        writer.WriteValueSafe(skillId);
+        writer.WriteValueSafe(cooldownSeconds);
+        nm.CustomMessagingManager.SendNamedMessage(SkillCooldownMsg, clientId, writer, NetworkDelivery.Reliable);
+    }
+
+    private void OnSkillCooldownReceived(ulong senderId, FastBufferReader reader)
+    {
+        var nm = NetworkManager.Singleton;
+        if (nm != null && nm.IsServer) return;
+
+        reader.ReadValueSafe(out string skillId);
+        reader.ReadValueSafe(out float cooldownSeconds);
+        GetLocalPlayerState()?.RecordLocalSkillCooldown(skillId, cooldownSeconds);
     }
 
     private void PlaySkillVfxLocal(SkillVfxKind kind, Vector3 posA, Vector3 posB, float radius, ulong subjectClientId, float extraParam)

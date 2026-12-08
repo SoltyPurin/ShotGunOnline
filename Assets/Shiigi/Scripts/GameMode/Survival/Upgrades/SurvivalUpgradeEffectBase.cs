@@ -139,6 +139,7 @@ public abstract class SurvivalUpgradeEffectSO : ScriptableObject, ISurvivalUpgra
     [SerializeField] private string _id = "upgrade_id";
     [SerializeField] private string _title = "パワーアップ";
     [SerializeField] private string _tag = "ATK";
+    [SerializeField] private Sprite _icon;
     [TextArea(1, 3)] [SerializeField] private string _description = "のうりょくがアップ";
     [SerializeField] private Color _accentColor = new Color(0.976f, 0.827f, 0.427f, 1f);
 
@@ -160,6 +161,7 @@ public abstract class SurvivalUpgradeEffectSO : ScriptableObject, ISurvivalUpgra
     public string Id => _id;
     public string Title => _title;
     public string Tag => _tag;
+    public Sprite Icon => _icon;
     public string Description => _description;
     public Color AccentColor => _accentColor;
     public SurvivalUpgradeRarity Rarity => _rarity;
@@ -178,6 +180,16 @@ public abstract class SurvivalUpgradeEffectSO : ScriptableObject, ISurvivalUpgra
     public bool Enabled => _enabled;
     public string ExclusiveGroupId => _exclusiveGroupId;
     public IReadOnlyList<SurvivalUpgradeEffectSO> RequiredUpgrades => _requiredUpgrades;
+
+    /// <summary>
+    /// 下部のクールダウンアイコンバーに表示するクールタイム付き能力かどうか。
+    /// </summary>
+    public virtual bool HasSkillCooldown => false;
+
+    /// <summary>
+    /// 下部クールダウンアイコンバーに表示する短いラベル（3〜5文字目安）。
+    /// </summary>
+    public virtual string CooldownShortLabel => !string.IsNullOrEmpty(_tag) ? _tag : _title;
 
     public virtual string GetDisplayTitle(int currentStacks)
     {

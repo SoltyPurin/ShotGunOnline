@@ -31,6 +31,27 @@ public class SurvivalEnemySpawnerService
     }
 
     /// <summary>
+    /// 指定プレハブ由来で現在生存しているイベント枠の敵数を返す。
+    /// </summary>
+    public int CountAliveByPrefab(GameObject prefab)
+    {
+        if (prefab == null) return 0;
+        PruneDestroyedEnemies();
+        string baseName = prefab.name;
+        string cloneName = baseName + "(Clone)";
+        int count = 0;
+        for (int i = 0; i < _activeEventEnemies.Count; i++)
+        {
+            var go = _activeEventEnemies[i];
+            if (go != null && (go.name == baseName || go.name == cloneName))
+            {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    /// <summary>
     /// 指定したイベントインスタンスIDに紐づいて現在生存している敵の数を返す。
     /// </summary>
     public int GetAliveCountByEvent(int eventInstanceId)
@@ -84,7 +105,9 @@ public class SurvivalEnemySpawnerService
         int actualSpawned = 0;
         for (int i = 0; i < _positionBuffer.Count; i++)
         {
-            GameObject prefab = SurvivalWaveConfig.PickEnemyPrefab(tableToUse);
+            GameObject prefab = SurvivalWaveConfig.PickEnemyPrefab(
+                tableToUse,
+                ZombiModeSummonEnemy.CountAliveAcrossSurvivalByPrefab);
             if (prefab == null) continue;
 
             GameObject spawned = SpawnTaggedEnemyInternal(

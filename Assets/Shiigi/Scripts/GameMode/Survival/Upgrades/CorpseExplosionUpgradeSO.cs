@@ -17,6 +17,9 @@ public class CorpseExplosionUpgradeSO : SurvivalUpgradeEffectSO
     [Min(0f)] [SerializeField] private float _cooldownReductionPerStack = 1.0f;
     [Min(0.1f)] [SerializeField] private float _minCooldownSeconds = 0.8f;
 
+    public override bool HasSkillCooldown => true;
+    public override string CooldownShortLabel => "ばくは";
+
     public float GetCooldownForStack(int stackCount)
     {
         int extraStacks = Mathf.Max(0, stackCount - 1);

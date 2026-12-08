@@ -15,6 +15,7 @@ MonoBehaviour:
   _id: back_blast
   _title: "バックブラスト"
   _tag: "FULL CHARGE / RARE"
+  _icon: {fileID: 21300000, guid: a1010000000040008000000000000083, type: 3}
   _description: "フルチャージはっしゃ時 まわり360どに しょうげきは（CT 3.5びょう）"
   _accentColor: {r: 0.28, g: 0.85, b: 1, a: 1}
   _rarity: 1

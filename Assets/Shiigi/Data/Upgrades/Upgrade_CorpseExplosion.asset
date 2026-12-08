@@ -15,6 +15,7 @@ MonoBehaviour:
   _id: corpse_explosion
   _title: "したいばくは"
   _tag: "EPIC / BLAST"
+  _icon: {fileID: 21300000, guid: a1010000000040008000000000000081, type: 3}
   _description: "てきを たおすと まわりを ばくはつさせる（れんさ かのう）"
   _accentColor: {r: 0.96, g: 0.36, b: 0.68, a: 1}
   _rarity: 2

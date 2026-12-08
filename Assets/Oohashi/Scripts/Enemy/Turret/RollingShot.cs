@@ -14,12 +14,16 @@ public class RollingShot : NetworkBehaviour
 
     [SerializeField, Header("何度刻みで弾を出すか")]
     private int _carveValue = 30;
+
+    [SerializeField, Header("サバイバルモード時は1体につき同時1発のみ発射する")]
+    private bool _singleBulletInSurvival = true;
     #endregion
 
     #region 変数
     private float _rollingAngle = 360;
     private float _initRollingWaitTime = 0;
     private GameObject _playerObject = default;
+    private GameObject _activeSurvivalBullet = default;
     #endregion
 
     #region 定数
@@ -55,6 +59,46 @@ public class RollingShot : NetworkBehaviour
         {
             return;
         }
+        if (_singleBulletInSurvival && SurvivalModeManager.Instance != null)
+        {
+            // サバイバルモードでは1体につき同時1発のみ発射（前の弾が消えるまで次を撃たない）
+            if (_activeSurvivalBullet != null)
+            {
+                return;
+            }
+
+            if (_initRollingWaitTime > _rollingTimeing)
+            {
+                _initRollingWaitTime = 0;
+                _playerObject = FindNearestPlayer();
+                if (_playerObject == null || _bulletObj == null) return;
+
+                Vector2 dir = ((Vector2)(_playerObject.transform.position - transform.position)).normalized;
+                if (dir.sqrMagnitude < 0.0001f)
+                {
+                    dir = Vector2.right;
+                }
+
+                GameObject obj = Instantiate(_bulletObj, transform.position, Quaternion.identity);
+                NetworkObject nBullet = obj.GetComponent<NetworkObject>();
+                if (nBullet != null)
+                {
+                    nBullet.Spawn();
+                }
+                HomingBullet homing = obj.GetComponent<HomingBullet>();
+                if (homing != null)
+                {
+                    homing.DirectionSetting(_playerObject, dir);
+                }
+                _activeSurvivalBullet = obj;
+            }
+            else
+            {
+                _initRollingWaitTime += Time.deltaTime;
+            }
+            return;
+        }
+
         if (_initRollingWaitTime > _rollingTimeing)
         {
             _initRollingWaitTime = 0;

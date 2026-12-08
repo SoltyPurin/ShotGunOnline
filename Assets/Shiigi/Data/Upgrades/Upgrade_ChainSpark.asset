@@ -15,6 +15,7 @@ MonoBehaviour:
   _id: chain_spark
   _title: "チェインスパーク"
   _tag: "NO CHARGE / RARE"
+  _icon: {fileID: 21300000, guid: a1010000000040008000000000000084, type: 3}
   _description: "ノーチャージめいちゅう時 でんげきが 2たいに れんさ（CT 1.2びょう）"
   _accentColor: {r: 0.24, g: 0.92, b: 1, a: 1}
   _rarity: 1

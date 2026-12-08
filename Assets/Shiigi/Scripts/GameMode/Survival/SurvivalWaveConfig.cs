@@ -20,6 +20,9 @@ public struct SurvivalEnemySpawnEntry
 
     [Tooltip("出現重み（数値が大きいほど出やすい）")]
     [Min(1)] public int Weight;
+
+    [Tooltip("この敵プレハブのフィールド同時生存上限（0 = 無制限）")]
+    [Min(0)] public int MaxAliveCount;
 }
 
 [Serializable]
@@ -190,18 +193,25 @@ public class SurvivalWaveConfig : ScriptableObject
 
     /// <summary>
     /// 抽選テーブルから重み付きランダムで敵プレハブを 1 体選択する。
+    /// getAliveCountForPrefab が渡された場合、MaxAliveCount 上限に達している敵種は候補から除外する。
     /// </summary>
-    public static GameObject PickEnemyPrefab(IReadOnlyList<SurvivalEnemySpawnEntry> table)
+    public static GameObject PickEnemyPrefab(
+        IReadOnlyList<SurvivalEnemySpawnEntry> table,
+        Func<GameObject, int> getAliveCountForPrefab = null)
     {
         if (table == null || table.Count == 0) return null;
 
         int totalWeight = 0;
         for (int i = 0; i < table.Count; i++)
         {
-            if (table[i].EnemyPrefab != null && table[i].Weight > 0)
+            var entry = table[i];
+            if (entry.EnemyPrefab == null || entry.Weight <= 0) continue;
+            if (entry.MaxAliveCount > 0 && getAliveCountForPrefab != null &&
+                getAliveCountForPrefab(entry.EnemyPrefab) >= entry.MaxAliveCount)
             {
-                totalWeight += table[i].Weight;
+                continue;
             }
+            totalWeight += entry.Weight;
         }
         if (totalWeight <= 0) return null;
 
@@ -210,6 +220,11 @@ public class SurvivalWaveConfig : ScriptableObject
         {
             var entry = table[i];
             if (entry.EnemyPrefab == null || entry.Weight <= 0) continue;
+            if (entry.MaxAliveCount > 0 && getAliveCountForPrefab != null &&
+                getAliveCountForPrefab(entry.EnemyPrefab) >= entry.MaxAliveCount)
+            {
+                continue;
+            }
             if (roll < entry.Weight)
             {
                 return entry.EnemyPrefab;
@@ -217,6 +232,6 @@ public class SurvivalWaveConfig : ScriptableObject
             roll -= entry.Weight;
         }
 
-        return table[0].EnemyPrefab;
+        return null;
     }
 }
