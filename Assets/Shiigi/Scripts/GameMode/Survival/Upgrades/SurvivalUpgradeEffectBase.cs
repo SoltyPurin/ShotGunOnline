@@ -101,6 +101,9 @@ public interface ISurvivalUpgradeEffect
     string ExclusiveGroupId { get; }
     IReadOnlyList<SurvivalUpgradeEffectSO> RequiredUpgrades { get; }
 
+    string GetDisplayTitle(int currentStacks);
+    string GetDisplayDescription(int currentStacks);
+
     /// <summary>
     /// 現在のプレイヤー状態・所持スタック状況に対して、このカードを抽選候補に含めてよいかを判定する。
     /// </summary>
@@ -121,6 +124,7 @@ public interface ISurvivalUpgradeEffect
     void OnOwnerDamagedServer(SurvivalUpgradeContext context, int stackCount, in SurvivalDamageEvent ev);
     void OnOwnerCollectedSoulServer(SurvivalUpgradeContext context, int stackCount, in SurvivalSoulCollectEvent ev);
     void OnOwnerRevivedAllyServer(SurvivalUpgradeContext context, int stackCount, in SurvivalReviveEvent ev);
+    void OnOwnerOverHeatedServer(SurvivalUpgradeContext context, int stackCount, in SurvivalOverHeatEvent ev);
 }
 
 /// <summary>
@@ -174,6 +178,16 @@ public abstract class SurvivalUpgradeEffectSO : ScriptableObject, ISurvivalUpgra
     public bool Enabled => _enabled;
     public string ExclusiveGroupId => _exclusiveGroupId;
     public IReadOnlyList<SurvivalUpgradeEffectSO> RequiredUpgrades => _requiredUpgrades;
+
+    public virtual string GetDisplayTitle(int currentStacks)
+    {
+        return currentStacks > 0 ? $"{_title} Lv.{currentStacks + 1}" : _title;
+    }
+
+    public virtual string GetDisplayDescription(int currentStacks)
+    {
+        return _description;
+    }
 
     public virtual bool CanOffer(
         int selfCatalogIndex,
@@ -237,4 +251,5 @@ public abstract class SurvivalUpgradeEffectSO : ScriptableObject, ISurvivalUpgra
     public virtual void OnOwnerDamagedServer(SurvivalUpgradeContext context, int stackCount, in SurvivalDamageEvent ev) { }
     public virtual void OnOwnerCollectedSoulServer(SurvivalUpgradeContext context, int stackCount, in SurvivalSoulCollectEvent ev) { }
     public virtual void OnOwnerRevivedAllyServer(SurvivalUpgradeContext context, int stackCount, in SurvivalReviveEvent ev) { }
+    public virtual void OnOwnerOverHeatedServer(SurvivalUpgradeContext context, int stackCount, in SurvivalOverHeatEvent ev) { }
 }

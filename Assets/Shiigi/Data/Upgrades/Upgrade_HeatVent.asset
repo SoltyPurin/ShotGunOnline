@@ -1,0 +1,32 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a1010000000040008000000000000043, type: 3}
+  m_Name: Upgrade_HeatVent
+  m_EditorClassIdentifier: Assembly-CSharp::HeatVentUpgradeSO
+  _id: heat_vent
+  _title: "ヒートベント"
+  _tag: "OVERHEAT / EPIC"
+  _description: "オーバーヒート時に 大ばくはつ & ゲージ 30% れいきゃく"
+  _accentColor: {r: 1, g: 0.36, b: 0.18, a: 1}
+  _rarity: 2
+  _weight: 9
+  _scaleWeightByRarity: 0
+  _maxStacks: 3
+  _enabled: 1
+  _exclusiveGroupId: 
+  _requiredUpgrades: []
+  _baseRadius: 4
+  _radiusPerExtraStack: 1
+  _baseDamage: 420
+  _damagePerExtraStack: 180
+  _baseCooldownRefundRatio: 0.3
+  _refundPerExtraStack: 0.15

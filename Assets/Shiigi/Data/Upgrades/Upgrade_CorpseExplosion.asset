@@ -28,3 +28,6 @@ MonoBehaviour:
   _radiusPerExtraStack: 0.4
   _baseExplosionDamage: 300
   _damagePerExtraStack: 150
+  _baseCooldownSeconds: 3
+  _cooldownReductionPerStack: 1
+  _minCooldownSeconds: 0.8

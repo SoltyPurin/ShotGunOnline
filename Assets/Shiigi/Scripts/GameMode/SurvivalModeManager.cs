@@ -30,7 +30,18 @@ public class SurvivalModeManager : MonoBehaviour
     private const string BonusUpgradeMsg = "SurvivalBonusUpgrade";
     private const string RequestRerollMsg = "SurvivalRequestReroll";
     private const string SkillVfxMsg = "SurvivalSkillVfx";
+    private const string ReportShotMsg = "SurvivalReportShot";
+    private const string ReportOverHeatMsg = "SurvivalReportOverHeat";
     private const float AllDeadTransitionDelaySeconds = 4.5f;
+
+    public enum SkillVfxKind : byte
+    {
+        Explosion = 0,
+        ThunderStrike = 1,
+        ChainSpark = 2,
+        BackBlast = 3,
+        HeatVent = 4,
+    }
 
     private readonly struct PendingUpgradePrompt
     {
@@ -222,7 +233,7 @@ public class SurvivalModeManager : MonoBehaviour
         {
             var localAgent = SurvivalPlayerAgent.FindLocalAgent();
             var st = localAgent != null ? GetPlayerState(localAgent.OwnerClientId) : null;
-            return st != null ? st.Level : 1;
+            return st?.Level ?? 1;
         }
     }
 
@@ -232,7 +243,7 @@ public class SurvivalModeManager : MonoBehaviour
         {
             var localAgent = SurvivalPlayerAgent.FindLocalAgent();
             var st = localAgent != null ? GetPlayerState(localAgent.OwnerClientId) : null;
-            return st != null ? st.Exp : 0;
+            return st?.Exp ?? 0;
         }
     }
 
@@ -242,7 +253,7 @@ public class SurvivalModeManager : MonoBehaviour
         {
             var localAgent = SurvivalPlayerAgent.FindLocalAgent();
             var st = localAgent != null ? GetPlayerState(localAgent.OwnerClientId) : null;
-            return st != null ? st.ExpToNextLevel : _baseExpToNextLevel;
+            return st?.ExpToNextLevel ?? _baseExpToNextLevel;
         }
     }
 
@@ -444,11 +455,91 @@ public class SurvivalModeManager : MonoBehaviour
         Vector3 origin,
         Vector2 direction,
         float chargeRatio01,
-        bool isFullCharge)
+        bool isFullCharge,
+        bool isNoCharge = false,
+        bool hasHitEnemy = false,
+        Vector3 firstHitPosition = default)
     {
         if (!IsServerAuthority || !_isGameActive || _hasTriggeredAllDeadEnd) return;
-        var shotEv = new SurvivalShotEvent(shooterClientId, origin, direction, chargeRatio01, isFullCharge);
+        var shotEv = new SurvivalShotEvent(
+            shooterClientId,
+            origin,
+            direction,
+            chargeRatio01,
+            isFullCharge,
+            isNoCharge,
+            hasHitEnemy,
+            firstHitPosition);
         _combatEventBus.PublishShotFiredServer(in shotEv, _upgradeCatalog, BuildUpgradeContextForPlayerServer);
+    }
+
+    public void ReportLocalShotFired(
+        Vector3 origin,
+        Vector2 direction,
+        float chargeRatio01,
+        bool isFullCharge,
+        bool isNoCharge,
+        bool hasHitEnemy,
+        Vector3 firstHitPosition)
+    {
+        if (!_isGameActive || _hasTriggeredAllDeadEnd) return;
+        var localAgent = SurvivalPlayerAgent.FindLocalAgent();
+        if (localAgent == null) return;
+
+        // 射撃連動の強化カードを1枚も所持していない場合は通信を送らない
+        var localState = GetPlayerState(localAgent.OwnerClientId);
+        if (localState == null || localState.OwnedUpgradeStacks.Count == 0) return;
+
+        if (IsServerAuthority)
+        {
+            NotifyPlayerShotFiredServer(
+                localAgent.OwnerClientId,
+                origin,
+                direction,
+                chargeRatio01,
+                isFullCharge,
+                isNoCharge,
+                hasHitEnemy,
+                firstHitPosition);
+            return;
+        }
+
+        var nm = NetworkManager.Singleton;
+        if (nm == null || !nm.IsClient || nm.CustomMessagingManager == null) return;
+
+        using var writer = new FastBufferWriter(48, Unity.Collections.Allocator.Temp);
+        writer.WriteValueSafe(origin);
+        writer.WriteValueSafe(direction);
+        writer.WriteValueSafe(chargeRatio01);
+        writer.WriteValueSafe(isFullCharge);
+        writer.WriteValueSafe(isNoCharge);
+        writer.WriteValueSafe(hasHitEnemy);
+        writer.WriteValueSafe(firstHitPosition);
+        nm.CustomMessagingManager.SendNamedMessage(ReportShotMsg, NetworkManager.ServerClientId, writer, NetworkDelivery.Unreliable);
+    }
+
+    public void ReportLocalOverHeat(Vector3 position)
+    {
+        if (!_isGameActive || _hasTriggeredAllDeadEnd) return;
+        var localAgent = SurvivalPlayerAgent.FindLocalAgent();
+        if (localAgent == null) return;
+
+        var localState = GetPlayerState(localAgent.OwnerClientId);
+        if (localState == null || localState.OwnedUpgradeStacks.Count == 0) return;
+
+        if (IsServerAuthority)
+        {
+            var ev = new SurvivalOverHeatEvent(localAgent.OwnerClientId, position);
+            _combatEventBus.PublishOverHeatServer(in ev, _upgradeCatalog, BuildUpgradeContextForPlayerServer);
+            return;
+        }
+
+        var nm = NetworkManager.Singleton;
+        if (nm == null || !nm.IsClient || nm.CustomMessagingManager == null) return;
+
+        using var writer = new FastBufferWriter(20, Unity.Collections.Allocator.Temp);
+        writer.WriteValueSafe(position);
+        nm.CustomMessagingManager.SendNamedMessage(ReportOverHeatMsg, NetworkManager.ServerClientId, writer, NetworkDelivery.ReliableSequenced);
     }
 
     /// <summary>
@@ -1375,6 +1466,8 @@ public class SurvivalModeManager : MonoBehaviour
         nm.CustomMessagingManager.RegisterNamedMessageHandler(BonusUpgradeMsg, OnBonusUpgradeReceived);
         nm.CustomMessagingManager.RegisterNamedMessageHandler(RequestRerollMsg, OnRequestRerollReceived);
         nm.CustomMessagingManager.RegisterNamedMessageHandler(SkillVfxMsg, OnSkillVfxReceived);
+        nm.CustomMessagingManager.RegisterNamedMessageHandler(ReportShotMsg, OnReportShotReceived);
+        nm.CustomMessagingManager.RegisterNamedMessageHandler(ReportOverHeatMsg, OnReportOverHeatReceived);
         _messagingRegistered = true;
     }
 
@@ -1402,6 +1495,8 @@ public class SurvivalModeManager : MonoBehaviour
         nm.CustomMessagingManager.UnregisterNamedMessageHandler(BonusUpgradeMsg);
         nm.CustomMessagingManager.UnregisterNamedMessageHandler(RequestRerollMsg);
         nm.CustomMessagingManager.UnregisterNamedMessageHandler(SkillVfxMsg);
+        nm.CustomMessagingManager.UnregisterNamedMessageHandler(ReportShotMsg);
+        nm.CustomMessagingManager.UnregisterNamedMessageHandler(ReportOverHeatMsg);
     }
 
     private void BroadcastSyncState()
@@ -1938,11 +2033,31 @@ public class SurvivalModeManager : MonoBehaviour
         ulong attackerClientId,
         GameObject ignoreObject = null)
     {
+        TriggerRadialShockwaveServer(
+            position,
+            radius,
+            rawDamage,
+            1.3f,
+            attackerClientId,
+            SkillVfxKind.Explosion,
+            ignoreObject);
+    }
+
+    public void TriggerRadialShockwaveServer(
+        Vector3 position,
+        float radius,
+        float rawDamage,
+        float knockbackCharge,
+        ulong attackerClientId,
+        SkillVfxKind vfxKind,
+        GameObject ignoreObject = null,
+        float extraParam = 0f)
+    {
         if (!IsServerAuthority || !_isGameActive || _hasTriggeredAllDeadEnd) return;
         float safeRadius = Mathf.Max(0.5f, radius);
 
-        PlaySkillExplosionVfxLocal(position, safeRadius);
-        BroadcastSkillExplosionVfx(position, safeRadius);
+        PlaySkillVfxLocal(vfxKind, position, position, safeRadius, attackerClientId, extraParam);
+        BroadcastSkillVfx(vfxKind, position, position, safeRadius, attackerClientId, extraParam);
 
         Collider2D[] hits = Physics2D.OverlapCircleAll(position, safeRadius);
         _skillExplosionHitBuffer.Clear();
@@ -1961,22 +2076,167 @@ public class SurvivalModeManager : MonoBehaviour
             EnemyTakeDamage takeDamage = targetGo.GetComponent<EnemyTakeDamage>();
             if (takeDamage == null || takeDamage.IsDead) continue;
 
-            if (targetGo.TryGetComponent<EnemyKnockBack>(out var knockBack))
+            if (knockbackCharge > 0f && targetGo.TryGetComponent<EnemyKnockBack>(out var knockBack))
             {
-                knockBack.SetDirectionAndForce((Vector2)position, 1.3f, false, false);
+                knockBack.SetDirectionAndForce((Vector2)position, knockbackCharge, false, false);
             }
             takeDamage.ApplySurvivalSkillDamageServer(rawDamage, attackerClientId);
         }
     }
 
-    private void BroadcastSkillExplosionVfx(Vector3 position, float radius)
+    public void TriggerThunderStrikesServer(
+        Vector3 anchorPos,
+        int strikeCount,
+        float impactRadius,
+        float rawDamage,
+        ulong attackerClientId)
+    {
+        if (!IsServerAuthority || !_isGameActive || _hasTriggeredAllDeadEnd) return;
+        int safeCount = Mathf.Clamp(strikeCount, 1, 5);
+        float safeRadius = Mathf.Max(0.8f, impactRadius);
+
+        var targets = new List<Vector3>(safeCount) { anchorPos };
+        if (safeCount > 1)
+        {
+            Collider2D[] nearby = Physics2D.OverlapCircleAll(anchorPos, 7.5f);
+            var seen = new HashSet<GameObject>();
+            for (int i = 0; i < nearby.Length && targets.Count < safeCount; i++)
+            {
+                var col = nearby[i];
+                if (col == null) continue;
+                NetworkObject netObj = col.GetComponentInParent<NetworkObject>();
+                GameObject go = netObj != null ? netObj.gameObject : col.gameObject;
+                if (go == null || go.CompareTag("Player") || !seen.Add(go)) continue;
+                var dmg = go.GetComponent<EnemyTakeDamage>();
+                if (dmg == null || dmg.IsDead) continue;
+                if (Vector2.Distance(go.transform.position, anchorPos) < 1.2f) continue;
+                targets.Add(go.transform.position);
+            }
+        }
+
+        for (int s = 0; s < targets.Count; s++)
+        {
+            Vector3 strikePos = targets[s];
+            PlaySkillVfxLocal(SkillVfxKind.ThunderStrike, strikePos, strikePos, safeRadius, attackerClientId, 0f);
+            BroadcastSkillVfx(SkillVfxKind.ThunderStrike, strikePos, strikePos, safeRadius, attackerClientId, 0f);
+
+            Collider2D[] hits = Physics2D.OverlapCircleAll(strikePos, safeRadius);
+            _skillExplosionHitBuffer.Clear();
+            for (int i = 0; i < hits.Length; i++)
+            {
+                var col = hits[i];
+                if (col == null) continue;
+                NetworkObject netObj = col.GetComponentInParent<NetworkObject>();
+                GameObject go = netObj != null ? netObj.gameObject : col.gameObject;
+                if (go == null || go.CompareTag("Player") || !_skillExplosionHitBuffer.Add(go)) continue;
+                var dmg = go.GetComponent<EnemyTakeDamage>();
+                if (dmg == null || dmg.IsDead) continue;
+                dmg.ApplySurvivalSkillDamageServer(rawDamage, attackerClientId);
+            }
+        }
+    }
+
+    public void TriggerChainSparkServer(
+        Vector3 originPos,
+        int chainCount,
+        float chainRange,
+        float rawDamage,
+        ulong attackerClientId)
+    {
+        if (!IsServerAuthority || !_isGameActive || _hasTriggeredAllDeadEnd) return;
+        int safeChains = Mathf.Clamp(chainCount, 1, 8);
+        float safeRange = Mathf.Max(1.5f, chainRange);
+
+        var visited = new HashSet<GameObject>();
+        Vector3 currentPos = originPos;
+
+        for (int step = 0; step < safeChains; step++)
+        {
+            Collider2D[] nearby = Physics2D.OverlapCircleAll(currentPos, safeRange);
+            GameObject bestTarget = null;
+            float bestDistSqr = float.MaxValue;
+
+            for (int i = 0; i < nearby.Length; i++)
+            {
+                var col = nearby[i];
+                if (col == null) continue;
+                NetworkObject netObj = col.GetComponentInParent<NetworkObject>();
+                GameObject go = netObj != null ? netObj.gameObject : col.gameObject;
+                if (go == null || go.CompareTag("Player") || visited.Contains(go)) continue;
+                var dmg = go.GetComponent<EnemyTakeDamage>();
+                if (dmg == null || dmg.IsDead) continue;
+
+                float dSqr = ((Vector2)go.transform.position - (Vector2)currentPos).sqrMagnitude;
+                if (step == 0 && dSqr < 0.04f)
+                {
+                    // 初段の起点敵自体は visited に登録して次へ飛ばす
+                    visited.Add(go);
+                    continue;
+                }
+                if (dSqr < bestDistSqr)
+                {
+                    bestDistSqr = dSqr;
+                    bestTarget = go;
+                }
+            }
+
+            if (bestTarget == null) break;
+
+            visited.Add(bestTarget);
+            Vector3 nextPos = bestTarget.transform.position;
+            PlaySkillVfxLocal(SkillVfxKind.ChainSpark, currentPos, nextPos, 0.5f, attackerClientId, 0f);
+            BroadcastSkillVfx(SkillVfxKind.ChainSpark, currentPos, nextPos, 0.5f, attackerClientId, 0f);
+
+            if (bestTarget.TryGetComponent<EnemyTakeDamage>(out var takeDamage) && !takeDamage.IsDead)
+            {
+                takeDamage.ApplySurvivalSkillDamageServer(rawDamage, attackerClientId);
+            }
+            currentPos = nextPos;
+        }
+    }
+
+    private void OnReportShotReceived(ulong senderId, FastBufferReader reader)
+    {
+        if (!IsServerAuthority) return;
+        reader.ReadValueSafe(out Vector3 origin);
+        reader.ReadValueSafe(out Vector2 direction);
+        reader.ReadValueSafe(out float chargeRatio01);
+        reader.ReadValueSafe(out bool isFullCharge);
+        reader.ReadValueSafe(out bool isNoCharge);
+        reader.ReadValueSafe(out bool hasHitEnemy);
+        reader.ReadValueSafe(out Vector3 firstHitPosition);
+
+        NotifyPlayerShotFiredServer(
+            senderId,
+            origin,
+            direction,
+            chargeRatio01,
+            isFullCharge,
+            isNoCharge,
+            hasHitEnemy,
+            firstHitPosition);
+    }
+
+    private void OnReportOverHeatReceived(ulong senderId, FastBufferReader reader)
+    {
+        if (!IsServerAuthority) return;
+        reader.ReadValueSafe(out Vector3 position);
+        var ev = new SurvivalOverHeatEvent(senderId, position);
+        _combatEventBus.PublishOverHeatServer(in ev, _upgradeCatalog, BuildUpgradeContextForPlayerServer);
+    }
+
+    private void BroadcastSkillVfx(SkillVfxKind kind, Vector3 posA, Vector3 posB, float radius, ulong subjectClientId, float extraParam)
     {
         var nm = NetworkManager.Singleton;
         if (nm == null || !nm.IsServer || nm.CustomMessagingManager == null) return;
 
-        using var writer = new FastBufferWriter(24, Unity.Collections.Allocator.Temp);
-        writer.WriteValueSafe(position);
+        using var writer = new FastBufferWriter(48, Unity.Collections.Allocator.Temp);
+        writer.WriteValueSafe((byte)kind);
+        writer.WriteValueSafe(posA);
+        writer.WriteValueSafe(posB);
         writer.WriteValueSafe(radius);
+        writer.WriteValueSafe(subjectClientId);
+        writer.WriteValueSafe(extraParam);
         SendToNonHostClients(nm, SkillVfxMsg, writer);
     }
 
@@ -1985,15 +2245,56 @@ public class SurvivalModeManager : MonoBehaviour
         var nm = NetworkManager.Singleton;
         if (nm != null && nm.IsServer) return;
 
-        reader.ReadValueSafe(out Vector3 position);
+        reader.ReadValueSafe(out byte kindByte);
+        reader.ReadValueSafe(out Vector3 posA);
+        reader.ReadValueSafe(out Vector3 posB);
         reader.ReadValueSafe(out float radius);
-        PlaySkillExplosionVfxLocal(position, radius);
+        reader.ReadValueSafe(out ulong subjectClientId);
+        reader.ReadValueSafe(out float extraParam);
+        PlaySkillVfxLocal((SkillVfxKind)kindByte, posA, posB, radius, subjectClientId, extraParam);
     }
 
-    private void PlaySkillExplosionVfxLocal(Vector3 position, float radius)
+    private void PlaySkillVfxLocal(SkillVfxKind kind, Vector3 posA, Vector3 posB, float radius, ulong subjectClientId, float extraParam)
     {
-        SurvivalExplosionRingVfx.Spawn(position, radius);
+        switch (kind)
+        {
+            case SkillVfxKind.Explosion:
+                SurvivalExplosionRingVfx.Spawn(posA, radius);
+                PlayBombEffectAndSeLocal(posA, 0.65f);
+                break;
 
+            case SkillVfxKind.ThunderStrike:
+                SurvivalLightningVfx.SpawnThunderPillar(posA, radius);
+                PlayBombEffectAndSeLocal(posA, 0.55f);
+                break;
+
+            case SkillVfxKind.ChainSpark:
+                SurvivalLightningVfx.SpawnChainSpark(posA, posB);
+                break;
+
+            case SkillVfxKind.BackBlast:
+                SurvivalExplosionRingVfx.Spawn(posA, radius, new Color(0.28f, 0.85f, 1.0f, 0.92f));
+                PlayBombEffectAndSeLocal(posA, 0.50f);
+                break;
+
+            case SkillVfxKind.HeatVent:
+                SurvivalExplosionRingVfx.Spawn(posA, radius, new Color(1.0f, 0.30f, 0.16f, 0.95f));
+                PlayBombEffectAndSeLocal(posA, 0.72f);
+                if (extraParam > 0f)
+                {
+                    var agent = SurvivalPlayerAgent.FindByClientId(subjectClientId);
+                    if (agent != null && agent.IsLocalPlayer)
+                    {
+                        var overHeat = agent.GetComponentInChildren<OverHeat>(true);
+                        overHeat?.CoolDownByRatio(extraParam);
+                    }
+                }
+                break;
+        }
+    }
+
+    private static void PlayBombEffectAndSeLocal(Vector3 position, float seVolumeScale)
+    {
         GameObject effectObj = GameObject.FindWithTag("EffectManager");
         if (effectObj != null && effectObj.TryGetComponent<PlayTheBombEffect>(out var bombEffect))
         {
@@ -2003,7 +2304,7 @@ public class SurvivalModeManager : MonoBehaviour
         GameObject seObj = GameObject.FindWithTag("SEManager");
         if (seObj != null && seObj.TryGetComponent<SEManager>(out var seManager))
         {
-            seManager.PlayBombSound();
+            seManager.PlayBombSound(seVolumeScale);
         }
     }
     #endregion

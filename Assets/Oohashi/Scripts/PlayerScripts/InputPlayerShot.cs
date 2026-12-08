@@ -673,6 +673,21 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
             }
 
             if (_vibe != null) _vibe.ViblationPortocol(shotCharge);
+
+            if (SurvivalModeManager.Instance != null)
+            {
+                Vector2 aimDir = _playerAiming != null ? (Vector2)_playerAiming.Direction : Vector2.right;
+                bool hasHitEnemy = _shootRange != null && _shootRange.HasHitEnemy;
+                Vector3 hitPos = _shootRange != null ? _shootRange.LastHitEnemyPosition : Vector3.zero;
+                SurvivalModeManager.Instance.ReportLocalShotFired(
+                    transform.position,
+                    aimDir,
+                    shotCharge / MAXCHARGEVALUE,
+                    isCrit || isMaxCharge,
+                    shotCharge < 0.45f,
+                    hasHitEnemy,
+                    hitPos);
+            }
         }
 
         // マズルフラッシュのアニメーション再生メソッドを実行

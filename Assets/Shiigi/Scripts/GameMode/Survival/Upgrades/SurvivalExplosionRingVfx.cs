@@ -13,16 +13,18 @@ public class SurvivalExplosionRingVfx : MonoBehaviour
     private float _targetDiameter;
     private float _elapsed;
 
-    public static SurvivalExplosionRingVfx Spawn(Vector3 position, float radius)
+    public static SurvivalExplosionRingVfx Spawn(Vector3 position, float radius, Color? customColor = null)
     {
         var go = new GameObject("SurvivalExplosionRingVfx");
         go.transform.position = position;
         go.transform.localScale = Vector3.one * 0.2f;
 
+        Color ringColor = customColor ?? new Color(1.0f, 0.52f, 0.14f, 0.92f);
+
         var sr = go.AddComponent<SpriteRenderer>();
         sr.sprite = GetOrCreateRingSprite();
         sr.sortingOrder = 16;
-        sr.color = new Color(1.0f, 0.52f, 0.14f, 0.92f);
+        sr.color = ringColor;
 
         var vfx = go.AddComponent<SurvivalExplosionRingVfx>();
         vfx._spriteRenderer = sr;

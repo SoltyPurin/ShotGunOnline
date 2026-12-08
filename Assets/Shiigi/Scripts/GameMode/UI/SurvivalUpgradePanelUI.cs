@@ -164,12 +164,17 @@ public class SurvivalUpgradePanelUI : MonoBehaviour
             {
                 var effect = catalog.FindByIndex(picked[i]);
                 if (effect == null) continue;
+                int ownedStacks = 0;
+                if (currentStacks != null)
+                {
+                    currentStacks.TryGetValue(picked[i], out ownedStacks);
+                }
                 _currentChoices.Add(new PresentedChoice
                 {
                     CatalogIndex = picked[i],
                     Tag = effect.Tag,
-                    Title = effect.Title,
-                    Description = effect.Description,
+                    Title = effect.GetDisplayTitle(ownedStacks),
+                    Description = effect.GetDisplayDescription(ownedStacks),
                     AccentColor = effect.AccentColor,
                 });
             }

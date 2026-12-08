@@ -377,8 +377,16 @@ public class ZombiModeSummonEnemy : NetworkBehaviour
 
     private void CalcAndSetSpawnPos()
     {
-        _divisionValueIncludeValue = _enemySpawnRadius / _enemyApartSpawnMeters;
         _spawnPositions.Clear();
+
+        var survival = SurvivalModeManager.Instance;
+        if (survival != null)
+        {
+            BuildSurvivalFormationPositions(survival);
+            return;
+        }
+
+        _divisionValueIncludeValue = _enemySpawnRadius / Mathf.Max(1, _enemyApartSpawnMeters);
         for (int i = 1; i <= _divisionValueIncludeValue; i++)
         {
             int calcValue = _enemyApartSpawnMeters * i;
@@ -391,7 +399,70 @@ public class ZombiModeSummonEnemy : NetworkBehaviour
             //西
             _spawnPositions.Add(new Vector2(_center.x - calcValue, _center.y));
         }
+    }
 
+    /// <summary>
+    /// サバイバルモード専用: ウェーブ・ティアの進行に応じて配置パターン（4方向→8方向→多重包囲リング→群れ包囲）と候補地点数を段階的に拡大する。
+    /// </summary>
+    private void BuildSurvivalFormationPositions(SurvivalModeManager survival)
+    {
+        int wave = Mathf.Max(1, survival.CurrentWaveNumber);
+        int desiredPerPop = Mathf.Max(4, survival.MaxEnemiesPerPop);
+        float maxRadius = Mathf.Max(3f, _enemySpawnRadius);
+        float minRadius = Mathf.Max(2.2f, maxRadius * 0.45f);
+
+        // ウェーブが上がるほど全方位化・多重化
+        int directions = wave <= 2 ? 4 : (wave <= 5 ? 8 : (wave <= 9 ? 12 : 16));
+        int ringCount = wave <= 3 ? 1 : (wave <= 8 ? 2 : 3);
+        int candidateCount = Mathf.Max(desiredPerPop, directions * ringCount);
+
+        var locator = survival.ArenaLocator;
+        if (locator != null)
+        {
+            var sampled = new List<Vector3>(candidateCount);
+            Vector3 ringCenter = new Vector3(_center.x, _center.y, 0f);
+
+            // 中盤以降（WAVE 6+）は3回に1回、生存プレイヤー群の周囲を包囲するフォーメーションを混ぜる
+            if (wave >= 6 && (wave % 3 == 0) && SurvivalPlayerAgent.ActiveAgents.Count > 0)
+            {
+                Vector3 playerSum = Vector3.zero;
+                int standing = 0;
+                var agents = SurvivalPlayerAgent.ActiveAgents;
+                for (int i = 0; i < agents.Count; i++)
+                {
+                    if (agents[i] == null) continue;
+                    var st = agents[i].State;
+                    if (st != null && st.IsIncapacitated) continue;
+                    playerSum += agents[i].transform.position;
+                    standing++;
+                }
+                if (standing > 0)
+                {
+                    ringCenter = playerSum / standing;
+                    minRadius = Mathf.Max(4.5f, minRadius);
+                    maxRadius = Mathf.Max(minRadius + 2.5f, maxRadius);
+                }
+            }
+
+            locator.SampleBurstPositionsAround(ringCenter, candidateCount, minRadius, maxRadius, sampled);
+            for (int i = 0; i < sampled.Count; i++)
+            {
+                _spawnPositions.Add(new Vector2(sampled[i].x, sampled[i].y));
+            }
+            return;
+        }
+
+        // フォールバック（Locator 不在時）
+        float angleOffset = Random.Range(0f, Mathf.PI * 2f);
+        for (int r = 1; r <= ringCount; r++)
+        {
+            float rad = Mathf.Lerp(minRadius, maxRadius, ringCount == 1 ? 1f : (float)(r - 1) / (ringCount - 1));
+            for (int d = 0; d < directions; d++)
+            {
+                float angle = angleOffset + (Mathf.PI * 2f * d) / directions + (r * 0.25f);
+                _spawnPositions.Add(new Vector2(_center.x + Mathf.Cos(angle) * rad, _center.y + Mathf.Sin(angle) * rad));
+            }
+        }
     }
 
     public void AdditionBossInList(GameObject bossObj, int odds)

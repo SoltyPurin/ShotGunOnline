@@ -38,19 +38,43 @@ public readonly struct SurvivalShotEvent
     public Vector2 Direction { get; }
     public float ChargeRatio01 { get; }
     public bool IsFullCharge { get; }
+    public bool IsNoCharge { get; }
+    public bool HasHitEnemy { get; }
+    public Vector3 FirstHitPosition { get; }
 
     public SurvivalShotEvent(
         ulong shooterClientId,
         Vector3 origin,
         Vector2 direction,
         float chargeRatio01,
-        bool isFullCharge)
+        bool isFullCharge,
+        bool isNoCharge = false,
+        bool hasHitEnemy = false,
+        Vector3 firstHitPosition = default)
     {
         ShooterClientId = shooterClientId;
         Origin = origin;
         Direction = direction;
         ChargeRatio01 = chargeRatio01;
         IsFullCharge = isFullCharge;
+        IsNoCharge = isNoCharge;
+        HasHitEnemy = hasHitEnemy;
+        FirstHitPosition = firstHitPosition;
+    }
+}
+
+/// <summary>
+/// プレイヤーがオーバーヒート状態に入ったときに発火されるイベント情報（サーバー権威）。
+/// </summary>
+public readonly struct SurvivalOverHeatEvent
+{
+    public ulong ClientId { get; }
+    public Vector3 Position { get; }
+
+    public SurvivalOverHeatEvent(ulong clientId, Vector3 position)
+    {
+        ClientId = clientId;
+        Position = position;
     }
 }
 
@@ -221,6 +245,29 @@ public class SurvivalCombatEventBus
                 snapshot[i]?.OnShotFiredServer(in ev);
             }
             ShotFiredServer?.Invoke(ev);
+        }
+        finally
+        {
+            _dispatchSnapshots[depthIndex].Clear();
+            _dispatchDepth--;
+        }
+    }
+
+    public void PublishOverHeatServer(
+        in SurvivalOverHeatEvent ev,
+        SurvivalUpgradeCatalogConfig catalog,
+        Func<ulong, SurvivalUpgradeContext?> contextFactory)
+    {
+        if (_dispatchDepth >= MaxDispatchDepth) return;
+        int depthIndex = _dispatchDepth++;
+        try
+        {
+            DispatchUpgradeHooksForPlayer(
+                ev.ClientId,
+                catalog,
+                contextFactory,
+                (effect, ctx, stacks, payload) => effect.OnOwnerOverHeatedServer(ctx, stacks, in payload),
+                in ev);
         }
         finally
         {

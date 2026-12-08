@@ -110,6 +110,15 @@ public class SurvivalWaveConfig : ScriptableObject
     [Tooltip("最終ティアを超えた後、1ティアごとに加算する敵攻撃力倍率")]
     [Min(0f)] [SerializeField] private float _extraTierDamageMultiplierAdd = 0.15f;
 
+    [Tooltip("最終ティアを超えた後、1ティアごとに増やす1ポップあたり敵数")]
+    [Min(0)] [SerializeField] private int _extraTierEnemiesPerPopAdd = 2;
+
+    [Tooltip("最終ティアを超えた後、1ティアごとに増やす同時生存上限")]
+    [Min(0)] [SerializeField] private int _extraTierMaxAliveAdd = 4;
+
+    [Tooltip("パフォーマンス・クラッシュ防止のための同時生存敵数の絶対上限")]
+    [Range(20, 80)] [SerializeField] private int _hardMaxAliveEnemies = 55;
+
     public SurvivalPopTriggerMode PopTriggerMode => _popTriggerMode;
     public float ClearAllNextPopDelaySeconds => Mathf.Max(0.1f, _clearAllNextPopDelaySeconds);
     public int PopsPerTier => Mathf.Max(1, _popsPerTier);
@@ -156,13 +165,22 @@ public class SurvivalWaveConfig : ScriptableObject
         float hpMul = Mathf.Max(0.1f, src.EnemyHpMultiplier) + overflow * _extraTierHpMultiplierAdd;
         float dmgMul = Mathf.Max(0.1f, src.EnemyDamageMultiplier) + overflow * _extraTierDamageMultiplierAdd;
 
+        // 同一ティア内でもウェーブ（ポップ回数）が進むごとに少しずつ敵数を増やし、段階的に盛り上げる
+        int stepInTier = safePops % PopsPerTier;
+        int intraTierBonus = stepInTier / 3;
+        int maxPerPop = Mathf.Max(1, src.MaxEnemiesPerPop + intraTierBonus + overflow * _extraTierEnemiesPerPopAdd);
+        int maxAlive = Mathf.Clamp(
+            src.MaxAliveEnemies + intraTierBonus * 2 + overflow * _extraTierMaxAliveAdd,
+            4,
+            Mathf.Max(20, _hardMaxAliveEnemies));
+
         return new SurvivalResolvedTier
         {
             TierLevel = tierLevel,
             TierName = overflow == 0 && !string.IsNullOrEmpty(src.TierName) ? src.TierName : $"TIER {tierLevel}",
             PopIntervalSeconds = interval,
-            MaxEnemiesPerPop = Mathf.Max(1, src.MaxEnemiesPerPop),
-            MaxAliveEnemies = Mathf.Max(4, src.MaxAliveEnemies),
+            MaxEnemiesPerPop = maxPerPop,
+            MaxAliveEnemies = maxAlive,
             SpawnRadius = Mathf.Max(2, src.SpawnRadius),
             EnemyHpMultiplier = hpMul,
             EnemyDamageMultiplier = dmgMul,

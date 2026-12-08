@@ -2,12 +2,12 @@ using System.Collections;
 using UnityEngine;
 
 /// <summary>
-/// ƒMƒ~ƒbƒN‚ªoŒ»‚·‚éƒAƒjƒ[ƒVƒ‡ƒ“‚ğŠÇ—‚·‚éƒNƒ‰ƒX
-/// i³’¼‚±‚êg‚í‚¸EnemySpawnAnim‚Æ“‡‚·‚ê‚Î—Ç‚¢‚Ì‚Å‚Í‚Æv‚¢n‚ß‚Ä‚¢‚éj
+/// ã‚®ãƒŸãƒƒã‚¯ãŒå‡ºç¾ã™ã‚‹ã‚¢ãƒ‹ãƒ¡ãƒ¼ã‚·ãƒ§ãƒ³ã‚’ç®¡ç†ã™ã‚‹ã‚¯ãƒ©ã‚¹
+/// ï¼ˆæ­£ç›´ã“ã‚Œä½¿ã‚ãšEnemySpawnAnimã¨çµ±åˆã™ã‚Œã°è‰¯ã„ã®ã§ã¯ã¨æ€ã„å§‹ã‚ã¦ã„ã‚‹ï¼‰
 /// </summary>
 public class WaveGimmickSpawn : MonoBehaviour
 {
-    //ƒMƒ~ƒbƒN‚Ìó‘Ô‘JˆÚ—penum
+    //ã‚®ãƒŸãƒƒã‚¯ã®çŠ¶æ…‹é·ç§»ç”¨enum
     public enum GimmickState
     {
         Wait,
@@ -15,20 +15,20 @@ public class WaveGimmickSpawn : MonoBehaviour
         GimmickSpawn,
     }
 
-    [SerializeField, Header("ƒAƒjƒ[ƒ^")]
+    [SerializeField, Header("ã‚¢ãƒ‹ãƒ¡ãƒ¼ã‚¿")]
     private Animator _spawnAnim = default;
     [SerializeField]
     private Animator _spawnPoint = default;
 
-    [SerializeField, Header("ƒRƒ‰ƒCƒ_[")]
+    [SerializeField, Header("ã‚³ãƒ©ã‚¤ãƒ€ãƒ¼")]
     private Collider2D _spawnCollider = default;
 
-    [SerializeField, Header("ƒXƒvƒ‰ƒCƒg‚Ìæ“¾")]
+    [SerializeField, Header("ã‚¹ãƒ—ãƒ©ã‚¤ãƒˆã®å–å¾—")]
     private SpriteRenderer[] _spriteRenderers = default;
 
-    [SerializeField, Header("ƒMƒ~ƒbƒNoŒ»‚Ü‚Å‚ÌŠÔ")]
+    [SerializeField, Header("ã‚®ãƒŸãƒƒã‚¯å‡ºç¾ã¾ã§ã®æ™‚é–“")]
     private float _spawnTime = 2.0f;
-    [SerializeField, Header("ƒRƒ‰ƒCƒ_[‚ªƒIƒ“‚É‚È‚é‚Ü‚Å‚ÌŠÔ")]
+    [SerializeField, Header("ã‚³ãƒ©ã‚¤ãƒ€ãƒ¼ãŒã‚ªãƒ³ã«ãªã‚‹ã¾ã§ã®æ™‚é–“")]
     private float _colliderOnTime = 0.55f;
 
     private float _timer = 0.0f;
@@ -36,7 +36,7 @@ public class WaveGimmickSpawn : MonoBehaviour
 
     private void Start()
     {
-        //‰Šú‰»‚ÆƒXƒvƒ‰ƒCƒg‚Ì”ñ•\¦
+        //åˆæœŸåŒ–ã¨ã‚¹ãƒ—ãƒ©ã‚¤ãƒˆã®éè¡¨ç¤º
         _timer = 0.0f;
         if(_spawnCollider != null)
         {
@@ -54,7 +54,7 @@ public class WaveGimmickSpawn : MonoBehaviour
 
     private void FixedUpdate()
     {
-        //switch‚Åó‘Ô‚É‚æ‚Á‚Äˆ—‚ğ•ÏX
+        //switchã§çŠ¶æ…‹ã«ã‚ˆã£ã¦å‡¦ç†ã‚’å¤‰æ›´
         switch (_state)
         {
             case GimmickState.Wait:
@@ -69,7 +69,7 @@ public class WaveGimmickSpawn : MonoBehaviour
     }
 
     /// <summary>
-    /// oŒ»’n“_—\‚©‚çƒMƒ~ƒbƒNoŒ»‚Ü‚Å‚ğŠÇ—‚·‚éƒƒ\ƒbƒh
+    /// å‡ºç¾åœ°ç‚¹äºˆå‘Šã‹ã‚‰ã‚®ãƒŸãƒƒã‚¯å‡ºç¾ã¾ã§ã‚’ç®¡ç†ã™ã‚‹ãƒ¡ã‚½ãƒƒãƒ‰
     /// </summary>
     private void NoticeTimer()
     {
@@ -99,7 +99,7 @@ public class WaveGimmickSpawn : MonoBehaviour
     }
 
     /// <summary>
-    /// ƒMƒ~ƒbƒNoŒ»‚©‚ç”»’è•œŠˆ‚Ü‚Å‚ğŠÇ—‚·‚éƒƒ\ƒbƒh
+    /// ã‚®ãƒŸãƒƒã‚¯å‡ºç¾ã‹ã‚‰åˆ¤å®šå¾©æ´»ã¾ã§ã‚’ç®¡ç†ã™ã‚‹ãƒ¡ã‚½ãƒƒãƒ‰
     /// </summary>
     private void ColliderOn()
     {
@@ -119,10 +119,11 @@ public class WaveGimmickSpawn : MonoBehaviour
     }
 
     /// <summary>
-    /// ƒMƒ~ƒbƒNoŒ»ŠJn—pƒƒ\ƒbƒh
+    /// ã‚®ãƒŸãƒƒã‚¯å‡ºç¾é–‹å§‹ç”¨ãƒ¡ã‚½ãƒƒãƒ‰
     /// </summary>
     public void StartSpawn()
     {
+        if (!enabled) return;
         if(_spawnPoint != null)
         {
             _spawnPoint.SetTrigger("Spawn");
@@ -131,7 +132,7 @@ public class WaveGimmickSpawn : MonoBehaviour
     }
 
     /// <summary>
-    /// ƒ{ƒX‚ª—‚Æ‚µŒŠ‚É—‰º‚µ‚½Œã‚Éƒ‰ƒ“ƒ_ƒ€‚ÈêŠ‚ÉˆÚ“®‚³‚¹‚éƒƒ\ƒbƒh
+    /// ãƒœã‚¹ãŒè½ã¨ã—ç©´ã«è½ä¸‹ã—ãŸå¾Œã«ãƒ©ãƒ³ãƒ€ãƒ ãªå ´æ‰€ã«ç§»å‹•ã•ã›ã‚‹ãƒ¡ã‚½ãƒƒãƒ‰
     /// </summary>
     public IEnumerator RespawnFallHole()
     {

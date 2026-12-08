@@ -24,6 +24,20 @@ public class CombatMedicUpgradeSO : SurvivalUpgradeEffectSO
                SurvivalPlayerAgent.ActiveAgents.Count >= 2;
     }
 
+    public override string GetDisplayDescription(int currentStacks)
+    {
+        int revPct = Mathf.RoundToInt(_reviveSpeedBonusAdd * 100f);
+        int nextAtkPct = Mathf.RoundToInt(_attackBuffPerStack * (currentStacks + 1) * 100f);
+        int nextHeal = _selfHealPerStack * (currentStacks + 1);
+        if (currentStacks <= 0)
+        {
+            return $"そせい +{revPct}%・たすけると 2りとも こうげき +{nextAtkPct}% & むてき";
+        }
+
+        int prevAtkPct = Mathf.RoundToInt(_attackBuffPerStack * currentStacks * 100f);
+        return $"そせいさらに+{revPct}%・そせい時こうげき +{prevAtkPct}%→+{nextAtkPct}%・じぶんHP+{nextHeal}";
+    }
+
     public override void Apply(SurvivalUpgradeContext context)
     {
         if (context.TargetState == null) return;

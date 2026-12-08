@@ -27,7 +27,7 @@ MonoBehaviour:
     PopIntervalSeconds: 15
     MaxEnemiesPerPop: 6
     MaxAliveEnemies: 20
-    SpawnRadius: 4
+    SpawnRadius: 5
     EnemyHpMultiplier: 1
     EnemyDamageMultiplier: 1
     EnemyTable:
@@ -37,9 +37,9 @@ MonoBehaviour:
       Weight: 25
   - TierName: TIER 2
     PopIntervalSeconds: 18
-    MaxEnemiesPerPop: 8
-    MaxAliveEnemies: 25
-    SpawnRadius: 6
+    MaxEnemiesPerPop: 10
+    MaxAliveEnemies: 28
+    SpawnRadius: 7
     EnemyHpMultiplier: 1.25
     EnemyDamageMultiplier: 1.15
     EnemyTable:
@@ -51,9 +51,9 @@ MonoBehaviour:
       Weight: 25
   - TierName: TIER 3
     PopIntervalSeconds: 20
-    MaxEnemiesPerPop: 9
-    MaxAliveEnemies: 30
-    SpawnRadius: 8
+    MaxEnemiesPerPop: 14
+    MaxAliveEnemies: 36
+    SpawnRadius: 9
     EnemyHpMultiplier: 1.55
     EnemyDamageMultiplier: 1.3
     EnemyTable:
@@ -67,9 +67,9 @@ MonoBehaviour:
       Weight: 25
   - TierName: TIER 4
     PopIntervalSeconds: 24
-    MaxEnemiesPerPop: 10
-    MaxAliveEnemies: 35
-    SpawnRadius: 10
+    MaxEnemiesPerPop: 18
+    MaxAliveEnemies: 44
+    SpawnRadius: 11
     EnemyHpMultiplier: 1.9
     EnemyDamageMultiplier: 1.5
     EnemyTable:
@@ -85,8 +85,8 @@ MonoBehaviour:
       Weight: 10
   - TierName: TIER 5
     PopIntervalSeconds: 27
-    MaxEnemiesPerPop: 12
-    MaxAliveEnemies: 35
+    MaxEnemiesPerPop: 22
+    MaxAliveEnemies: 52
     SpawnRadius: 12
     EnemyHpMultiplier: 2.3
     EnemyDamageMultiplier: 1.7
@@ -103,3 +103,6 @@ MonoBehaviour:
   _maxPopIntervalSeconds: 12
   _extraTierHpMultiplierAdd: 0.3
   _extraTierDamageMultiplierAdd: 0.15
+  _extraTierEnemiesPerPopAdd: 2
+  _extraTierMaxAliveAdd: 4
+  _hardMaxAliveEnemies: 55

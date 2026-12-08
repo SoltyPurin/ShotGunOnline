@@ -11,6 +11,21 @@ public class LastStandUpgradeSO : SurvivalUpgradeEffectSO
     [Min(0.05f)] [SerializeField] private float _lowHpAttackBonusAdd = 0.50f;
     [Min(0.05f)] [SerializeField] private float _lowHpChargeBonusAdd = 0.35f;
 
+    public override string GetDisplayDescription(int currentStacks)
+    {
+        int hpPct = Mathf.RoundToInt(_hpThresholdRatio * 100f);
+        int nextAtkPct = Mathf.RoundToInt(_lowHpAttackBonusAdd * (currentStacks + 1) * 100f);
+        int nextChargePct = Mathf.RoundToInt(_lowHpChargeBonusAdd * (currentStacks + 1) * 100f);
+        if (currentStacks <= 0)
+        {
+            return $"HP {hpPct}% いかのとき こうげき +{nextAtkPct}% & チャージ +{nextChargePct}%";
+        }
+
+        int prevAtkPct = Mathf.RoundToInt(_lowHpAttackBonusAdd * currentStacks * 100f);
+        int prevChargePct = Mathf.RoundToInt(_lowHpChargeBonusAdd * currentStacks * 100f);
+        return $"HP {hpPct}% いか時 こうげき +{prevAtkPct}%→+{nextAtkPct}% / チャージ +{prevChargePct}%→+{nextChargePct}%";
+    }
+
     public override void Apply(SurvivalUpgradeContext context)
     {
         if (context.TargetState == null) return;

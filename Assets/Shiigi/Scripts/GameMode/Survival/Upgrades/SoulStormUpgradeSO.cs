@@ -12,6 +12,19 @@ public class SoulStormUpgradeSO : SurvivalUpgradeEffectSO
     [Min(0f)] [SerializeField] private float _speedBuffPerExtraStack = 0.05f;
     [Min(0.5f)] [SerializeField] private float _speedBuffDurationSeconds = 2.2f;
 
+    public override string GetDisplayDescription(int currentStacks)
+    {
+        int radiusPct = Mathf.RoundToInt(_collectRadiusBonusAdd * 100f);
+        int nextSpeedPct = Mathf.RoundToInt((_baseSpeedBuffBonus + _speedBuffPerExtraStack * currentStacks) * 100f);
+        if (currentStacks <= 0)
+        {
+            return $"ソウルはんい +{radiusPct}%・とると {_speedBuffDurationSeconds:0.0}びょう いどう +{nextSpeedPct}%";
+        }
+
+        int prevSpeedPct = Mathf.RoundToInt((_baseSpeedBuffBonus + _speedBuffPerExtraStack * (currentStacks - 1)) * 100f);
+        return $"ソウルはんい さらに+{radiusPct}%・かそく +{prevSpeedPct}% → +{nextSpeedPct}%";
+    }
+
     public override void Apply(SurvivalUpgradeContext context)
     {
         if (context.TargetState == null) return;

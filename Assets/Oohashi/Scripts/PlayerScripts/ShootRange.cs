@@ -86,6 +86,9 @@ public class ShootRange : MonoBehaviour
         get { return _isHit; }
     }
 
+    public bool HasHitEnemy { get; private set; }
+    public Vector3 LastHitEnemyPosition { get; private set; }
+
     private bool _canCharge = true;
 
     private bool _didSwingStart = false;
@@ -193,6 +196,8 @@ public class ShootRange : MonoBehaviour
         _hitPlayers.Clear();
         _hitTargets.Clear();
         _isHit = false;
+        HasHitEnemy = false;
+        LastHitEnemyPosition = Vector3.zero;
         //コライダー配列の中に入っているオブジェクトを探索
         foreach (Collider2D hit in hits)
         {
@@ -260,6 +265,11 @@ public class ShootRange : MonoBehaviour
             if (isHit)
             {
                 _isHit = true;
+                if (!HasHitEnemy && hitObject.GetComponent<EnemyTakeDamage>() != null)
+                {
+                    HasHitEnemy = true;
+                    LastHitEnemyPosition = hitObject.transform.position;
+                }
             }
         }
         _canCharge = true;

@@ -98,6 +98,7 @@ public class SurvivalPlayerState
     private const int MaxSyncedUpgradeEntries = 64;
 
     private readonly Dictionary<int, int> _ownedUpgradeStacks = new Dictionary<int, int>(16);
+    private readonly Dictionary<string, float> _skillCooldownUntil = new Dictionary<string, float>(8);
 
     public ulong ClientId { get; }
     public int MaxHp { get; set; }
@@ -172,6 +173,22 @@ public class SurvivalPlayerState
         TimedAttackBonus = 0f;
         TimedAttackRemaining = 0f;
         _ownedUpgradeStacks.Clear();
+        _skillCooldownUntil.Clear();
+    }
+
+    /// <summary>
+    /// 指定スキルIDのクールタイム（サーバー時間基準）を確認し、発動可能ならクールタイムをセットして true を返す。
+    /// </summary>
+    public bool TryConsumeSkillCooldown(string skillId, float cooldownSeconds)
+    {
+        if (string.IsNullOrEmpty(skillId)) return true;
+        float now = Time.time;
+        if (_skillCooldownUntil.TryGetValue(skillId, out float readyAt) && now < readyAt)
+        {
+            return false;
+        }
+        _skillCooldownUntil[skillId] = now + Mathf.Max(0f, cooldownSeconds);
+        return true;
     }
 
     public void ApplyTimedMoveSpeedBuff(float bonusAdd, float durationSeconds)
