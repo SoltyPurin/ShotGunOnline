@@ -96,4 +96,9 @@ public class PlayerStateManager : NetworkBehaviour
     {
         ApplyState(PlayerState.Movie);
     }
+
+    private void Update()
+    {
+        Debug.Log("現在のステートは"+  _playerState.Value);
+    }
 }

@@ -226,8 +226,6 @@ public class BossFallToCliffAndHole : EnemyFallToCliff
             transform.localScale = initialScale;
         }
 
-        Debug.Log("ボスリターン: " + returnPos);
-
         if (NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening)
         {
             PlayReturnEffectClientRpc(returnPos);
