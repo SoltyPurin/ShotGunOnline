@@ -316,7 +316,6 @@ public class ZombiModeSummonEnemy : NetworkBehaviour
         _hasPoppedAtLeastOnce = true;
         _clearAllDelayTimer = 0f;
         _popTimer = 0;
-        Debug.Log("ここまで湧いた敵の数は" + _spawnCount);
         OnAnyPopped?.Invoke(this);
         ApplySurvivalWaveConfigIfPresent();
     }
