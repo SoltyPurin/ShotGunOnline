@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using Unity.Netcode;
 using UnityEngine;
 
 /// <summary>
@@ -8,6 +10,7 @@ using UnityEngine;
 public class SurvivalWorldEventView : MonoBehaviour
 {
     private static Sprite s_fallbackRingSprite;
+    private static Sprite s_offscreenArrowSprite;
 
     [Header("プレハブ内参照（ワールド空間オブジェクト）")]
     [SerializeField] private Transform _radiusRingTransform;
@@ -15,11 +18,27 @@ public class SurvivalWorldEventView : MonoBehaviour
     [SerializeField] private SpriteRenderer _progressFillRenderer;
     [SerializeField] private SpriteRenderer _centerIconRenderer;
 
+    [Header("移動ターゲット追従・見た目上書き（トレジャー敵など）")]
+    [Tooltip("割り当てると、追従対象（SubjectClientId = NetworkObjectId）の SpriteRenderer へメタリック等のマテリアルを適用する")]
+    [SerializeField] private Material _trackedObjectOverrideMaterial;
+    [Min(0.5f)] [SerializeField] private float _trackedObjectScaleMultiplier = 1.25f;
+
     private Color _baseColor = new Color(1f, 0.82f, 0.28f, 0.85f);
     private float _radius = 2.5f;
     private float _progress01;
+    private SurvivalWorldEventType _eventType = SurvivalWorldEventType.None;
     private SurvivalWorldEventPhase _phase = SurvivalWorldEventPhase.Started;
     private float _terminalTimer;
+    private Vector3 _targetPosition;
+    private bool _hasTargetPosition;
+    private Vector3 _centerIconBaseLocalPos;
+    private bool _hasCenterIconBasePos;
+    private Transform _offscreenArrowTransform;
+    private SpriteRenderer _offscreenArrowRenderer;
+    private ulong _trackedNetworkObjectId;
+    private Transform _trackedTarget;
+    private bool _appliedTrackedScale;
+    private readonly List<Material> _instancedOverrideMaterials = new List<Material>(4);
 
     public int EventInstanceId { get; private set; }
 
@@ -43,13 +62,52 @@ public class SurvivalWorldEventView : MonoBehaviour
 
         view.EventInstanceId = eventInstanceId;
         view._baseColor = themeColor;
+        view.EnsureRingSprites();
+        view.EnsureOffscreenArrow();
+        if (view._centerIconRenderer != null)
+        {
+            view._centerIconBaseLocalPos = view._centerIconRenderer.transform.localPosition;
+            view._hasCenterIconBasePos = true;
+        }
+        view.transform.position = initialSnapshot.Position;
+        view._targetPosition = initialSnapshot.Position;
+        view._hasTargetPosition = true;
         view.ApplySnapshot(in initialSnapshot);
         return view;
     }
 
+    private void EnsureRingSprites()
+    {
+        if (_ringRenderer != null && _ringRenderer.sprite == null)
+        {
+            _ringRenderer.sprite = GetOrCreateFallbackRingSprite(isOutlineRing: true);
+        }
+        if (_progressFillRenderer != null && _progressFillRenderer.sprite == null)
+        {
+            _progressFillRenderer.sprite = GetOrCreateFallbackRingSprite(isOutlineRing: false);
+        }
+    }
+
     public void ApplySnapshot(in SurvivalWorldEventSnapshot snapshot)
     {
-        transform.position = snapshot.Position;
+        _eventType = snapshot.EventType;
+        if (snapshot.EventType == SurvivalWorldEventType.TreasureEnemy && snapshot.SubjectClientId != 0)
+        {
+            if (_trackedNetworkObjectId != snapshot.SubjectClientId)
+            {
+                _trackedNetworkObjectId = snapshot.SubjectClientId;
+                _trackedTarget = null;
+                _appliedTrackedScale = false;
+            }
+            TryResolveAndStyleTrackedTarget();
+        }
+
+        _targetPosition = _trackedTarget != null ? _trackedTarget.position : snapshot.Position;
+        if (!_hasTargetPosition || (transform.position - _targetPosition).sqrMagnitude > 25f)
+        {
+            transform.position = _targetPosition;
+            _hasTargetPosition = true;
+        }
         _radius = Mathf.Max(0.5f, snapshot.Radius);
         _progress01 = Mathf.Clamp01(snapshot.Progress01);
         _phase = snapshot.Phase;
@@ -83,10 +141,27 @@ public class SurvivalWorldEventView : MonoBehaviour
 
     private void Update()
     {
+        if (_eventType == SurvivalWorldEventType.TreasureEnemy && _trackedNetworkObjectId != 0 &&
+            _phase != SurvivalWorldEventPhase.Completed &&
+            _phase != SurvivalWorldEventPhase.Failed &&
+            _phase != SurvivalWorldEventPhase.Cancelled)
+        {
+            TryResolveAndStyleTrackedTarget();
+        }
+
+        if (_trackedTarget == null && _hasTargetPosition)
+        {
+            transform.position = Vector3.Lerp(transform.position, _targetPosition, Mathf.Clamp01(Time.deltaTime * 14f));
+        }
+
         if (_phase == SurvivalWorldEventPhase.Completed ||
             _phase == SurvivalWorldEventPhase.Failed ||
             _phase == SurvivalWorldEventPhase.Cancelled)
         {
+            if (_offscreenArrowRenderer != null)
+            {
+                _offscreenArrowRenderer.enabled = false;
+            }
             _terminalTimer += Time.deltaTime;
             float t = Mathf.Clamp01(_terminalTimer / 0.45f);
             if (_ringRenderer != null)
@@ -122,6 +197,191 @@ public class SurvivalWorldEventView : MonoBehaviour
             c.a = pulse;
             _ringRenderer.color = c;
         }
+
+        if (_centerIconRenderer != null && _hasCenterIconBasePos)
+        {
+            float bob = Mathf.Sin(Time.time * 3.2f) * 0.08f;
+            _centerIconRenderer.transform.localPosition = _centerIconBaseLocalPos + new Vector3(0f, bob, 0f);
+        }
+
+        UpdateOffscreenArrow();
+    }
+
+    private void LateUpdate()
+    {
+        if (_trackedTarget != null &&
+            _phase != SurvivalWorldEventPhase.Completed &&
+            _phase != SurvivalWorldEventPhase.Failed &&
+            _phase != SurvivalWorldEventPhase.Cancelled)
+        {
+            // 対象オブジェクトへ直接同期して追従ラグをゼロにする
+            transform.position = _trackedTarget.position;
+            UpdateOffscreenArrow();
+        }
+    }
+
+    private void OnDestroy()
+    {
+        for (int i = 0; i < _instancedOverrideMaterials.Count; i++)
+        {
+            if (_instancedOverrideMaterials[i] != null)
+            {
+                Destroy(_instancedOverrideMaterials[i]);
+            }
+        }
+        _instancedOverrideMaterials.Clear();
+    }
+
+    private void TryResolveAndStyleTrackedTarget()
+    {
+        if (_trackedTarget == null && _trackedNetworkObjectId != 0)
+        {
+            var nm = NetworkManager.Singleton;
+            if (nm != null && nm.SpawnManager != null &&
+                nm.SpawnManager.SpawnedObjects.TryGetValue(_trackedNetworkObjectId, out var netObj) &&
+                netObj != null)
+            {
+                _trackedTarget = netObj.transform;
+                transform.position = _trackedTarget.position;
+            }
+        }
+
+        if (_trackedTarget == null) return;
+
+        if (!_appliedTrackedScale && Mathf.Abs(_trackedObjectScaleMultiplier - 1f) > 0.01f)
+        {
+            _trackedTarget.localScale *= _trackedObjectScaleMultiplier;
+            _appliedTrackedScale = true;
+        }
+
+        if (_trackedObjectOverrideMaterial != null)
+        {
+            var renderers = _trackedTarget.GetComponentsInChildren<SpriteRenderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                var sr = renderers[i];
+                if (sr == null) continue;
+                if (sr.sharedMaterial != null && sr.sharedMaterial.shader == _trackedObjectOverrideMaterial.shader)
+                {
+                    continue;
+                }
+
+                // DamageMaterial.Start() との互換のためインスタンス化して割り当てる
+                Material instanced = new Material(_trackedObjectOverrideMaterial);
+                _instancedOverrideMaterials.Add(instanced);
+                sr.material = instanced;
+                sr.color = Color.white;
+            }
+        }
+    }
+
+    private void EnsureOffscreenArrow()
+    {
+        if (_offscreenArrowRenderer != null) return;
+
+        var arrowGo = new GameObject("OffscreenArrow");
+        arrowGo.transform.SetParent(transform, false);
+        var sr = arrowGo.AddComponent<SpriteRenderer>();
+        sr.sprite = GetOrCreateOffscreenArrowSprite();
+        sr.sortingOrder = 60;
+        sr.color = _baseColor;
+        sr.enabled = false;
+        arrowGo.transform.localScale = new Vector3(0.95f, 0.95f, 1f);
+
+        _offscreenArrowTransform = arrowGo.transform;
+        _offscreenArrowRenderer = sr;
+    }
+
+    private void UpdateOffscreenArrow()
+    {
+        if (_offscreenArrowRenderer == null || _offscreenArrowTransform == null) return;
+
+        Camera cam = Camera.main;
+        if (cam == null)
+        {
+            _offscreenArrowRenderer.enabled = false;
+            return;
+        }
+
+        Vector3 vp = cam.WorldToViewportPoint(transform.position);
+        bool isOnScreen = vp.z > 0f && vp.x >= 0.04f && vp.x <= 0.96f && vp.y >= 0.06f && vp.y <= 0.94f;
+        if (isOnScreen)
+        {
+            _offscreenArrowRenderer.enabled = false;
+            return;
+        }
+
+        if (vp.z < 0f)
+        {
+            vp.x = 1f - vp.x;
+            vp.y = 1f - vp.y;
+        }
+
+        Vector2 dirFromCenter = new Vector2(vp.x - 0.5f, vp.y - 0.5f);
+        if (dirFromCenter.sqrMagnitude < 0.0001f)
+        {
+            dirFromCenter = Vector2.up;
+        }
+
+        const float marginX = 0.43f;
+        const float marginY = 0.40f;
+        float scaleX = Mathf.Abs(dirFromCenter.x) > 0.0001f ? marginX / Mathf.Abs(dirFromCenter.x) : float.MaxValue;
+        float scaleY = Mathf.Abs(dirFromCenter.y) > 0.0001f ? marginY / Mathf.Abs(dirFromCenter.y) : float.MaxValue;
+        float edgeScale = Mathf.Min(scaleX, scaleY);
+
+        Vector2 clampedVp = new Vector2(0.5f, 0.5f) + dirFromCenter * edgeScale;
+        float depth = Mathf.Abs(transform.position.z - cam.transform.position.z);
+        Vector3 worldEdgePos = cam.ViewportToWorldPoint(new Vector3(clampedVp.x, clampedVp.y, depth));
+        worldEdgePos.z = transform.position.z;
+
+        _offscreenArrowTransform.position = worldEdgePos;
+        float angleDeg = Mathf.Atan2(dirFromCenter.y, dirFromCenter.x) * Mathf.Rad2Deg - 90f;
+        _offscreenArrowTransform.rotation = Quaternion.Euler(0f, 0f, angleDeg);
+
+        float pulse = 0.85f + 0.15f * Mathf.Sin(Time.time * 6f);
+        _offscreenArrowTransform.localScale = new Vector3(0.95f * pulse, 0.95f * pulse, 1f);
+        Color arrowColor = _baseColor;
+        arrowColor.a = 0.95f;
+        _offscreenArrowRenderer.color = arrowColor;
+        _offscreenArrowRenderer.enabled = true;
+    }
+
+    private static Sprite GetOrCreateOffscreenArrowSprite()
+    {
+        if (s_offscreenArrowSprite != null) return s_offscreenArrowSprite;
+
+        const int size = 32;
+        var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+        {
+            filterMode = FilterMode.Point,
+            wrapMode = TextureWrapMode.Clamp,
+        };
+
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                // 上向き三角形＋黒縁取り
+                float nx = (x - (size - 1) * 0.5f) / (size * 0.5f);
+                float ny = (float)y / (size - 1);
+                float halfWidth = Mathf.Lerp(0.75f, 0f, ny);
+                float absX = Mathf.Abs(nx);
+
+                if (ny >= 0.12f && ny <= 0.94f && absX <= halfWidth)
+                {
+                    bool isBorder = ny < 0.22f || absX > halfWidth - 0.14f;
+                    tex.SetPixel(x, y, isBorder ? new Color(0.12f, 0.10f, 0.14f, 1f) : Color.white);
+                }
+                else
+                {
+                    tex.SetPixel(x, y, Color.clear);
+                }
+            }
+        }
+
+        tex.Apply(false, true);
+        s_offscreenArrowSprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), size);
+        return s_offscreenArrowSprite;
     }
 
     private static Color ResolveDefaultTypeColor(SurvivalWorldEventType eventType)

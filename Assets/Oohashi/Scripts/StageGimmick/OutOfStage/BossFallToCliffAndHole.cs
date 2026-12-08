@@ -188,12 +188,17 @@ public class BossFallToCliffAndHole : EnemyFallToCliff
             _returnPointTransform = GameObject.Find(_returnPointName);
         }
 
+        if (_returnPointTransform == null && SurvivalModeManager.Instance != null && ZombiModeSummonEnemy.Primary != null)
+        {
+            _returnPointTransform = ZombiModeSummonEnemy.Primary.gameObject;
+            return;
+        }
+
         if (_returnPointTransform == null)
         {
             _returnPointTransform = GameObject.Find("SpawnPoint2")
                 ?? GameObject.Find("SpawonPoint2")
-                ?? GameObject.Find("BossReturnPoint")
-                ?? GameObject.Find("SpawnPoint");
+                ?? GameObject.Find("BossReturnPoint");
         }
     }
 

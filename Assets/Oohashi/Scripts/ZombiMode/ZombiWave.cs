@@ -226,4 +226,10 @@ public class ZombiWave : Wave
     {
         return false;
     }
+
+    public override bool IsDelete()
+    {
+        // サバイバル／ゾンビモードは _objList が空（動的スポナーのみ）でも終了するまで Wave を破棄させない
+        return _hasFinishedSurvival;
+    }
 }

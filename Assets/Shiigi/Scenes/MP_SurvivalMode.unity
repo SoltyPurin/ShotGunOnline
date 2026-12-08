@@ -5114,7 +5114,7 @@ MonoBehaviour:
   _waveConfig: {fileID: 11400000, guid: e9b2c47a5f314d8ea12c6b8f0d4e3a21, type: 2}
   _upgradeCatalog: {fileID: 11400000, guid: f3e8b51c6a2449d7b8c1e4a2d9f56318, type: 2}
   _initialRerollTokens: 2
-  _eventCatalog: {fileID: 0}
+  _eventCatalog: {fileID: 11400000, guid: a1010000000040008000000000000067, type: 2}
   _maxEventAliveEnemies: 16
   _maxAliveEnemies: 35
   _maxEnemiesPerPop: 12
