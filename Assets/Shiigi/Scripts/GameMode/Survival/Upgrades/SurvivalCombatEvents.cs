@@ -410,6 +410,10 @@ public class SurvivalCombatEventBus
             if (kv.Value <= 0) continue;
             ISurvivalUpgradeEffect effect = catalog.FindByIndex(kv.Key);
             if (effect == null) continue;
+            if (SurvivalUpgradeEffectSO.IsSupersededByOwnedEvolution(effect, ctx.TargetState.OwnedUpgradeStacks, catalog))
+            {
+                continue;
+            }
             invoker(effect, ctx, kv.Value, payload);
         }
     }

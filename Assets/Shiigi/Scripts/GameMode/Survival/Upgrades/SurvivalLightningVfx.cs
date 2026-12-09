@@ -76,6 +76,22 @@ public class SurvivalLightningVfx : MonoBehaviour
         SurvivalExplosionRingVfx.Spawn(impactPosition, impactRadius, new Color(1.0f, 0.88f, 0.26f, 0.95f));
     }
 
+    public static void SpawnVioletThunderPillar(Vector3 impactPosition, float impactRadius)
+    {
+        Vector3 skyStart = impactPosition + new Vector3(Random.Range(-0.55f, 0.55f), 10.5f, 0f);
+        SpawnBolt(
+            skyStart,
+            impactPosition,
+            coreColor: new Color(0.98f, 0.86f, 1.0f, 1f),
+            glowColor: new Color(0.72f, 0.22f, 1.0f, 0.96f),
+            baseWidth: 0.44f,
+            duration: 0.32f,
+            jitterAmplitude: 0.55f,
+            segments: 11);
+
+        SurvivalExplosionRingVfx.Spawn(impactPosition, impactRadius, new Color(0.76f, 0.26f, 1.0f, 0.96f));
+    }
+
     public static void SpawnChainSpark(Vector3 fromPos, Vector3 toPos)
     {
         SpawnBolt(
@@ -87,6 +103,44 @@ public class SurvivalLightningVfx : MonoBehaviour
             duration: 0.18f,
             jitterAmplitude: 0.28f,
             segments: 7);
+    }
+
+    public static void SpawnGoldenChainSpark(Vector3 fromPos, Vector3 toPos)
+    {
+        SpawnBolt(
+            fromPos,
+            toPos,
+            coreColor: new Color(1.0f, 1.0f, 0.96f, 1f),
+            glowColor: new Color(1.0f, 0.95f, 0.20f, 1f),
+            baseWidth: 0.28f,
+            duration: 0.26f,
+            jitterAmplitude: 0.36f,
+            segments: 8);
+
+        SurvivalExplosionRingVfx.Spawn(toPos, 0.95f, new Color(1.0f, 0.94f, 0.22f, 0.95f));
+    }
+
+    public static void SpawnCrimsonNovaBurst(Vector3 center, float radius)
+    {
+        SurvivalExplosionRingVfx.Spawn(center, radius, new Color(1.0f, 0.12f, 0.28f, 0.98f));
+        SurvivalExplosionRingVfx.Spawn(center, radius * 0.68f, new Color(1.0f, 0.82f, 0.88f, 0.95f));
+
+        const int rays = 6;
+        float baseAngle = Random.Range(0f, Mathf.PI * 2f);
+        for (int i = 0; i < rays; i++)
+        {
+            float ang = baseAngle + (Mathf.PI * 2f * i / rays);
+            Vector3 tip = center + new Vector3(Mathf.Cos(ang) * radius * 0.95f, Mathf.Sin(ang) * radius * 0.95f, 0f);
+            SpawnBolt(
+                center,
+                tip,
+                coreColor: new Color(1.0f, 0.92f, 0.95f, 1f),
+                glowColor: new Color(1.0f, 0.12f, 0.30f, 0.98f),
+                baseWidth: 0.22f,
+                duration: 0.24f,
+                jitterAmplitude: 0.28f,
+                segments: 5);
+        }
     }
 
     private void Update()
@@ -179,8 +233,20 @@ public class SurvivalLightningVfx : MonoBehaviour
     {
         if (s_cachedLineMaterial != null) return s_cachedLineMaterial;
 
-        // URP 2D ビルドでも確実に同梱される SpriteRenderer 標準マテリアルを優先取得する
-        var probeGo = new GameObject("TempSpriteMatProbe");
+        // 暗いダンジョン内でも発光色が沈まないよう URP 2D Unlit を優先する
+        Shader shader = Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default")
+                     ?? Shader.Find("Sprites/Default");
+        if (shader != null)
+        {
+            s_cachedLineMaterial = new Material(shader)
+            {
+                hideFlags = HideFlags.HideAndDontSave,
+            };
+            return s_cachedLineMaterial;
+        }
+
+        // フォールバック: ビルド時にシェーダーが剥がれても確実に含まれる SpriteRenderer 標準マテリアルを取得
+        var probeGo = new GameObject("TempSpriteMatProbe") { hideFlags = HideFlags.HideAndDontSave };
         var probeSr = probeGo.AddComponent<SpriteRenderer>();
         Material defaultSpriteMat = probeSr.sharedMaterial;
         Destroy(probeGo);
@@ -191,12 +257,13 @@ public class SurvivalLightningVfx : MonoBehaviour
             return s_cachedLineMaterial;
         }
 
-        Shader shader = Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default")
-                     ?? Shader.Find("Sprites/Default")
-                     ?? Shader.Find("Hidden/Internal-Colored");
-        if (shader != null)
+        Shader internalShader = Shader.Find("Hidden/Internal-Colored");
+        if (internalShader != null)
         {
-            s_cachedLineMaterial = new Material(shader);
+            s_cachedLineMaterial = new Material(internalShader)
+            {
+                hideFlags = HideFlags.HideAndDontSave,
+            };
         }
         return s_cachedLineMaterial;
     }

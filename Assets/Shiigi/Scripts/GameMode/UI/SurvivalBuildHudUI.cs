@@ -159,6 +159,10 @@ public class SurvivalBuildHudUI : MonoBehaviour
             if (!stacksMap.TryGetValue(i, out int stacks) || stacks <= 0) continue;
             var effect = catalog.FindByIndex(i) as SurvivalUpgradeEffectSO;
             if (effect == null) continue;
+            if (SurvivalUpgradeEffectSO.IsSupersededByOwnedEvolution(effect, stacksMap, catalog))
+            {
+                continue;
+            }
 
             var entry = new OwnedUpgradeEntry { Effect = effect, Stacks = stacks };
             _ownedBuffer.Add(entry);
@@ -234,7 +238,10 @@ public class SurvivalBuildHudUI : MonoBehaviour
             }
             if (slot.LevelText != null)
             {
-                slot.LevelText.text = $"Lv.{entry.Stacks}";
+                bool isMax = effect.MaxStacks > 0 && entry.Stacks >= effect.MaxStacks;
+                slot.LevelText.text = effect.IsEvolution
+                    ? (isMax ? "★MAX" : $"★Lv.{entry.Stacks}")
+                    : (isMax ? "MAX" : $"Lv.{entry.Stacks}");
             }
             if (slot.TimerText != null)
             {
@@ -292,7 +299,10 @@ public class SurvivalBuildHudUI : MonoBehaviour
             }
             if (slot.TitleText != null)
             {
-                slot.TitleText.text = $"{effect.Title}  Lv.{entry.Stacks}";
+                bool isMax = effect.MaxStacks > 0 && entry.Stacks >= effect.MaxStacks;
+                string prefix = effect.IsEvolution ? "★" : string.Empty;
+                string lvSuffix = isMax ? "MAX" : $"Lv.{entry.Stacks}";
+                slot.TitleText.text = $"{prefix}{effect.Title}  {lvSuffix}";
             }
             if (slot.TagText != null)
             {

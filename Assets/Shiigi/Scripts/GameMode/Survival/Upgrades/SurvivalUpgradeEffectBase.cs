@@ -152,11 +152,15 @@ public abstract class SurvivalUpgradeEffectSO : ScriptableObject, ISurvivalUpgra
     [Min(0)] [SerializeField] private int _maxStacks = 0;
     [SerializeField] private bool _enabled = true;
 
-    [Header("ビルド構築条件（排他・前提）")]
+    [Header("ビルド構築条件（排他・前提・進化）")]
     [Tooltip("同じグループIDを持つ他の強化を1つでも取得すると、同グループの別カードは出現しなくなる（例: shot_shape）")]
     [SerializeField] private string _exclusiveGroupId = string.Empty;
-    [Tooltip("ここに指定した前提アップグレードをすべて1スタック以上所持しているときのみ抽選候補に出現する")]
+    [Tooltip("ここに指定した前提アップグレードをすべて所持しているときのみ抽選候補に出現する")]
     [SerializeField] private List<SurvivalUpgradeEffectSO> _requiredUpgrades = new List<SurvivalUpgradeEffectSO>();
+    [Tooltip("true の場合、前提カードが最大レベル（MaxStacks）に達している時のみ出現する")]
+    [SerializeField] private bool _requireMaxStacksOfRequired = false;
+    [Tooltip("進化元のカード。設定するとそのカードが最大レベルに到達後に出現し、取得後は進化元スキルを置き換える")]
+    [SerializeField] private SurvivalUpgradeEffectSO _evolvesFrom;
 
     public string Id => _id;
     public string Title => _title;
@@ -180,6 +184,9 @@ public abstract class SurvivalUpgradeEffectSO : ScriptableObject, ISurvivalUpgra
     public bool Enabled => _enabled;
     public string ExclusiveGroupId => _exclusiveGroupId;
     public IReadOnlyList<SurvivalUpgradeEffectSO> RequiredUpgrades => _requiredUpgrades;
+    public bool RequireMaxStacksOfRequired => _requireMaxStacksOfRequired;
+    public SurvivalUpgradeEffectSO EvolvesFrom => _evolvesFrom;
+    public bool IsEvolution => _evolvesFrom != null;
 
     /// <summary>
     /// 下部のクールダウンアイコンバーに表示するクールタイム付き能力かどうか。
@@ -193,6 +200,14 @@ public abstract class SurvivalUpgradeEffectSO : ScriptableObject, ISurvivalUpgra
 
     public virtual string GetDisplayTitle(int currentStacks)
     {
+        if (IsEvolution)
+        {
+            if (currentStacks <= 0 || _maxStacks == 1)
+            {
+                return $"★しんか: {_title}";
+            }
+            return $"★{_title} Lv.{currentStacks + 1}";
+        }
         return currentStacks > 0 ? $"{_title} Lv.{currentStacks + 1}" : _title;
     }
 
@@ -236,7 +251,19 @@ public abstract class SurvivalUpgradeEffectSO : ScriptableObject, ISurvivalUpgra
             }
         }
 
-        // 前提カード判定: 指定された前提アップグレードをすべて1スタック以上所持しているか
+        // 進化元カードが指定されている場合、そのカードが最大レベル（MaxStacks）に到達していることを要求する
+        if (_evolvesFrom != null)
+        {
+            if (ownedIndexStacks == null || catalog == null) return false;
+            int baseIndex = catalog.IndexOf(_evolvesFrom);
+            int requiredStacks = Mathf.Max(1, _evolvesFrom.MaxStacks);
+            if (baseIndex < 0 || !ownedIndexStacks.TryGetValue(baseIndex, out int baseStacks) || baseStacks < requiredStacks)
+            {
+                return false;
+            }
+        }
+
+        // 前提カード判定: 指定された前提アップグレードをすべて所持（または最大レベル）しているか
         if (_requiredUpgrades != null && _requiredUpgrades.Count > 0)
         {
             if (ownedIndexStacks == null || catalog == null) return false;
@@ -246,7 +273,8 @@ public abstract class SurvivalUpgradeEffectSO : ScriptableObject, ISurvivalUpgra
                 var req = _requiredUpgrades[i];
                 if (req == null) continue;
                 int reqIndex = catalog.IndexOf(req);
-                if (reqIndex < 0 || !ownedIndexStacks.TryGetValue(reqIndex, out int reqStacks) || reqStacks <= 0)
+                int minReqStacks = _requireMaxStacksOfRequired ? Mathf.Max(1, req.MaxStacks) : 1;
+                if (reqIndex < 0 || !ownedIndexStacks.TryGetValue(reqIndex, out int reqStacks) || reqStacks < minReqStacks)
                 {
                     return false;
                 }
@@ -254,6 +282,28 @@ public abstract class SurvivalUpgradeEffectSO : ScriptableObject, ISurvivalUpgra
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// 指定されたカードが、すでに所持済みの進化後カードによって置き換えられているかどうかを判定する。
+    /// </summary>
+    public static bool IsSupersededByOwnedEvolution(
+        ISurvivalUpgradeEffect candidate,
+        IReadOnlyDictionary<int, int> ownedIndexStacks,
+        SurvivalUpgradeCatalogConfig catalog)
+    {
+        if (candidate == null || ownedIndexStacks == null || catalog == null) return false;
+
+        foreach (var kv in ownedIndexStacks)
+        {
+            if (kv.Value <= 0) continue;
+            var owned = catalog.FindByIndex(kv.Key) as SurvivalUpgradeEffectSO;
+            if (owned != null && owned.EvolvesFrom != null && ReferenceEquals(owned.EvolvesFrom, candidate))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     public abstract void Apply(SurvivalUpgradeContext context);

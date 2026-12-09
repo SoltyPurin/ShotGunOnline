@@ -42,6 +42,10 @@ public class SurvivalModeManager : MonoBehaviour
         ChainSpark = 2,
         BackBlast = 3,
         HeatVent = 4,
+        VioletThunderStrike = 5,
+        GoldenChainSpark = 6,
+        CrimsonNova = 7,
+        ZeroShockwave = 8,
     }
 
     private readonly struct PendingUpgradePrompt
@@ -2103,16 +2107,19 @@ public class SurvivalModeManager : MonoBehaviour
         int strikeCount,
         float impactRadius,
         float rawDamage,
-        ulong attackerClientId)
+        ulong attackerClientId,
+        SkillVfxKind vfxKind = SkillVfxKind.ThunderStrike,
+        float searchRadius = 7.5f,
+        bool fillRemainingInRing = false)
     {
         if (!IsServerAuthority || !_isGameActive || _hasTriggeredAllDeadEnd) return;
-        int safeCount = Mathf.Clamp(strikeCount, 1, 5);
+        int safeCount = Mathf.Clamp(strikeCount, 1, 10);
         float safeRadius = Mathf.Max(0.8f, impactRadius);
 
         var targets = new List<Vector3>(safeCount) { anchorPos };
         if (safeCount > 1)
         {
-            Collider2D[] nearby = Physics2D.OverlapCircleAll(anchorPos, 7.5f);
+            Collider2D[] nearby = Physics2D.OverlapCircleAll(anchorPos, Mathf.Max(4f, searchRadius));
             var seen = new HashSet<GameObject>();
             for (int i = 0; i < nearby.Length && targets.Count < safeCount; i++)
             {
@@ -2126,13 +2133,26 @@ public class SurvivalModeManager : MonoBehaviour
                 if (Vector2.Distance(go.transform.position, anchorPos) < 1.2f) continue;
                 targets.Add(go.transform.position);
             }
+
+            if (fillRemainingInRing && targets.Count < safeCount)
+            {
+                int remaining = safeCount - targets.Count;
+                float ringRadius = Mathf.Max(2.6f, safeRadius * 1.35f);
+                float baseAngle = UnityEngine.Random.Range(0f, Mathf.PI * 2f);
+                for (int r = 0; r < remaining; r++)
+                {
+                    float ang = baseAngle + (Mathf.PI * 2f * r / remaining);
+                    Vector3 pos = anchorPos + new Vector3(Mathf.Cos(ang) * ringRadius, Mathf.Sin(ang) * ringRadius, 0f);
+                    targets.Add(pos);
+                }
+            }
         }
 
         for (int s = 0; s < targets.Count; s++)
         {
             Vector3 strikePos = targets[s];
-            PlaySkillVfxLocal(SkillVfxKind.ThunderStrike, strikePos, strikePos, safeRadius, attackerClientId, 0f);
-            BroadcastSkillVfx(SkillVfxKind.ThunderStrike, strikePos, strikePos, safeRadius, attackerClientId, 0f);
+            PlaySkillVfxLocal(vfxKind, strikePos, strikePos, safeRadius, attackerClientId, 0f);
+            BroadcastSkillVfx(vfxKind, strikePos, strikePos, safeRadius, attackerClientId, 0f);
 
             Collider2D[] hits = Physics2D.OverlapCircleAll(strikePos, safeRadius);
             _skillExplosionHitBuffer.Clear();
@@ -2155,10 +2175,12 @@ public class SurvivalModeManager : MonoBehaviour
         int chainCount,
         float chainRange,
         float rawDamage,
-        ulong attackerClientId)
+        ulong attackerClientId,
+        bool chainAllInRange = false,
+        SkillVfxKind vfxKind = SkillVfxKind.ChainSpark)
     {
         if (!IsServerAuthority || !_isGameActive || _hasTriggeredAllDeadEnd) return;
-        int safeChains = Mathf.Clamp(chainCount, 1, 8);
+        int safeChains = chainAllInRange ? 24 : Mathf.Clamp(chainCount, 1, 8);
         float safeRange = Mathf.Max(1.5f, chainRange);
 
         var visited = new HashSet<GameObject>();
@@ -2183,7 +2205,6 @@ public class SurvivalModeManager : MonoBehaviour
                 float dSqr = ((Vector2)go.transform.position - (Vector2)currentPos).sqrMagnitude;
                 if (step == 0 && dSqr < 0.04f)
                 {
-                    // 初段の起点敵自体は visited に登録して次へ飛ばす
                     visited.Add(go);
                     continue;
                 }
@@ -2198,8 +2219,8 @@ public class SurvivalModeManager : MonoBehaviour
 
             visited.Add(bestTarget);
             Vector3 nextPos = bestTarget.transform.position;
-            PlaySkillVfxLocal(SkillVfxKind.ChainSpark, currentPos, nextPos, 0.5f, attackerClientId, 0f);
-            BroadcastSkillVfx(SkillVfxKind.ChainSpark, currentPos, nextPos, 0.5f, attackerClientId, 0f);
+            PlaySkillVfxLocal(vfxKind, currentPos, nextPos, 0.5f, attackerClientId, 0f);
+            BroadcastSkillVfx(vfxKind, currentPos, nextPos, 0.5f, attackerClientId, 0f);
 
             if (bestTarget.TryGetComponent<EnemyTakeDamage>(out var takeDamage) && !takeDamage.IsDead)
             {
@@ -2311,13 +2332,33 @@ public class SurvivalModeManager : MonoBehaviour
                 PlayBombEffectAndSeLocal(posA, 0.55f);
                 break;
 
+            case SkillVfxKind.VioletThunderStrike:
+                SurvivalLightningVfx.SpawnVioletThunderPillar(posA, radius);
+                PlayBombEffectAndSeLocal(posA, 0.65f);
+                break;
+
             case SkillVfxKind.ChainSpark:
                 SurvivalLightningVfx.SpawnChainSpark(posA, posB);
+                break;
+
+            case SkillVfxKind.GoldenChainSpark:
+                SurvivalLightningVfx.SpawnGoldenChainSpark(posA, posB);
                 break;
 
             case SkillVfxKind.BackBlast:
                 SurvivalExplosionRingVfx.Spawn(posA, radius, new Color(0.28f, 0.85f, 1.0f, 0.92f));
                 PlayBombEffectAndSeLocal(posA, 0.50f);
+                break;
+
+            case SkillVfxKind.CrimsonNova:
+                SurvivalLightningVfx.SpawnCrimsonNovaBurst(posA, radius);
+                PlayBombEffectAndSeLocal(posA, 0.72f);
+                break;
+
+            case SkillVfxKind.ZeroShockwave:
+                SurvivalExplosionRingVfx.Spawn(posA, radius, new Color(0.75f, 0.97f, 1.0f, 0.96f));
+                SurvivalExplosionRingVfx.Spawn(posA, radius * 0.72f, new Color(0.95f, 0.99f, 1.0f, 0.95f));
+                PlayBombEffectAndSeLocal(posA, 0.65f);
                 break;
 
             case SkillVfxKind.HeatVent:
@@ -2366,4 +2407,5 @@ public class SurvivalModeManager : MonoBehaviour
             scoreData.SetZombiMode(isSurvivalMode);
         }
     }
+
 }

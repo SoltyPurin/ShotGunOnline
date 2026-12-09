@@ -5,9 +5,17 @@ using UnityEngine;
 /// </summary>
 public class SurvivalExplosionRingVfx : MonoBehaviour
 {
-    private const float EffectDuration = 0.28f;
+    private const float EffectDuration = 0.32f;
 
     private static Sprite s_cachedRingSprite;
+    private static Material s_cachedUnlitMaterial;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStaticCache()
+    {
+        s_cachedRingSprite = null;
+        s_cachedUnlitMaterial = null;
+    }
 
     private SpriteRenderer _spriteRenderer;
     private float _targetDiameter;
@@ -19,17 +27,38 @@ public class SurvivalExplosionRingVfx : MonoBehaviour
         go.transform.position = position;
         go.transform.localScale = Vector3.one * 0.2f;
 
-        Color ringColor = customColor ?? new Color(1.0f, 0.52f, 0.14f, 0.92f);
+        Color ringColor = customColor ?? new Color(1.0f, 0.52f, 0.14f, 0.95f);
 
         var sr = go.AddComponent<SpriteRenderer>();
         sr.sprite = GetOrCreateRingSprite();
         sr.sortingOrder = 16;
         sr.color = ringColor;
+        Material unlit = GetOrCreateUnlitMaterial();
+        if (unlit != null)
+        {
+            sr.sharedMaterial = unlit;
+        }
 
         var vfx = go.AddComponent<SurvivalExplosionRingVfx>();
         vfx._spriteRenderer = sr;
         vfx._targetDiameter = Mathf.Max(1.0f, radius * 2f);
         return vfx;
+    }
+
+    private static Material GetOrCreateUnlitMaterial()
+    {
+        if (s_cachedUnlitMaterial != null) return s_cachedUnlitMaterial;
+
+        Shader shader = Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default")
+                        ?? Shader.Find("Sprites/Default");
+        if (shader != null)
+        {
+            s_cachedUnlitMaterial = new Material(shader)
+            {
+                hideFlags = HideFlags.HideAndDontSave,
+            };
+        }
+        return s_cachedUnlitMaterial;
     }
 
     private void Update()
@@ -80,10 +109,11 @@ public class SurvivalExplosionRingVfx : MonoBehaviour
                 else
                 {
                     float ring = 1f - Mathf.Abs(dist - 0.80f) / 0.20f;
-                    float fill = (1f - dist) * 0.35f;
+                    float fill = (1f - dist) * 0.42f;
                     float alpha = Mathf.Clamp01(Mathf.Max(ring, fill));
-                    Color c = Color.Lerp(new Color(1f, 0.42f, 0.10f, alpha), new Color(1f, 0.92f, 0.45f, alpha), Mathf.Clamp01(ring));
-                    tex.SetPixel(x, y, c);
+                    // ニュートラルな白テクスチャにすることで、紫・深紅・黄金・シアン等のカスタムカラーが濁らず鮮やかに発色する
+                    float brightness = Mathf.Lerp(0.85f, 1.0f, Mathf.Clamp01(ring));
+                    tex.SetPixel(x, y, new Color(brightness, brightness, brightness, alpha));
                 }
             }
         }
