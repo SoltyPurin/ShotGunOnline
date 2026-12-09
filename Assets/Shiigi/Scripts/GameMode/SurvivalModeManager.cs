@@ -2408,4 +2408,164 @@ public class SurvivalModeManager : MonoBehaviour
         }
     }
 
+    #region デバッグ用API (Editor / Development Build)
+    public void DebugSetWaveServer(int targetWave, bool spawnBossIfScheduled = true)
+    {
+        if (!IsServerAuthority || !_isGameActive || _hasTriggeredAllDeadEnd) return;
+
+        int safeWave = Mathf.Max(1, targetWave);
+        _currentWaveNumber = safeWave;
+        _hasInitialWavePopped = true;
+        UpdateBestWaveIfHigher(_currentWaveNumber);
+
+        var spawner = ZombiModeSummonEnemy.Primary;
+        if (spawner != null)
+        {
+            spawner.ApplySurvivalWaveConfigIfPresent();
+            _popRemainingSeconds = spawner.PopRemainingSeconds;
+            _popIntervalSeconds = spawner.PopIntervalSeconds;
+            _isSpawnerPaused = spawner.IsSpawnStopped;
+            _isWaitingForClearAll = spawner.IsWaitingForClearAll;
+            _aliveEnemyCount = ZombiModeSummonEnemy.AliveSpawnedCount;
+        }
+
+        if (spawnBossIfScheduled)
+        {
+            ActiveSurvivalWave?.SpawnBossesForWave(_currentWaveNumber);
+        }
+
+        BroadcastSyncState();
+    }
+
+    public void DebugSetPlayerLevelServer(ulong clientId, int targetLevel, bool openUpgradePrompt = false)
+    {
+        if (!IsServerAuthority || !_isGameActive || _hasTriggeredAllDeadEnd) return;
+        if (!_playerStates.TryGetValue(clientId, out var state)) return;
+
+        int safeLevel = Mathf.Max(1, targetLevel);
+        state.Level = safeLevel;
+        state.Exp = 0;
+        state.ExpToNextLevel = Mathf.Max(5, _baseExpToNextLevel + (safeLevel - 1) * _expIncreasePerLevel);
+
+        BroadcastPlayerStates();
+        OnPlayerStatesChanged?.Invoke();
+
+        if (openUpgradePrompt)
+        {
+            SendBonusUpgradeToPlayerServer(clientId, state.Level, SurvivalUpgradeRarity.Common);
+        }
+    }
+
+    public void DebugAddUpgradeStackServer(ulong clientId, int catalogIndex, int addCount = 1)
+    {
+        if (!IsServerAuthority || !_isGameActive || _hasTriggeredAllDeadEnd) return;
+        if (_upgradeCatalog == null || addCount <= 0) return;
+        if (!_playerStates.TryGetValue(clientId, out var state)) return;
+
+        var effect = _upgradeCatalog.FindByIndex(catalogIndex);
+        if (effect == null) return;
+
+        var ctx = BuildUpgradeContextForPlayerServer(clientId);
+        if (!ctx.HasValue) return;
+
+        int current = state.GetUpgradeStack(catalogIndex);
+        int maxAllowed = effect.MaxStacks > 0 ? Mathf.Max(0, effect.MaxStacks - current) : addCount;
+        int toApply = Mathf.Min(addCount, maxAllowed);
+        if (toApply <= 0) return;
+
+        for (int i = 0; i < toApply; i++)
+        {
+            effect.Apply(ctx.Value);
+            state.RecordUpgradeStack(catalogIndex, 1);
+        }
+
+        ApplyAllAgentStatesLocal();
+        BroadcastPlayerStates();
+        OnPlayerStatesChanged?.Invoke();
+    }
+
+    public void DebugRemoveUpgradeStackServer(ulong clientId, int catalogIndex, int removeCount = 1)
+    {
+        if (!IsServerAuthority || !_isGameActive || _hasTriggeredAllDeadEnd) return;
+        if (_upgradeCatalog == null || removeCount <= 0) return;
+        if (!_playerStates.TryGetValue(clientId, out var state)) return;
+
+        int current = state.GetUpgradeStack(catalogIndex);
+        if (current <= 0) return;
+
+        int next = Mathf.Max(0, current - removeCount);
+        state.SetUpgradeStack(catalogIndex, next);
+        RebuildPlayerUpgradesFromOwnedStacksServer(clientId, state);
+    }
+
+    public void DebugClearAllUpgradesServer(ulong clientId)
+    {
+        if (!IsServerAuthority || !_isGameActive || _hasTriggeredAllDeadEnd) return;
+        if (!_playerStates.TryGetValue(clientId, out var state)) return;
+
+        state.ResetUpgradesForRebuild(MaxPlayerHealth, clearOwnedMap: true);
+        ApplyAllAgentStatesLocal();
+        BroadcastPlayerStates();
+        OnPlayerStatesChanged?.Invoke();
+    }
+
+    public void DebugGrantBonusUpgradeChoiceServer(ulong clientId, SurvivalUpgradeRarity minRarity = SurvivalUpgradeRarity.Common)
+    {
+        if (!IsServerAuthority || !_isGameActive || _hasTriggeredAllDeadEnd) return;
+        if (!_playerStates.TryGetValue(clientId, out var state)) return;
+        SendBonusUpgradeToPlayerServer(clientId, state.Level, minRarity);
+    }
+
+    public bool DebugTriggerWorldEventServer(int catalogIndex)
+    {
+        if (!IsServerAuthority || !_isGameActive || _hasTriggeredAllDeadEnd) return false;
+        if (_eventCatalog == null || _eventContext == null) return false;
+        return _eventDirector.TryTriggerSpecificEventServer(catalogIndex, _eventCatalog, _eventContext);
+    }
+
+    public void DebugKillAllEnemiesServer()
+    {
+        if (!IsServerAuthority || !_isGameActive || _hasTriggeredAllDeadEnd) return;
+        ulong localId = NetworkManager.Singleton != null ? NetworkManager.Singleton.LocalClientId : 0;
+        var enemies = FindObjectsByType<EnemyTakeDamage>(FindObjectsSortMode.None);
+        for (int i = 0; i < enemies.Length; i++)
+        {
+            var e = enemies[i];
+            if (e == null || e.IsDead) continue;
+            e.ApplySurvivalSkillDamageServer(999999f, localId);
+        }
+    }
+
+    public void DebugFullHealAllPlayersServer()
+    {
+        if (!IsServerAuthority || !_isGameActive || _hasTriggeredAllDeadEnd) return;
+        HealAllPlayersFromEventServer(999, reviveIncapacitated: true);
+    }
+
+    private void RebuildPlayerUpgradesFromOwnedStacksServer(ulong clientId, SurvivalPlayerState state)
+    {
+        if (_upgradeCatalog == null || state == null) return;
+
+        var snapshot = new List<KeyValuePair<int, int>>(state.OwnedUpgradeStacks);
+        state.ResetUpgradesForRebuild(MaxPlayerHealth, clearOwnedMap: false);
+
+        var ctx = BuildUpgradeContextForPlayerServer(clientId);
+        if (ctx.HasValue)
+        {
+            for (int i = 0; i < snapshot.Count; i++)
+            {
+                var effect = _upgradeCatalog.FindByIndex(snapshot[i].Key);
+                if (effect == null) continue;
+                for (int s = 0; s < snapshot[i].Value; s++)
+                {
+                    effect.Apply(ctx.Value);
+                }
+            }
+        }
+
+        ApplyAllAgentStatesLocal();
+        BroadcastPlayerStates();
+        OnPlayerStatesChanged?.Invoke();
+    }
+    #endregion
 }

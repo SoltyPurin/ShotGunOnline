@@ -290,6 +290,37 @@ public class SurvivalPlayerState
         return next;
     }
 
+    public void SetUpgradeStack(int catalogIndex, int stackCount)
+    {
+        if (catalogIndex < 0) return;
+        if (stackCount <= 0)
+        {
+            _ownedUpgradeStacks.Remove(catalogIndex);
+        }
+        else
+        {
+            _ownedUpgradeStacks[catalogIndex] = stackCount;
+        }
+    }
+
+    public void ResetUpgradesForRebuild(int baseMaxHp, bool clearOwnedMap)
+    {
+        Upgrades = SurvivalPlayerUpgrades.Default;
+        MaxHp = Mathf.Max(1, baseMaxHp);
+        CurrentHp = Mathf.Clamp(CurrentHp, 0, MaxHp);
+        TimedMoveSpeedBonus = 0f;
+        TimedMoveSpeedRemaining = 0f;
+        TimedAttackBonus = 0f;
+        TimedAttackRemaining = 0f;
+        _skillCooldownUntil.Clear();
+        _localCooldownEndTimes.Clear();
+        _localCooldownDurations.Clear();
+        if (clearOwnedMap)
+        {
+            _ownedUpgradeStacks.Clear();
+        }
+    }
+
     public bool TryConsumeRerollToken()
     {
         if (RerollTokens <= 0) return false;
