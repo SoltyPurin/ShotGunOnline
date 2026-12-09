@@ -16,9 +16,6 @@ public class DamageVignett : MonoBehaviour
     [SerializeField, Header("エフェクトを小さくする値")]
     private float _decDamageVignettValue = 0.05f;
 
-    [SerializeField, Header("プレイヤーのHP")]
-    private PlayerHP _hp = default;
-
     //通常の暗いビネット
     private Color32 _darkVignette = new Color(118, 118, 118);
 
@@ -49,7 +46,6 @@ public class DamageVignett : MonoBehaviour
         _damageVignette.color.value = Color.red;
         _damageVignette.intensity.value = _sizeOfDamageVignette;
         _canSizeDownVignette = true;
-        _hp.TakeDamage();
     }
 
     private void FixedUpdate()

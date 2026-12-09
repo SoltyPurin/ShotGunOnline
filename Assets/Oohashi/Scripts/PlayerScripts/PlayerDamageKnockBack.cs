@@ -531,6 +531,7 @@ public class PlayerDamageKnockBack : NetworkBehaviour
     {
         _force = 0;
         _isKnockBacking = false;
+        _playerState.NormalState();
         //_mildKnockBackForce = 0f;
         //_isMildKnockBacking = false;
     }

@@ -722,8 +722,15 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
 
     public void ShotGunChargeAlwaysDebug()
     {
+        if (!IsLocalControl) return;
+
         _localPushShootButton = true;
-        _netIsPushShootButton.Value = true;
+
+        if (IsSpawned && IsOwner)
+        {
+            _netIsPushShootButton.Value = true;
+        }
+
         Charge();
     }
     private void PlayLocalUltVisuals(Vector3 aimDirection)

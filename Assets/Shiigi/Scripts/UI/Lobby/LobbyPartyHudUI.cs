@@ -1,0 +1,154 @@
+using Unity.Services.Multiplayer;
+using UnityEngine;
+using UnityEngine.UI;
+
+/// <summary>
+/// ロビーでメニューを閉じている間に画面右上へ表示する簡易パーティHUD。
+/// シーン上に配置されたヘッダー・最大8人分のスロット・準備完了キーヒントを制御する。
+/// </summary>
+public class LobbyPartyHudUI : MonoBehaviour
+{
+    [Header("ヘッダー")]
+    [SerializeField] private Text _roomNameText;
+    [SerializeField] private Text _playerCountText;
+
+    [Header("参加者スロット（シーン上に配置）")]
+    [SerializeField] private LobbyPartyHudEntryUI[] _memberEntries;
+
+    [Header("準備完了キーヒント（シーン上で配置・画像設定）")]
+    [SerializeField] private GameObject _readyHintRoot;
+    [SerializeField] private Image _readyHintIconImage;
+    [SerializeField] private GameObject _readyHintFallbackBadge;
+    [SerializeField] private Text _readyHintFallbackText;
+    [SerializeField] private Text _readyHintActionText;
+    [Tooltip("キーボード操作時（Rキー）に表示するヒントアイコン画像")]
+    [SerializeField] private Sprite _keyboardReadyHintSprite;
+    [Tooltip("コントローラー操作時（R2ボタン）に表示するヒントアイコン画像")]
+    [SerializeField] private Sprite _gamepadReadyHintSprite;
+
+    private bool _showReadyHint;
+    private bool _isLocalReady;
+
+    private void Awake()
+    {
+        if (_roomNameText != null)
+        {
+            _roomNameText.supportRichText = false;
+        }
+
+        gameObject.SetActive(false);
+    }
+
+    private void OnEnable()
+    {
+        LobbyInputDeviceTracker.EnsureInitialized();
+        LobbyInputDeviceTracker.OnInputModeChanged -= HandleInputModeChanged;
+        LobbyInputDeviceTracker.OnInputModeChanged += HandleInputModeChanged;
+        RefreshReadyHintVisuals();
+    }
+
+    private void OnDisable()
+    {
+        LobbyInputDeviceTracker.OnInputModeChanged -= HandleInputModeChanged;
+    }
+
+    /// <summary>
+    /// 現在のセッション状態と表示可否に応じて簡易パーティHUDを更新する。
+    /// </summary>
+    public void Refresh(bool visible, ISession session)
+    {
+        bool shouldShow = visible && session != null;
+        if (gameObject.activeSelf != shouldShow)
+        {
+            gameObject.SetActive(shouldShow);
+        }
+
+        if (!shouldShow) return;
+
+        if (_roomNameText != null)
+        {
+            _roomNameText.text = string.IsNullOrWhiteSpace(session.Name) ? "ルーム" : session.Name;
+        }
+
+        var players = session.Players;
+        int playerCount = players != null ? players.Count : 0;
+
+        if (_playerCountText != null)
+        {
+            _playerCountText.text = $"{playerCount} / {session.MaxPlayers}";
+        }
+
+        if (_memberEntries != null)
+        {
+            for (int i = 0; i < _memberEntries.Length; i++)
+            {
+                var entry = _memberEntries[i];
+                if (entry == null) continue;
+
+                if (players != null && i < playerCount)
+                {
+                    if (!entry.gameObject.activeSelf)
+                    {
+                        entry.gameObject.SetActive(true);
+                    }
+
+                    var player = players[i];
+                    bool isHost = session.Host == player.Id;
+                    int fallbackSkinId = isHost ? 0 : i;
+                    entry.Refresh(player, isHost, fallbackSkinId);
+                }
+                else if (entry.gameObject.activeSelf)
+                {
+                    entry.gameObject.SetActive(false);
+                }
+            }
+        }
+
+        _showReadyHint = !session.IsHost && session.CurrentPlayer != null;
+        _isLocalReady = _showReadyHint && SessionPlayerPropertyHelper.IsPlayerReady(session.CurrentPlayer);
+        RefreshReadyHintVisuals();
+    }
+
+    private void HandleInputModeChanged(bool _)
+    {
+        RefreshReadyHintVisuals();
+    }
+
+    private void RefreshReadyHintVisuals()
+    {
+        if (_readyHintRoot != null && _readyHintRoot.activeSelf != _showReadyHint)
+        {
+            _readyHintRoot.SetActive(_showReadyHint);
+        }
+
+        if (!_showReadyHint) return;
+
+        bool usingGamepad = LobbyInputDeviceTracker.IsUsingGamepad;
+        Sprite hintSprite = usingGamepad ? _gamepadReadyHintSprite : _keyboardReadyHintSprite;
+        bool hasSprite = hintSprite != null;
+
+        if (_readyHintIconImage != null)
+        {
+            _readyHintIconImage.gameObject.SetActive(hasSprite);
+            if (hasSprite)
+            {
+                _readyHintIconImage.sprite = hintSprite;
+            }
+        }
+
+        if (_readyHintFallbackBadge != null)
+        {
+            _readyHintFallbackBadge.SetActive(!hasSprite);
+        }
+
+        if (_readyHintFallbackText != null)
+        {
+            _readyHintFallbackText.text = usingGamepad ? "R2" : "R";
+        }
+
+        if (_readyHintActionText != null)
+        {
+            _readyHintActionText.text = _isLocalReady ? "準備を取り消す" : "準備完了";
+        }
+    }
+}

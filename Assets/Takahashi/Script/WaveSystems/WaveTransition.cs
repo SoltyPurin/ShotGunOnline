@@ -347,19 +347,16 @@ public class WaveTransition : NetworkBehaviour
             switch (exNumber)
             {
                 case 0:
-                    Debug.Log("フェードイン");
                     if (_scoreManager != null) _scoreManager.TextAlpha(true);
                     _fadeAnimator.SetTrigger("In");
                     break;
 
                 case 1:
-                    Debug.Log("フェードアウト");
                     if (_scoreManager != null) _scoreManager.TextAlpha(false);
                     _fadeAnimator.SetTrigger("Out");
                     break;
 
                 case 2:
-                    Debug.Log("フェードマックス");
                     if (_scoreUIManager != null) _scoreUIManager.HiddenText();
                     _fadeAnimator.SetTrigger("Max");
                     break;
