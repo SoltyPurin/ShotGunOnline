@@ -671,6 +671,10 @@ MonoBehaviour:
   - {fileID: 5016217841228930059}
   - {fileID: 3106388590370068378}
   - {fileID: 3430655120767359369}
+  - {fileID: 7624166518945066224}
+  - {fileID: 6353322182569557252}
+  - {fileID: 6133487427543630635}
+  - {fileID: 7755659655060257881}
 --- !u!1 &1595226442350695473
 GameObject:
   m_ObjectHideFlags: 0
@@ -16723,6 +16727,10 @@ PrefabInstance:
       propertyPath: GlobalObjectIdHash
       value: 4178107803
       objectReference: {fileID: 0}
+    - target: {fileID: 310084810931503529, guid: 6bc8566d1e98aa0478eb9bb9a57089d5, type: 3}
+      propertyPath: m_Sprite
+      value: 
+      objectReference: {fileID: -2773717749991029794, guid: fa2e7bbed58ba244197b79a44535034b, type: 3}
     - target: {fileID: 2015727099508415924, guid: 6bc8566d1e98aa0478eb9bb9a57089d5, type: 3}
       propertyPath: m_Name
       value: P1S1FloorParent
@@ -16734,6 +16742,14 @@ PrefabInstance:
     - target: {fileID: 4213904414764402758, guid: 6bc8566d1e98aa0478eb9bb9a57089d5, type: 3}
       propertyPath: m_Offset.y
       value: 1.4243381
+      objectReference: {fileID: 0}
+    - target: {fileID: 4213904414764402758, guid: 6bc8566d1e98aa0478eb9bb9a57089d5, type: 3}
+      propertyPath: m_SpriteTilingProperty.oldSize.x
+      value: 7.25
+      objectReference: {fileID: 0}
+    - target: {fileID: 4213904414764402758, guid: 6bc8566d1e98aa0478eb9bb9a57089d5, type: 3}
+      propertyPath: m_SpriteTilingProperty.oldSize.y
+      value: 7.25
       objectReference: {fileID: 0}
     - target: {fileID: 5652411690143234054, guid: 6bc8566d1e98aa0478eb9bb9a57089d5, type: 3}
       propertyPath: m_LocalPosition.x
