@@ -1097,9 +1097,10 @@ public class SurvivalModeManager : MonoBehaviour
     public void SpawnExpSoulServer(Vector3 position, EnemyType enemyType)
     {
         if (!_isGameActive || _hasTriggeredAllDeadEnd || !IsServerAuthority) return;
+        Vector3 safePosition = _arenaLocator.ResolveNearestSafeFloorPoint(position, SurvivalPlayerAgent.ActiveAgents);
         int expValue = _experienceSystem.GetExpForEnemy(enemyType);
         int soulId = _expSoulSystem.SpawnServer(
-            position,
+            safePosition,
             expValue,
             _expSoulLifetimeSeconds,
             _expSoulSprite,
@@ -1108,7 +1109,7 @@ public class SurvivalModeManager : MonoBehaviour
         {
             BroadcastExpSoulCollect(removedOldestId, ulong.MaxValue);
         }
-        BroadcastExpSoulSpawn(soulId, position, expValue);
+        BroadcastExpSoulSpawn(soulId, safePosition, expValue);
     }
 
     private void HandleExpSoulCollectedServer(ulong collectorClientId, int soulId, int expValue)
@@ -2177,11 +2178,14 @@ public class SurvivalModeManager : MonoBehaviour
         float rawDamage,
         ulong attackerClientId,
         bool chainAllInRange = false,
-        SkillVfxKind vfxKind = SkillVfxKind.ChainSpark)
+        SkillVfxKind vfxKind = SkillVfxKind.ChainSpark,
+        float slowSpeedMultiplier = 1f,
+        float slowDurationSeconds = 0f)
     {
         if (!IsServerAuthority || !_isGameActive || _hasTriggeredAllDeadEnd) return;
         int safeChains = chainAllInRange ? 24 : Mathf.Clamp(chainCount, 1, 8);
         float safeRange = Mathf.Max(1.5f, chainRange);
+        bool applySlow = slowDurationSeconds > 0f && slowSpeedMultiplier < 0.999f;
 
         var visited = new HashSet<GameObject>();
         Vector3 currentPos = originPos;
@@ -2206,6 +2210,10 @@ public class SurvivalModeManager : MonoBehaviour
                 if (step == 0 && dSqr < 0.04f)
                 {
                     visited.Add(go);
+                    if (applySlow && go.TryGetComponent<EnemyMove>(out var originMove))
+                    {
+                        originMove.ApplySlowServer(slowSpeedMultiplier, slowDurationSeconds);
+                    }
                     continue;
                 }
                 if (dSqr < bestDistSqr)
@@ -2221,6 +2229,11 @@ public class SurvivalModeManager : MonoBehaviour
             Vector3 nextPos = bestTarget.transform.position;
             PlaySkillVfxLocal(vfxKind, currentPos, nextPos, 0.5f, attackerClientId, 0f);
             BroadcastSkillVfx(vfxKind, currentPos, nextPos, 0.5f, attackerClientId, 0f);
+
+            if (applySlow && bestTarget.TryGetComponent<EnemyMove>(out var targetMove))
+            {
+                targetMove.ApplySlowServer(slowSpeedMultiplier, slowDurationSeconds);
+            }
 
             if (bestTarget.TryGetComponent<EnemyTakeDamage>(out var takeDamage) && !takeDamage.IsDead)
             {

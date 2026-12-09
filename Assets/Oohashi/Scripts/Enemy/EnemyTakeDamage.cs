@@ -91,6 +91,32 @@ public class EnemyTakeDamage : NetworkBehaviour
         get { return _isDead; }
     }
 
+    private Vector3 _lastSafeFloorPosition;
+    private bool _hasSafeFloorPosition;
+    private float _nextSafeFloorSampleTime;
+
+    protected virtual void Update()
+    {
+        if (!IsServer || _isDead) return;
+        SurvivalModeManager survival = SurvivalModeManager.Instance;
+        if (survival == null || survival.ArenaLocator == null) return;
+        if (_enemyMove != null && _enemyMove.EnemyState == EnemyState.fall) return;
+        if (Time.time < _nextSafeFloorSampleTime) return;
+
+        _nextSafeFloorSampleTime = Time.time + 0.12f;
+        Vector3 currentPos = transform.position;
+        if (survival.ArenaLocator.IsSafeFloorPoint(currentPos))
+        {
+            _lastSafeFloorPosition = currentPos;
+            _hasSafeFloorPosition = true;
+        }
+    }
+
+    protected Vector3 GetSafeExpDropPositionServer()
+    {
+        return _hasSafeFloorPosition ? _lastSafeFloorPosition : transform.position;
+    }
+
     // 直近で攻撃を与えたプレイヤー（ソウル吸い込み先特定用）
     protected GameObject _lastAttackerPlayer = null;
 
@@ -391,11 +417,27 @@ public class EnemyTakeDamage : NetworkBehaviour
 
             yield return new WaitForSeconds(1.8f);
 
-            PlayDeathEffectsClientRpc(_shouldDropCoin);
-
-            if (_shouldDropCoin && _playerCoinDrop != null)
+            bool isSurvivalMode = SurvivalModeManager.Instance != null;
+            if (isSurvivalMode)
             {
-                _playerCoinDrop.CoinDrop(1,false, GetTargetPlayer());
+                GameObject attacker = _lastAttackerPlayer != null ? _lastAttackerPlayer : GetTargetPlayer();
+                Vector3 safeDropPos = GetSafeExpDropPositionServer();
+
+                ScoreData scoreManager = ScoreData._scoreData != null ? ScoreData._scoreData : FindAnyObjectByType<ScoreData>();
+                if (scoreManager != null)
+                {
+                    scoreManager.GetEnemyCount(_enemyType);
+                }
+
+                SurvivalModeManager.Instance.RecordPlayerKillServer(attacker, gameObject, safeDropPos, _enemyType);
+                SurvivalModeManager.Instance.SpawnExpSoulServer(safeDropPos, _enemyType);
+            }
+
+            PlayDeathEffectsClientRpc(!isSurvivalMode && _shouldDropCoin);
+
+            if (!isSurvivalMode && _shouldDropCoin && _playerCoinDrop != null)
+            {
+                _playerCoinDrop.CoinDrop(1, false, GetTargetPlayer());
             }
 
             if (NetworkObject != null && NetworkObject.IsSpawned)
@@ -440,11 +482,12 @@ public class EnemyTakeDamage : NetworkBehaviour
 
         if (isSurvivalMode)
         {
-            SurvivalModeManager.Instance.RecordPlayerKillServer(attacker, gameObject, transform.position, _enemyType);
-            SurvivalModeManager.Instance.SpawnExpSoulServer(transform.position, _enemyType);
+            Vector3 safeDropPos = GetSafeExpDropPositionServer();
+            SurvivalModeManager.Instance.RecordPlayerKillServer(attacker, gameObject, safeDropPos, _enemyType);
+            SurvivalModeManager.Instance.SpawnExpSoulServer(safeDropPos, _enemyType);
         }
 
-        PlayDeathEffectsClientRpc(_shouldDropCoin);
+        PlayDeathEffectsClientRpc(!isSurvivalMode && _shouldDropCoin);
 
         float timeLeftUntilDeath = chargeTime / _deathTimeMultiplier;
         yield return new WaitForSeconds(timeLeftUntilDeath);
@@ -469,9 +512,9 @@ public class EnemyTakeDamage : NetworkBehaviour
 
             PlayRoadKillEffectClientRpc();
 
-            if (_shouldDropCoin && _playerCoinDrop != null)
+            if (SurvivalModeManager.Instance == null && _shouldDropCoin && _playerCoinDrop != null)
             {
-                _playerCoinDrop.CoinDrop(1,false, GetTargetPlayer());
+                _playerCoinDrop.CoinDrop(1, false, GetTargetPlayer());
             }
 
             if (NetworkObject != null && NetworkObject.IsSpawned)

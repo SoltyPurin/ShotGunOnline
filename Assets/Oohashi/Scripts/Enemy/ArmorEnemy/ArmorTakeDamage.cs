@@ -34,6 +34,10 @@ public class ArmorTakeDamage : EnemyTakeDamage
         if (state == PlayerState.Ultimate)
         {
             _isDead = true;
+            if (_enemyMove is ArmorMove deadArmor)
+            {
+                deadArmor.EnterDeadState();
+            }
             _enemyHP.Value = 0;
             if (_hpUI != null) _hpUI.UpdateHP(0);
             PlayArmorDamageVisualClientRpc(false);
@@ -68,6 +72,10 @@ public class ArmorTakeDamage : EnemyTakeDamage
         if (_enemyHP.Value <= 0)
         {
             _isDead = true;
+            if (_enemyMove is ArmorMove deadArmor)
+            {
+                deadArmor.EnterDeadState();
+            }
             StartCoroutine(DeathProtocol(chargeTime));
         }
     }

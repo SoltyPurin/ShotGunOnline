@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: Upgrade_VioletTempest
   m_EditorClassIdentifier: Assembly-CSharp::VioletTempestUpgradeSO
   _id: violet_tempest
-  _title: "\u30F4\u30A1\u30A4\u30AA\u30EC\u30C3\u30C8\u30FB\u30C6\u30F3\u30DA\u30B9\u30C8"
+  _title: "\u30AE\u30AC\u30B5\u30F3\u30C0\u30FC"
   _tag: "EVO / FULL CHG"
   _icon: {fileID: 21300000, guid: a1010000000040008000000000000094, type: 3}
   _description: "\u30D5\u30EB\u30C1\u30E3\u30FC\u30B8\u3067 \u3080\u3089\u3055\u304D\u306E\u3089\u3044\u3052\u304D 6\u307B\u3093!"

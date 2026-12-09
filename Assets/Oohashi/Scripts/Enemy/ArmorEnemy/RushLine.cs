@@ -5,28 +5,28 @@ using UnityEngine;
 public class RushLine : MonoBehaviour
 {
 
-    [SerializeField, Header("“Ëiü‚ÌƒIƒuƒWƒFƒNƒg")]
+    [SerializeField, Header("çªé€²ç·šã®ã‚ªãƒ–ã‚¸ã‚§ã‚¯ãƒˆ")]
     private GameObject _rushLineObj = default;
 
-    [SerializeField, Header("ˆÚ“®ƒXƒNƒŠƒvƒg")]
+    [SerializeField, Header("ç§»å‹•ã‚¹ã‚¯ãƒªãƒ—ãƒˆ")]
     private ArmorMove _armorMove = default;
 
-    [SerializeField, Header("‰ñ“]ƒXƒNƒŠƒvƒg")]
+    [SerializeField, Header("å›è»¢ã‚¹ã‚¯ãƒªãƒ—ãƒˆ")]
     private ArmorRotation _armorRotation = default;
 
-    [SerializeField, Header("“h‚è‚Â‚Ô‚µ‚Ìƒ}ƒeƒŠƒAƒ‹")]
+    [SerializeField, Header("å¡—ã‚Šã¤ã¶ã—ã®ãƒãƒ†ãƒªã‚¢ãƒ«")]
     private Material _innerMaterial = default;
 
-    [SerializeField, Header("ƒƒbƒVƒ…ƒtƒBƒ‹ƒ^[")]
+    [SerializeField, Header("ãƒ¡ãƒƒã‚·ãƒ¥ãƒ•ã‚£ãƒ«ã‚¿ãƒ¼")]
     private MeshFilter _meshFilter = default;
 
-    [SerializeField, Header("ƒƒbƒVƒ…")]
+    [SerializeField, Header("ãƒ¡ãƒƒã‚·ãƒ¥")]
     private Mesh _innerMesh = default;
 
-    [SerializeField, Header("ƒƒbƒVƒ…ƒŒƒ“ƒ_ƒ‰[")]
+    [SerializeField, Header("ãƒ¡ãƒƒã‚·ãƒ¥ãƒ¬ãƒ³ãƒ€ãƒ©ãƒ¼")]
     private MeshRenderer _meshRenderer = default;
 
-    [SerializeField, Header("‰¡•")]
+    [SerializeField, Header("æ¨ªå¹…")]
     private float _width = 2.0f;
 
     private readonly string PLAYER_TAGNAME = "Player";
@@ -40,7 +40,7 @@ public class RushLine : MonoBehaviour
 
     private void Awake()
     {
-        //Å‰‚ÉƒƒbƒVƒ…‚ğ¶¬‚·‚é
+        //æœ€åˆã«ãƒ¡ãƒƒã‚·ãƒ¥ã‚’ç”Ÿæˆã™ã‚‹
         _innerMesh = new Mesh();
 
         _meshFilter.mesh = _innerMesh;
@@ -48,14 +48,18 @@ public class RushLine : MonoBehaviour
         _rushLineObj.SetActive(false);
     }
     /// <summary>
-    /// “ËŒ‚”ÍˆÍ‚ğ•\¦‚·‚é
+    /// çªæ’ƒç¯„å›²ã‚’è¡¨ç¤ºã™ã‚‹
     /// </summary>
     private void FixedUpdate()
     {
-        //—‰º‚µ‚½‚ç‚»‚à‚»‚à•\¦‚µ‚È‚¢
-        if(_armorMove.EnemyState == EnemyState.fall)
+        // è½ä¸‹ä¸­ãƒ»æ­»äº¡ä¸­ã¯ãã‚‚ãã‚‚è¡¨ç¤ºã—ãªã„
+        if (_armorMove.EnemyState == EnemyState.fall || _armorMove.IsFallingOrDead)
         {
             _meshRenderer.enabled = false;
+            if (_rushLineObj != null)
+            {
+                _rushLineObj.SetActive(false);
+            }
             return;
         }
         else

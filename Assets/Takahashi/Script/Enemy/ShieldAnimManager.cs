@@ -1,20 +1,20 @@
 using UnityEngine;
 
 /// <summary>
-/// ƒV[ƒ‹ƒh‚¿—pƒAƒjƒ[ƒVƒ‡ƒ“Ä¶ƒXƒNƒŠƒvƒg
-/// yì¬ÒFûü‹´‰pmz
+/// ã‚·ãƒ¼ãƒ«ãƒ‰æŒã¡ç”¨ã‚¢ãƒ‹ãƒ¡ãƒ¼ã‚·ãƒ§ãƒ³å†ç”Ÿã‚¹ã‚¯ãƒªãƒ—ãƒˆ
+/// ã€ä½œæˆè€…ï¼šé«™æ©‹è‹±å£«ã€‘
 /// </summary>
 public class ShieldAnimManager : MonoBehaviour
 {
-    [SerializeField, Header("ƒXƒvƒ‰ƒCƒg©g‚ÌƒAƒjƒ[ƒ^[")]
+    [SerializeField, Header("ã‚¹ãƒ—ãƒ©ã‚¤ãƒˆè‡ªèº«ã®ã‚¢ãƒ‹ãƒ¡ãƒ¼ã‚¿ãƒ¼")]
     private Animator _animator = default;
 
-    [SerializeField, Header("ƒXƒNƒŠƒvƒgæ“¾")]
+    [SerializeField, Header("ã‚¹ã‚¯ãƒªãƒ—ãƒˆå–å¾—")]
     private ArmorMove _armorMove = default;
 
     private void Start()
     {
-        //ƒAƒjƒ[ƒ^[‚ÌBool‚ğ‰Šú‰»
+        //ã‚¢ãƒ‹ãƒ¡ãƒ¼ã‚¿ãƒ¼ã®Boolã‚’åˆæœŸåŒ–
         _animator.SetBool("Charge", false);
         _animator.SetBool("Move", false);
         _animator.SetBool("KnockBack", false);
@@ -22,29 +22,29 @@ public class ShieldAnimManager : MonoBehaviour
 
     private void FixedUpdate()
     {
-        //“G‚ÌƒXƒe[ƒg‚É‚æ‚Á‚ÄƒAƒjƒ[ƒVƒ‡ƒ“‚ğØ‚è‘Ö‚¦‚é
+        //æ•µã®ã‚¹ãƒ†ãƒ¼ãƒˆã«ã‚ˆã£ã¦ã‚¢ãƒ‹ãƒ¡ãƒ¼ã‚·ãƒ§ãƒ³ã‚’åˆ‡ã‚Šæ›¿ãˆã‚‹
         switch (_armorMove.EnemyState)
         {
-            //’Êíó‘Ô‚Ìê‡AŠeíƒAƒjƒ[ƒVƒ‡ƒ“Ä¶
+            //é€šå¸¸çŠ¶æ…‹ã®å ´åˆã€å„ç¨®ã‚¢ãƒ‹ãƒ¡ãƒ¼ã‚·ãƒ§ãƒ³å†ç”Ÿ
             case EnemyState.move:
                 AnimChange();
                 break;
 
-            //ƒmƒbƒNƒoƒbƒNƒAƒjƒ[ƒVƒ‡ƒ“Ä¶
+            //ãƒãƒƒã‚¯ãƒãƒƒã‚¯ã‚¢ãƒ‹ãƒ¡ãƒ¼ã‚·ãƒ§ãƒ³å†ç”Ÿ
             case EnemyState.knockback:
                 _animator.SetBool("KnockBack", true);
                 _animator.SetBool("Charge", false);
                 _animator.SetBool("Move", false);
                 break;
 
-            //—‚¿‚Ä‚éê‡‚Å‚àƒmƒbƒNƒoƒbƒNƒAƒjƒ[ƒVƒ‡ƒ“‚ğÄ¶
+            //è½ã¡ã¦ã‚‹å ´åˆã§ã‚‚ãƒãƒƒã‚¯ãƒãƒƒã‚¯ã‚¢ãƒ‹ãƒ¡ãƒ¼ã‚·ãƒ§ãƒ³ã‚’å†ç”Ÿ
             case EnemyState.fall:
                 _animator.SetBool("KnockBack", true);
                 _animator.SetBool("Charge", false);
                 _animator.SetBool("Move", false);
                 break;
 
-            //‰Šú‰»
+            //åˆæœŸåŒ–
             case EnemyState.Wait:
                 _animator.SetBool("Charge", false);
                 _animator.SetBool("Move", false);
@@ -54,35 +54,49 @@ public class ShieldAnimManager : MonoBehaviour
     }
 
     /// <summary>
-    /// ’Êíó‘Ô“à‚ÌƒXƒe[ƒg‚É‚æ‚Á‚ÄƒAƒjƒ[ƒVƒ‡ƒ“‚ğØ‚è‘Ö‚¦‚éƒƒ\ƒbƒh
+    /// é€šå¸¸çŠ¶æ…‹å†…ã®ã‚¹ãƒ†ãƒ¼ãƒˆã«ã‚ˆã£ã¦ã‚¢ãƒ‹ãƒ¡ãƒ¼ã‚·ãƒ§ãƒ³ã‚’åˆ‡ã‚Šæ›¿ãˆã‚‹ãƒ¡ã‚½ãƒƒãƒ‰
     /// </summary>
     private void AnimChange()
     {
         switch(_armorMove.InitState)
         {
-            //’â~ó‘Ô‚ÌƒAƒjƒ[ƒVƒ‡ƒ“Ä¶
+            //åœæ­¢çŠ¶æ…‹ã®ã‚¢ãƒ‹ãƒ¡ãƒ¼ã‚·ãƒ§ãƒ³å†ç”Ÿ
             case ArmorState.Stop:
                 _animator.SetBool("Charge", false);
                 _animator.SetBool("Move", false);
                 _animator.SetBool("KnockBack", false);
                 break;
 
-            //“Ëió‘Ô‚ÌƒAƒjƒ[ƒVƒ‡ƒ“Ä¶
+            //çªé€²çŠ¶æ…‹ã®ã‚¢ãƒ‹ãƒ¡ãƒ¼ã‚·ãƒ§ãƒ³å†ç”Ÿ
             case ArmorState.Rush:
                 _animator.SetBool("Move", true);
                 _animator.SetBool("Charge", false);
                 _animator.SetBool("KnockBack", false);
                 break;
 
-            //ƒvƒŒƒCƒ„[‚ğ‘_‚Á‚Ä‚¢‚é‚ÌƒAƒjƒ[ƒVƒ‡ƒ“Ä¶
+            //ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼ã‚’ç‹™ã£ã¦ã„ã‚‹æ™‚ã®ã‚¢ãƒ‹ãƒ¡ãƒ¼ã‚·ãƒ§ãƒ³å†ç”Ÿ
             case ArmorState.Rotate:
                 _animator.SetBool("Charge", true);
                 _animator.SetBool("Move", false);
                 _animator.SetBool("KnockBack", false);
                 break;
 
-            //ƒK[ƒh‚ÌƒAƒjƒ[ƒVƒ‡ƒ“Ä¶
+            //ã‚¬ãƒ¼ãƒ‰æ™‚ã®ã‚¢ãƒ‹ãƒ¡ãƒ¼ã‚·ãƒ§ãƒ³å†ç”Ÿ
             case ArmorState.Reservoir:
+                _animator.SetBool("Charge", false);
+                _animator.SetBool("Move", false);
+                _animator.SetBool("KnockBack", false);
+                break;
+
+            //è½ä¸‹ä¸­
+            case ArmorState.Fall:
+                _animator.SetBool("KnockBack", true);
+                _animator.SetBool("Charge", false);
+                _animator.SetBool("Move", false);
+                break;
+
+            //æ­»äº¡ä¸­
+            case ArmorState.Dead:
                 _animator.SetBool("Charge", false);
                 _animator.SetBool("Move", false);
                 _animator.SetBool("KnockBack", false);

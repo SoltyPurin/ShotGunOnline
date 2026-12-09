@@ -26,8 +26,9 @@ public class BombTakeDamage : EnemyTakeDamage
         if (!IsServer || _survivalKillRecorded || SurvivalModeManager.Instance == null) return;
         _survivalKillRecorded = true;
         GameObject attacker = _lastAttackerPlayer != null ? _lastAttackerPlayer : GetTargetPlayer();
-        SurvivalModeManager.Instance.RecordPlayerKillServer(attacker, gameObject, transform.position, EnemyType.Normal);
-        SurvivalModeManager.Instance.SpawnExpSoulServer(transform.position, EnemyType.Normal);
+        Vector3 safeDropPos = GetSafeExpDropPositionServer();
+        SurvivalModeManager.Instance.RecordPlayerKillServer(attacker, gameObject, safeDropPos, EnemyType.Normal);
+        SurvivalModeManager.Instance.SpawnExpSoulServer(safeDropPos, EnemyType.Normal);
     }
 
     /// <summary>

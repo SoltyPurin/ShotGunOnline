@@ -168,7 +168,8 @@ public class NavMesh2DAgent : Unity.Netcode.NetworkBehaviour
             if (!NavMesh.SamplePosition(current, out _, SCENE_NAVMESH_CHECK_RADIUS, NavMesh.AllAreas))
             {
                 Vector2 directDir = (target - current).normalized;
-                Vector2 nextDirect = current + directDir * _moveSpeed * Time.fixedDeltaTime;
+                float effectiveSpeed = _moveSpeed * (_enemyMove != null ? _enemyMove.SlowSpeedMultiplier : 1f);
+                Vector2 nextDirect = current + directDir * effectiveSpeed * Time.fixedDeltaTime;
                 transform.position = new Vector3(nextDirect.x, nextDirect.y, transform.position.z);
                 _lastCurrentPos = nextDirect;
             }
@@ -193,7 +194,8 @@ public class NavMesh2DAgent : Unity.Netcode.NetworkBehaviour
             }
 
             // FixedDeltaTime で均一に移動（Time.deltaTimeの混入によるガタつきを防止）
-            Vector2 nextPos = Vector2.MoveTowards(current, targetCorner, _moveSpeed * Time.fixedDeltaTime);
+            float effectiveSpeed = _moveSpeed * (_enemyMove != null ? _enemyMove.SlowSpeedMultiplier : 1f);
+            Vector2 nextPos = Vector2.MoveTowards(current, targetCorner, effectiveSpeed * Time.fixedDeltaTime);
             transform.position = new Vector3(nextPos.x, nextPos.y, transform.position.z);
             _lastCurrentPos = nextPos;
         }

@@ -278,8 +278,9 @@ public class BossHP : EnemyTakeDamage
         if (IsServer && SurvivalModeManager.Instance != null)
         {
             GameObject attacker = _lastAttackerPlayer != null ? _lastAttackerPlayer : GetTargetPlayer();
-            SurvivalModeManager.Instance.RecordPlayerKillServer(attacker, gameObject, transform.position, EnemyType.Boss);
-            SurvivalModeManager.Instance.SpawnExpSoulServer(transform.position, EnemyType.Boss);
+            Vector3 safeDropPos = GetSafeExpDropPositionServer();
+            SurvivalModeManager.Instance.RecordPlayerKillServer(attacker, gameObject, safeDropPos, EnemyType.Boss);
+            SurvivalModeManager.Instance.SpawnExpSoulServer(safeDropPos, EnemyType.Boss);
         }
 
         FreezeWatchdogLogger.Checkpoint("BossHP.DeathProtocol: Despawn 直前");

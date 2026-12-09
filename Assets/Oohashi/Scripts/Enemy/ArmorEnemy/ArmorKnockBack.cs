@@ -84,6 +84,19 @@ public class ArmorKnockBack : EnemyKnockBack
     /// <param name="state">プレイヤーのステート</param>
     public override void SetDirectionAndForce(Vector2 playerPos, float chargeTime, PlayerState state, bool isCrit, bool isUlt)
     {
+        // 落下中・死亡中はノックバックで EnemyState.fall を上書きしない
+        if (_enemyMove != null)
+        {
+            if (_enemyMove.EnemyState == EnemyState.fall)
+            {
+                return;
+            }
+            if (_enemyMove is ArmorMove armorMove && armorMove.IsFallingOrDead)
+            {
+                return;
+            }
+        }
+
         // 吹き飛ぶ方向計算
         _blowAwayDirection = ((playerPos - (Vector2)this.transform.position) * -1).normalized;
 

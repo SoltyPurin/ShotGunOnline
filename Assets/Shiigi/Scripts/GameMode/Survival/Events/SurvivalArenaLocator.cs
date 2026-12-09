@@ -171,6 +171,69 @@ public class SurvivalArenaLocator
         }
     }
 
+    /// <summary>
+    /// 指定座標が落とし穴・崖・壁にかかっておらず、NavMesh上の安全な床であるかを判定する。
+    /// </summary>
+    public bool IsSafeFloorPoint(Vector3 point)
+    {
+        if (HasBlockingColliderOrHazard(point))
+        {
+            return false;
+        }
+
+        if (NavMesh.SamplePosition(point, out NavMeshHit hit, 0.55f, NavMesh.AllAreas))
+        {
+            Vector2 delta = (Vector2)hit.position - (Vector2)point;
+            return delta.sqrMagnitude <= 0.30f;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// 落下死地点（崖外・落とし穴など）から最寄りの安全な床座標へスナップして返す。
+    /// すでに安全な床の上であればそのまま返す。
+    /// </summary>
+    public Vector3 ResolveNearestSafeFloorPoint(Vector3 position, IReadOnlyList<SurvivalPlayerAgent> activeAgents)
+    {
+        Vector3 flatPos = new Vector3(position.x, position.y, 0f);
+        if (IsSafeFloorPoint(flatPos))
+        {
+            return flatPos;
+        }
+
+        Vector3 arenaCenter = ResolveArenaCenter(activeAgents);
+        Vector3 snapped = flatPos;
+        bool hasNavHit = NavMesh.SamplePosition(flatPos, out NavMeshHit navHit, 14f, NavMesh.AllAreas);
+        if (hasNavHit)
+        {
+            snapped = new Vector3(navHit.position.x, navHit.position.y, 0f);
+            if (!HasBlockingColliderOrHazard(snapped))
+            {
+                return snapped;
+            }
+        }
+
+        // 崖際や落とし穴の縁にある場合、アリーナ中心方向へ少しずつ引き寄せて安全な床を見つける
+        Vector3 toCenter = arenaCenter - snapped;
+        toCenter.z = 0f;
+        Vector3 dir = toCenter.sqrMagnitude > 0.001f ? toCenter.normalized : Vector3.zero;
+        for (int step = 1; step <= 8; step++)
+        {
+            Vector3 probe = snapped + dir * (step * 0.65f);
+            if (NavMesh.SamplePosition(probe, out NavMeshHit stepHit, 1.8f, NavMesh.AllAreas))
+            {
+                Vector3 candidate = new Vector3(stepHit.position.x, stepHit.position.y, 0f);
+                if (!HasBlockingColliderOrHazard(candidate))
+                {
+                    return candidate;
+                }
+            }
+        }
+
+        return hasNavHit ? snapped : arenaCenter;
+    }
+
     private bool TrySnapAndValidateWalkable(Vector3 candidate, bool sceneHasNavMesh, out Vector3 validated)
     {
         validated = candidate;
@@ -204,8 +267,12 @@ public class SurvivalArenaLocator
             Collider2D col = _overlapBuffer[i];
             if (col == null) continue;
 
-            // 落とし穴ギミックの上には配置しない
-            if (col.GetComponent<PlayerHoleFall>() != null || col.GetComponentInParent<PlayerHoleFall>() != null)
+            // 落とし穴・崖ギミックの上には配置しない
+            if (col.GetComponent<PlayerHoleFall>() != null ||
+                col.GetComponentInParent<PlayerHoleFall>() != null ||
+                col.GetComponent<EnemyFall>() != null ||
+                col.CompareTag("Hole") ||
+                col.CompareTag("Cliff"))
             {
                 return true;
             }

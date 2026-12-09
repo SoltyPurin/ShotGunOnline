@@ -11,13 +11,15 @@ public class GoldenArcUpgradeSO : SurvivalUpgradeEffectSO
     [Min(2f)] [SerializeField] private float _chainRange = 7.2f;
     [Min(10f)] [SerializeField] private float _baseDamage = 320f;
     [Min(0.2f)] [SerializeField] private float _cooldownSeconds = 0.55f;
+    [Range(0.2f, 0.9f)] [SerializeField] private float _slowSpeedMultiplier = 0.45f;
+    [Min(0f)] [SerializeField] private float _slowDurationSeconds = 1.5f;
 
     public override bool HasSkillCooldown => true;
     public override string CooldownShortLabel => "おうごん";
 
     public override string GetDisplayDescription(int currentStacks)
     {
-        return $"【さいしゅうしんか】ノーチャージで はんいないの てきすべてに きいろのでんげきが れんさ! (CT {_cooldownSeconds:0.00}s)";
+        return $"【さいしゅうしんか】ノーチャージで はんいないの てきすべてに きいろのでんげきが れんさし {_slowDurationSeconds:0.0}びょう スロウ! (CT {_cooldownSeconds:0.00}s)";
     }
 
     public override void Apply(SurvivalUpgradeContext context)
@@ -38,6 +40,8 @@ public class GoldenArcUpgradeSO : SurvivalUpgradeEffectSO
             rawDamage: damage,
             attackerClientId: context.TargetClientId,
             chainAllInRange: true,
-            vfxKind: SurvivalModeManager.SkillVfxKind.GoldenChainSpark);
+            vfxKind: SurvivalModeManager.SkillVfxKind.GoldenChainSpark,
+            slowSpeedMultiplier: _slowSpeedMultiplier,
+            slowDurationSeconds: _slowDurationSeconds);
     }
 }
