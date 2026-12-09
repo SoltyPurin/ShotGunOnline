@@ -12,7 +12,7 @@ public class DetectOnPlayer : NetworkBehaviour
     {
         get { return _syncNumber; }
     }
-    [SerializeField, Header("同期する場合はパスワードを設定")]
+    [SerializeField, Header("一対一で動かす場合はパスワードを設定")]
     private string _password = default;
     public string Password
     {
