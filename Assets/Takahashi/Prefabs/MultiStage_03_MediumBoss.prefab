@@ -1215,7 +1215,7 @@ GameObject:
   - component: {fileID: 2622929916569073044}
   - component: {fileID: 1384865120023780516}
   m_Layer: 0
-  m_Name: MultiStage_03_MediumBoss.debug
+  m_Name: MultiStage_03_MediumBoss
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -1416,7 +1416,7 @@ MonoBehaviour:
   m_BlendStyleIndex: 0
   m_FalloffIntensity: 0.204
   m_Color: {r: 1, g: 0.7970277, b: 0.6273585, a: 1}
-  m_Intensity: 0.4
+  m_Intensity: 0.6
   m_LightVolumeIntensity: 1
   m_LightVolumeEnabled: 0
   m_ApplyToSortingLayers: 00000000f19730ec31087fd8b95095573ffed7a6
@@ -1500,7 +1500,7 @@ MonoBehaviour:
   m_BlendStyleIndex: 0
   m_FalloffIntensity: 0.204
   m_Color: {r: 1, g: 0.7970277, b: 0.6273585, a: 1}
-  m_Intensity: 0.4
+  m_Intensity: 0.6
   m_LightVolumeIntensity: 1
   m_LightVolumeEnabled: 0
   m_ApplyToSortingLayers: 00000000f19730ec31087fd8b95095573ffed7a6
@@ -1714,7 +1714,7 @@ MonoBehaviour:
   m_BlendStyleIndex: 0
   m_FalloffIntensity: 0.204
   m_Color: {r: 1, g: 0.7970277, b: 0.6273585, a: 1}
-  m_Intensity: 0.4
+  m_Intensity: 0.6
   m_LightVolumeIntensity: 1
   m_LightVolumeEnabled: 0
   m_ApplyToSortingLayers: 00000000f19730ec31087fd8b95095573ffed7a6
@@ -1798,7 +1798,7 @@ MonoBehaviour:
   m_BlendStyleIndex: 0
   m_FalloffIntensity: 0.204
   m_Color: {r: 1, g: 0.7970277, b: 0.6273585, a: 1}
-  m_Intensity: 0.4
+  m_Intensity: 0.6
   m_LightVolumeIntensity: 1
   m_LightVolumeEnabled: 0
   m_ApplyToSortingLayers: 00000000f19730ec31087fd8b95095573ffed7a6
@@ -14495,7 +14495,7 @@ MonoBehaviour:
   _difficulty: 3
   _objList:
   - _generateFrame: 0
-    _waveObj: {fileID: 0}
+    _waveObj: {fileID: 5386703576706458524}
   - _generateFrame: 0
     _waveObj: {fileID: 1936827914500863989}
   - _generateFrame: 0
@@ -15986,6 +15986,17 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 2199527197466060690, guid: 3702a1f3cca1e864487ab494a1e2f93f, type: 3}
   m_PrefabInstance: {fileID: 4258725282249072293}
   m_PrefabAsset: {fileID: 0}
+--- !u!114 &5386703576706458524 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 8204259209500720441, guid: 3702a1f3cca1e864487ab494a1e2f93f, type: 3}
+  m_PrefabInstance: {fileID: 4258725282249072293}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ec17062087d9f4e45bf3ec0e52c0ed4b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
 --- !u!1001 &5231527582761767170
 PrefabInstance:
   m_ObjectHideFlags: 0
