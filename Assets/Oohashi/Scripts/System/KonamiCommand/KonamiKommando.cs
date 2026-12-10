@@ -26,9 +26,6 @@ public class KonamiKommando : MonoBehaviour
 
     private GetAxisDown _axisDown = default;
 
-    [SerializeField,Header("とりあえずリセット")]
-    private GameReseter _reset = default;
-
     [SerializeField, Header("ハードモードの画像")]
     private GameObject _hardObjcet = default;
 
