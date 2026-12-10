@@ -353,7 +353,7 @@ public class Wave : MonoBehaviour
                         waveGimmickObj.transform.position,
                         waveGimmickObj.transform.rotation
                     );
-
+                    spawnedGimmick.transform.localScale = waveGimmickObj.transform.localScale;
                     spawnedGimmick = SetSyncNumberAndReturn(spawnedGimmick, operationObjNumber);
                     SetActionObjPass(actionObjPassword,spawnedGimmick);
                     ManagersInitialize(spawnedGimmick,info);
