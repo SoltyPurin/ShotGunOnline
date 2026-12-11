@@ -264,7 +264,19 @@ public class BossFallToCliffAndHole : EnemyFallToCliff
             ? _returnPointTransform.transform.position
             : _bossInitialPos;
 
+        // サバイバルモードでは復帰先が崖外・暗闇にならないよう必ず最寄りの安全な床へ補正する
+        if (SurvivalModeManager.Instance != null && SurvivalModeManager.Instance.ArenaLocator != null)
+        {
+            returnPos = SurvivalModeManager.Instance.ArenaLocator.ResolveNearestSafeFloorPoint(
+                returnPos,
+                SurvivalPlayerAgent.ActiveAgents);
+        }
+
         Vector3 initialScale = Vector3.one;
+        if (TryGetComponent<SurvivalFinalBossController>(out var finalBossCtrl) && finalBossCtrl.IsFinalBoss)
+        {
+            initialScale = finalBossCtrl.ExpectedFinalBossScale;
+        }
         NetworkTransform netTransform = GetComponent<NetworkTransform>();
         if (netTransform != null)
         {
@@ -315,7 +327,14 @@ public class BossFallToCliffAndHole : EnemyFallToCliff
         }
 
         transform.rotation = Quaternion.identity;
-        transform.localScale = Vector3.one;
+        if (TryGetComponent<SurvivalFinalBossController>(out var finalBossCtrlLocal) && finalBossCtrlLocal.IsFinalBoss)
+        {
+            transform.localScale = finalBossCtrlLocal.ExpectedFinalBossScale;
+        }
+        else
+        {
+            transform.localScale = Vector3.one;
+        }
 
         Rigidbody2D rb = GetComponent<Rigidbody2D>();
         if (rb != null)

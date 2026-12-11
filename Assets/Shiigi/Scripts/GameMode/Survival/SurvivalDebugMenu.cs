@@ -9,18 +9,74 @@ using UnityEngine.InputSystem;
 /// </summary>
 public class SurvivalDebugMenu : MonoBehaviour
 {
+    private static readonly Rect ToggleButtonRect = new Rect(14f, 10f, 155f, 26f);
+
+    /// <summary>
+    /// マウスカーソルがデバッグGUI上にある、またはデバッグGUIを操作中なら true（プレイヤー射撃暴発防止用）。
+    /// </summary>
+    public static bool IsPointerOverDebugGui
+    {
+        get
+        {
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (s_instance == null || !s_instance.isActiveAndEnabled) return false;
+            return s_instance.EvaluatePointerOverDebugGui();
+#else
+            return false;
+#endif
+        }
+    }
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+    private static SurvivalDebugMenu s_instance;
+
     [SerializeField] private bool _startOpen = false;
 
     private bool _isOpen;
     private Vector2 _scrollPos;
-    private string _waveInputText = "5";
-    private string _levelInputText = "5";
-    private Rect _windowRect = new Rect(16f, 96f, 430f, 640f);
+    private string _waveInputText = "60";
+    private string _levelInputText = "10";
+    private Rect _windowRect = new Rect(16f, 96f, 440f, 640f);
 
     private void Awake()
     {
+        s_instance = this;
         _isOpen = _startOpen;
+    }
+
+    private void OnDestroy()
+    {
+        if (s_instance == this)
+        {
+            s_instance = null;
+        }
+    }
+
+    private bool IsDebugMenuVisible()
+    {
+        var manager = SurvivalModeManager.Instance;
+        if (manager == null || !manager.IsGameActive) return false;
+        bool isServer = NetworkManager.Singleton == null || !NetworkManager.Singleton.IsListening || NetworkManager.Singleton.IsServer;
+        return isServer;
+    }
+
+    private bool EvaluatePointerOverDebugGui()
+    {
+        if (!IsDebugMenuVisible()) return false;
+        if (GUIUtility.hotControl != 0) return true;
+
+        Vector2 screenPos = Mouse.current != null
+            ? Mouse.current.position.ReadValue()
+            : (Vector2)Input.mousePosition;
+        Vector2 guiPos = new Vector2(screenPos.x, Screen.height - screenPos.y);
+
+        if (!_isOpen)
+        {
+            return ToggleButtonRect.Contains(guiPos);
+        }
+
+        Rect padded = new Rect(_windowRect.x - 6f, _windowRect.y - 6f, _windowRect.width + 12f, _windowRect.height + 12f);
+        return padded.Contains(guiPos);
     }
 
     private void Update()
@@ -34,15 +90,11 @@ public class SurvivalDebugMenu : MonoBehaviour
 
     private void OnGUI()
     {
-        var manager = SurvivalModeManager.Instance;
-        if (manager == null || !manager.IsGameActive) return;
-
-        bool isServer = NetworkManager.Singleton == null || !NetworkManager.Singleton.IsListening || NetworkManager.Singleton.IsServer;
-        if (!isServer) return;
+        if (!IsDebugMenuVisible()) return;
 
         if (!_isOpen)
         {
-            if (GUI.Button(new Rect(14f, 10f, 155f, 26f), "[F1] Debug Menu"))
+            if (GUI.Button(ToggleButtonRect, "[F1] Debug Menu"))
             {
                 _isOpen = true;
             }
@@ -62,6 +114,24 @@ public class SurvivalDebugMenu : MonoBehaviour
         var localState = manager.GetPlayerState(localClientId);
 
         _scrollPos = GUILayout.BeginScrollView(_scrollPos);
+
+        // --- 0. ゴッドモード（無敵） ---
+        GUILayout.BeginHorizontal();
+        bool godMode = manager.IsDebugGodMode;
+        Color prevBg = GUI.backgroundColor;
+        GUI.backgroundColor = godMode ? new Color(0.25f, 0.92f, 0.45f, 1f) : new Color(0.85f, 0.85f, 0.85f, 1f);
+        if (GUILayout.Button(godMode ? "GOD MODE: ON (無敵中)" : "GOD MODE: OFF", GUILayout.Height(28f)))
+        {
+            manager.DebugSetGodModeServer(!godMode);
+        }
+        GUI.backgroundColor = prevBg;
+        if (GUILayout.Button("最終Waveへ", GUILayout.Width(96f), GUILayout.Height(28f)))
+        {
+            manager.DebugSetWaveServer(manager.FinalBossWaveNumber, true);
+        }
+        GUILayout.EndHorizontal();
+
+        GUILayout.Space(6f);
 
         // --- 1. ウェーブ操作 ---
         GUILayout.Label($"=== ウェーブ操作 (現在: WAVE {manager.CurrentWaveNumber} / TIER {manager.CurrentTierLevel}) ===");

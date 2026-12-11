@@ -277,9 +277,9 @@ public class ZombiModeSummonEnemy : NetworkBehaviour
             int spawnNum = _spawnPositions.Count;
             if (survival != null)
             {
-                // サバイバルモードでは 1 回のポップ数と同時生存数に上限を設けて過剰スポーン（クラッシュ）を防ぐ
-                int maxAlive = useWaveConfig ? tier.MaxAliveEnemies : survival.MaxAliveEnemies;
-                int maxPerPop = useWaveConfig ? tier.MaxEnemiesPerPop : survival.MaxEnemiesPerPop;
+                // サバイバルモードでは人数別スケーリング反映済みのポップ数・同時生存数上限を使用
+                int maxAlive = survival.MaxAliveEnemies;
+                int maxPerPop = survival.MaxEnemiesPerPop;
                 int room = Mathf.Max(0, maxAlive - AliveSpawnedCount);
                 spawnNum = Mathf.Min(spawnNum, maxPerPop, room);
             }
@@ -288,10 +288,11 @@ public class ZombiModeSummonEnemy : NetworkBehaviour
                 ShufflePositions();
             }
 
+            int capBonus = survival != null ? survival.SpecialEnemyCapBonus : 0;
             for (int i = 0; i < spawnNum; i++)
             {
                 GameObject spawnEnemy = hasConfigEnemies
-                    ? SurvivalWaveConfig.PickEnemyPrefab(tier.EnemyTable, CountAliveAcrossSurvivalByPrefab)
+                    ? SurvivalWaveConfig.PickEnemyPrefab(tier.EnemyTable, CountAliveAcrossSurvivalByPrefab, capBonus)
                     : OddsLotteryGameObjectReturn();
                 if (spawnEnemy == null && !hasConfigEnemies && _enemyList != null && _enemyList.Count > 0)
                 {
@@ -396,12 +397,13 @@ public class ZombiModeSummonEnemy : NetworkBehaviour
             s_spawnedEnemies.Add(enemy);
 
             EnemyTakeDamage takeDamage = enemy.GetComponent<EnemyTakeDamage>();
-            if(takeDamage != null)
+            if (takeDamage != null)
             {
                 takeDamage.SetZombiMode();
                 if (SurvivalModeManager.Instance != null)
                 {
-                    takeDamage.ApplySurvivalWaveScaling(SurvivalModeManager.Instance.GetEnemyHpMultiplier());
+                    bool isBossOrMidBoss = takeDamage is MediumArmorTakeDamage || takeDamage is BossHP;
+                    takeDamage.ApplySurvivalWaveScaling(SurvivalModeManager.Instance.GetEnemyHpMultiplier(isBossOrMidBoss));
                 }
             }
         }

@@ -94,7 +94,7 @@ public class BossHP : EnemyTakeDamage
         Scene currentScene = SceneManager.GetActiveScene();
 
         SetMaxHP(JsonSaver.Instance.EnemyJson.BossHP);
-        _firstHP = JsonSaver.Instance.EnemyJson.BossHP;
+        _firstHP = Mathf.RoundToInt(_maxHP.Value);
         _halfFirstHP = _firstHP / 2;
 
         _isInvincible = false;

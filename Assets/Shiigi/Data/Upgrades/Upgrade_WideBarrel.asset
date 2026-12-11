@@ -20,7 +20,7 @@ MonoBehaviour:
   _rarity: 1
   _weight: 12
   _scaleWeightByRarity: 0
-  _maxStacks: 2
+  _maxStacks: 1
   _enabled: 1
   _exclusiveGroupId: shot_shape
   _requiredUpgrades: []

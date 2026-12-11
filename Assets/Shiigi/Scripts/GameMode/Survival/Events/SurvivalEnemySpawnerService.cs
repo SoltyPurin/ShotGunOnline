@@ -214,8 +214,9 @@ public class SurvivalEnemySpawnerService
         if (enemy.TryGetComponent<EnemyTakeDamage>(out var takeDamage))
         {
             takeDamage.SetZombiMode();
+            bool isBossOrMidBoss = takeDamage is MediumArmorTakeDamage || takeDamage is BossHP;
             float baseMul = SurvivalModeManager.Instance != null
-                ? SurvivalModeManager.Instance.GetEnemyHpMultiplier()
+                ? SurvivalModeManager.Instance.GetEnemyHpMultiplier(isBossOrMidBoss)
                 : 1f;
             float totalHpMul = Mathf.Max(0.1f, baseMul * Mathf.Max(0.1f, customHpScale));
             takeDamage.ApplySurvivalWaveScaling(totalHpMul);

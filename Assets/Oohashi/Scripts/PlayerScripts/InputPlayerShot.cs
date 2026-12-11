@@ -248,7 +248,12 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
             // キーボード・マウスの射撃入力を取得
             _isKeyboardShootPressed = false;
             _isKeyboardShootDown = false;
-            bool isPointerOverUI = IsPointerOverBlockingUI();
+            bool isOverDebugGui = SurvivalDebugMenu.IsPointerOverDebugGui;
+            bool isPointerOverUI = isOverDebugGui || IsPointerOverBlockingUI();
+            if (isOverDebugGui && _localPushShootButton)
+            {
+                CancelCharge();
+            }
             if (Mouse.current != null)
             {
                 if (Mouse.current.leftButton.wasPressedThisFrame && isPointerOverUI)
@@ -261,7 +266,7 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
                 }
 
                 // UI上のクリック開始による暴発を防止
-                if (!_suppressMouseFireUntilRelease && (_localPushShootButton || !isPointerOverUI))
+                if (!isOverDebugGui && !_suppressMouseFireUntilRelease && (_localPushShootButton || !isPointerOverUI))
                 {
                     _isKeyboardShootPressed |= Mouse.current.leftButton.isPressed;
                     _isKeyboardShootDown |= Mouse.current.leftButton.wasPressedThisFrame;
@@ -271,14 +276,14 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
             {
                 _suppressMouseFireUntilRelease = false;
             }
-            if (Keyboard.current != null)
+            if (Keyboard.current != null && !isOverDebugGui)
             {
                 _isKeyboardShootPressed |= Keyboard.current.spaceKey.isPressed;
                 _isKeyboardShootDown |= Keyboard.current.spaceKey.wasPressedThisFrame;
             }
 
             // 入力判定（旧Input Managerの"Fire"にもマウス左クリックが割り当たるため、UI上クリック時は抑止する）
-            bool blockLegacyFire = _suppressMouseFireUntilRelease || (!_localPushShootButton && isPointerOverUI);
+            bool blockLegacyFire = isOverDebugGui || _suppressMouseFireUntilRelease || (!_localPushShootButton && isPointerOverUI);
             bool isLegacyFirePressed = !blockLegacyFire && Input.GetButton(FIREBUTTONNAME);
             bool isLegacyFireDown = !blockLegacyFire && Input.GetButtonDown(FIREBUTTONNAME);
 
@@ -326,6 +331,7 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
 
     private static bool IsPointerOverBlockingUI()
     {
+        if (SurvivalDebugMenu.IsPointerOverDebugGui) return true;
         if (Mouse.current == null || EventSystem.current == null) return false;
         var pointerData = new PointerEventData(EventSystem.current)
         {

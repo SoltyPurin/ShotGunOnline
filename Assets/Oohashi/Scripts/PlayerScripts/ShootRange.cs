@@ -313,6 +313,12 @@ public class ShootRange : MonoBehaviour
         }
         else //反射弾じゃなかったとき
         {
+            if (hitObject.TryGetComponent<SurvivalFinalBossOrb>(out var bossOrb))
+            {
+                bossOrb.DestroyByPlayerShot();
+                return;
+            }
+
             Instantiate(_destroyEffect, hitObject.transform.position, Quaternion.identity);
             EnemyShotBullet bullet = hitObject.GetComponent<EnemyShotBullet>();
             if (bullet != null)

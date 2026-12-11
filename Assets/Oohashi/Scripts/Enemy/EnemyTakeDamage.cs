@@ -40,17 +40,32 @@ public class EnemyTakeDamage : NetworkBehaviour
     /// </summary>
     public virtual void SetMaxHP(int hp)
     {
-        if (IsServer)
-        {
-            int curPlayerCount = (NetworkManager.Singleton.ConnectedClientsList.Count);
-            float modifyHPValue = curPlayerCount * _modifyValue;
-            float scaledHp = Mathf.Max(1f, hp * modifyHPValue * _survivalHpMultiplier);
-            _enemyHP.Value = scaledHp;
-            _maxHP.Value = scaledHp;
-        }
+        _unscaledBaseHp = Mathf.Max(1, hp);
+        RecalculateScaledMaxHpServer(resetCurrentHp: true);
         if (_hpUI != null)
         {
             _hpUI.Initialize(_maxHP.Value);
+        }
+    }
+
+    private void RecalculateScaledMaxHpServer(bool resetCurrentHp)
+    {
+        if (!IsServer) return;
+
+        float baseHp = _unscaledBaseHp > 0 ? _unscaledBaseHp : Mathf.Max(1f, _maxHP.Value);
+        // サバイバルモードでは SurvivalModeManager / SurvivalWaveConfig の人数別スケーリングを一元適用する
+        float modifyHPValue = 1f;
+        if (SurvivalModeManager.Instance == null && NetworkManager.Singleton != null)
+        {
+            int curPlayerCount = Mathf.Max(1, NetworkManager.Singleton.ConnectedClientsList.Count);
+            modifyHPValue = curPlayerCount * _modifyValue;
+        }
+
+        float scaledHp = Mathf.Max(1f, baseHp * modifyHPValue * _survivalHpMultiplier);
+        _maxHP.Value = scaledHp;
+        if (resetCurrentHp)
+        {
+            _enemyHP.Value = scaledHp;
         }
     }
 
@@ -121,6 +136,7 @@ public class EnemyTakeDamage : NetworkBehaviour
     protected GameObject _lastAttackerPlayer = null;
 
     private bool _isZombiMode = false;
+    private int _unscaledBaseHp = 0;
     private float _survivalHpMultiplier = 1f;
 
     public void ApplySurvivalWaveScaling(float hpMultiplier)
@@ -128,8 +144,7 @@ public class EnemyTakeDamage : NetworkBehaviour
         _survivalHpMultiplier = Mathf.Max(0.25f, hpMultiplier);
         if (IsServer)
         {
-            _maxHP.Value = Mathf.Max(1f, _maxHP.Value * _survivalHpMultiplier);
-            _enemyHP.Value = _maxHP.Value;
+            RecalculateScaledMaxHpServer(resetCurrentHp: true);
             if (_hpUI != null)
             {
                 _hpUI.Initialize(_maxHP.Value);

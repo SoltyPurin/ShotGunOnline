@@ -110,7 +110,6 @@ public class SurvivalModeManager : MonoBehaviour
 
     [Range(0f, 1f)] [SerializeField] private float _enemyHpScalingPerWave = 0.15f;
     [Range(0f, 1f)] [SerializeField] private float _enemyDamageScalingPerWave = 0.10f;
-    [Range(0.3f, 1f)] [SerializeField] private float _soloEnemyHpMultiplier = 0.75f;
 
     [Header("経験値・レベルアップ強化")]
     [Min(1)] [SerializeField] private int _baseExpToNextLevel = 5;
@@ -182,7 +181,11 @@ public class SurvivalModeManager : MonoBehaviour
     private readonly Queue<PendingUpgradePrompt> _pendingLevelUpChoices = new Queue<PendingUpgradePrompt>();
     private readonly Dictionary<int, int> _localUpgradeStacks = new Dictionary<int, int>();
     private readonly List<GameObject> _activeTrackedBosses = new List<GameObject>();
+    private GameObject _activeFinalBoss;
+    private bool _hasSpawnedFinalBoss;
     private bool _isPlayingBossBgm;
+    private bool _debugGodMode;
+    public bool IsDebugGodMode => _debugGodMode;
     private BGMControl_Ver2 _bgmControl;
     private bool _messagingRegistered;
 
@@ -205,8 +208,47 @@ public class SurvivalModeManager : MonoBehaviour
     public SurvivalEnemySpawnerService EnemySpawnerService => _enemySpawnerService;
     public SurvivalEventDirector EventDirector => _eventDirector;
     public event Action<SurvivalWorldEventSnapshot> OnWorldEventSnapshotUpdated;
-    public int MaxAliveEnemies => _waveConfig != null ? CurrentResolvedTier.MaxAliveEnemies : _maxAliveEnemies;
-    public int MaxEnemiesPerPop => _waveConfig != null ? CurrentResolvedTier.MaxEnemiesPerPop : _maxEnemiesPerPop;
+    public int ActivePlayerCount
+    {
+        get
+        {
+            int count = SurvivalPlayerAgent.ActiveAgents.Count;
+            if (count <= 0) count = _playerStates.Count;
+            if (count <= 0 && NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening)
+            {
+                count = NetworkManager.Singleton.ConnectedClientsList.Count;
+            }
+            return Mathf.Max(1, count);
+        }
+    }
+
+    public SurvivalPlayerCountScaling CurrentPlayerCountScaling => _waveConfig != null
+        ? _waveConfig.GetPlayerCountScaling(ActivePlayerCount)
+        : SurvivalWaveConfig.GetDefaultPlayerCountScaling(ActivePlayerCount);
+
+    public int SpecialEnemyCapBonus => CurrentPlayerCountScaling.SpecialEnemyCapBonus;
+
+    public int ScaledBaseExpToNextLevel => Mathf.Max(1, Mathf.RoundToInt(_baseExpToNextLevel * CurrentPlayerCountScaling.ExpRequiredMultiplier));
+    public int ScaledExpIncreasePerLevel => Mathf.Max(0, Mathf.RoundToInt(_expIncreasePerLevel * CurrentPlayerCountScaling.ExpRequiredMultiplier));
+
+    public int MaxAliveEnemies
+    {
+        get
+        {
+            int baseMax = _waveConfig != null ? CurrentResolvedTier.MaxAliveEnemies : _maxAliveEnemies;
+            int hardCap = _waveConfig != null ? _waveConfig.HardMaxAliveEnemies : 55;
+            return Mathf.Clamp(Mathf.RoundToInt(baseMax * CurrentPlayerCountScaling.EnemyCountMultiplier), 4, hardCap);
+        }
+    }
+
+    public int MaxEnemiesPerPop
+    {
+        get
+        {
+            int basePerPop = _waveConfig != null ? CurrentResolvedTier.MaxEnemiesPerPop : _maxEnemiesPerPop;
+            return Mathf.Max(1, Mathf.RoundToInt(basePerPop * CurrentPlayerCountScaling.EnemyCountMultiplier));
+        }
+    }
     public int MaxSpawnRadius => _waveConfig != null ? CurrentResolvedTier.SpawnRadius : _maxSpawnRadius;
     public float MinPopIntervalSeconds => _minPopIntervalSeconds;
 
@@ -214,6 +256,11 @@ public class SurvivalModeManager : MonoBehaviour
     public int BestWaveNumber => _bestWaveNumber;
     public bool IsSpawnerPaused => _isSpawnerPaused;
     public bool IsGameActive => _isGameActive && !_hasTriggeredAllDeadEnd;
+    public bool EnableFinalWaveClear => _waveConfig != null && _waveConfig.EnableFinalWaveClear;
+    public int FinalBossWaveNumber => _waveConfig != null ? _waveConfig.FinalBossWaveNumber : 60;
+    public float FinalBossHpMultiplier => _waveConfig != null ? _waveConfig.FinalBossHpMultiplier : 1.65f;
+    public bool HasSpawnedFinalBoss => _hasSpawnedFinalBoss;
+    public bool IsFinalBossWave(int waveNumber) => EnableFinalWaveClear && waveNumber >= FinalBossWaveNumber;
 
     public SurvivalPlayerState GetLocalPlayerState()
     {
@@ -383,7 +430,7 @@ public class SurvivalModeManager : MonoBehaviour
     {
         if (!_playerStates.TryGetValue(clientId, out var state))
         {
-            state = new SurvivalPlayerState(clientId, MaxPlayerHealth, _bleedoutSeconds, _baseExpToNextLevel, _initialRerollTokens);
+            state = new SurvivalPlayerState(clientId, MaxPlayerHealth, _bleedoutSeconds, ScaledBaseExpToNextLevel, _initialRerollTokens);
             _playerStates[clientId] = state;
         }
         return state;
@@ -579,11 +626,10 @@ public class SurvivalModeManager : MonoBehaviour
         }
     }
 
-    public float GetEnemyHpMultiplier()
+    public float GetEnemyHpMultiplier(bool isBossOrMidBoss = false)
     {
-        int playerCount = Mathf.Max(1, SurvivalPlayerAgent.ActiveAgents.Count);
-        float soloScale = _waveConfig != null ? _waveConfig.SoloEnemyHpMultiplier : _soloEnemyHpMultiplier;
-        float playerScale = playerCount == 1 ? soloScale : 1f;
+        var scaling = CurrentPlayerCountScaling;
+        float playerScale = isBossOrMidBoss ? scaling.BossHpMultiplier : scaling.MobHpMultiplier;
 
         if (_waveConfig != null)
         {
@@ -620,6 +666,8 @@ public class SurvivalModeManager : MonoBehaviour
         _pendingLevelUpChoices.Clear();
         _localUpgradeStacks.Clear();
         _activeTrackedBosses.Clear();
+        _activeFinalBoss = null;
+        _hasSpawnedFinalBoss = false;
         _isPlayingBossBgm = false;
         _healOrbSystem.ResetServer();
         _expSoulSystem.ResetServer();
@@ -644,7 +692,7 @@ public class SurvivalModeManager : MonoBehaviour
                 var agent = agents[i];
                 if (agent == null) continue;
                 var state = EnsurePlayerState(agent.OwnerClientId);
-                state.Reset(MaxPlayerHealth, _bleedoutSeconds, _baseExpToNextLevel, _initialRerollTokens);
+                state.Reset(MaxPlayerHealth, _bleedoutSeconds, ScaledBaseExpToNextLevel, _initialRerollTokens);
                 agent.ApplyState(state);
             }
         }
@@ -813,6 +861,7 @@ public class SurvivalModeManager : MonoBehaviour
     private void ApplyPlayerDamageServer(ulong clientId, int damageAmount)
     {
         if (!IsServerAuthority || !_enablePlayerHealth) return;
+        if (_debugGodMode) return;
         var state = EnsurePlayerState(clientId);
         if (state.IsIncapacitated) return;
 
@@ -1045,8 +1094,50 @@ public class SurvivalModeManager : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// 最終ウェーブの覚醒・最終ボスが出現した際に呼ばれる（サーバーのみ）。
+    /// </summary>
+    public void NotifyFinalBossSpawnedServer(GameObject finalBoss)
+    {
+        if (!_isGameActive || _hasTriggeredAllDeadEnd || !IsServerAuthority) return;
+
+        _hasSpawnedFinalBoss = true;
+        _activeFinalBoss = finalBoss;
+
+        string title = _waveConfig != null ? _waveConfig.FinalBossBannerTitle : "さいしゅうボス こうりん!";
+        string sub = _waveConfig != null ? _waveConfig.FinalBossBannerSubTitle : "たおせば サバイバルクリア!";
+        ShowBannerAllServer(title, sub, 2);
+
+        if (finalBoss != null && !_activeTrackedBosses.Contains(finalBoss))
+        {
+            _activeTrackedBosses.Add(finalBoss);
+        }
+
+        if (!_isPlayingBossBgm)
+        {
+            _isPlayingBossBgm = true;
+            SwitchBgmAllServer(_bossBgmIndex);
+        }
+    }
+
     private void UpdateBossBgmReturnOnServer()
     {
+        // 最終ボスが撃破されたらサバイバルクリアを発動する
+        if (_hasSpawnedFinalBoss && !_hasTriggeredAllDeadEnd)
+        {
+            bool finalBossDefeated = _activeFinalBoss == null;
+            if (!finalBossDefeated && _activeFinalBoss.TryGetComponent<EnemyTakeDamage>(out var fbTakeDamage) && fbTakeDamage.IsDead)
+            {
+                finalBossDefeated = true;
+            }
+
+            if (finalBossDefeated)
+            {
+                TriggerSurvivalClearServer();
+                return;
+            }
+        }
+
         if (!_isPlayingBossBgm) return;
 
         for (int i = _activeTrackedBosses.Count - 1; i >= 0; i--)
@@ -1120,7 +1211,7 @@ public class SurvivalModeManager : MonoBehaviour
         // 拾ったプレイヤー本人の経験値だけを加算し、レベルアップ選択もその本人にのみ表示する
         var state = EnsurePlayerState(collectorClientId);
         state.Stats.SoulsCollected++;
-        state.AddExperience(expValue, _baseExpToNextLevel, _expIncreasePerLevel, newLevel =>
+        state.AddExperience(expValue, ScaledBaseExpToNextLevel, ScaledExpIncreasePerLevel, newLevel =>
         {
             HandlePlayerLevelUpReachedServer(collectorClientId, newLevel);
         });
@@ -1430,7 +1521,31 @@ public class SurvivalModeManager : MonoBehaviour
         }
     }
 
-    private void ShowResultLocal(int reachedWave, int bestWave, bool isNewRecord)
+    private void TriggerSurvivalClearServer()
+    {
+        if (_hasTriggeredAllDeadEnd || !IsServerAuthority) return;
+        _hasTriggeredAllDeadEnd = true;
+        Debug.Log("[SurvivalModeManager] 最終ボスを撃破しました！サバイバルモードクリア！");
+
+        _eventDirector.ResetServer(_eventCatalog, _eventContext);
+        ActiveSurvivalWave?.PauseSpawnersForIntermission();
+
+        int previousBest = PlayerPrefs.GetInt(BestWavePrefsKey, 1);
+        bool isNewRecord = _currentWaveNumber > previousBest || (_currentWaveNumber == _bestWaveNumber && _currentWaveNumber > 1);
+        UpdateBestWaveIfHigher(_currentWaveNumber);
+
+        ShowBannerAllServer("SURVIVAL CLEAR!", "さいしゅうボス げきは!", 1);
+        ShowResultLocal(_currentWaveNumber, _bestWaveNumber, isNewRecord, isClear: true);
+        BroadcastShowResult(_currentWaveNumber, _bestWaveNumber, isNewRecord, isClear: true);
+
+        if (_endCoroutine != null)
+        {
+            StopCoroutine(_endCoroutine);
+        }
+        _endCoroutine = StartCoroutine(FinishAfterDelayRoutine());
+    }
+
+    private void ShowResultLocal(int reachedWave, int bestWave, bool isNewRecord, bool isClear = false)
     {
         _pendingLevelUpChoices.Clear();
         _upgradePanelUI?.Hide();
@@ -1438,7 +1553,7 @@ public class SurvivalModeManager : MonoBehaviour
         {
             ScoreData._scoreData.SetSurvivalWaveRecord(reachedWave, bestWave);
         }
-        _resultOverlayUI?.ShowResult(reachedWave, bestWave, isNewRecord);
+        _resultOverlayUI?.ShowResult(reachedWave, bestWave, isNewRecord, isClear);
     }
 
     private IEnumerator FinishAfterDelayRoutine()
@@ -1837,15 +1952,16 @@ public class SurvivalModeManager : MonoBehaviour
         SwitchBgmLocal(bgmIndex);
     }
 
-    private void BroadcastShowResult(int reachedWave, int bestWave, bool isNewRecord)
+    private void BroadcastShowResult(int reachedWave, int bestWave, bool isNewRecord, bool isClear = false)
     {
         var nm = NetworkManager.Singleton;
         if (nm == null || !nm.IsServer || nm.CustomMessagingManager == null) return;
 
-        using var writer = new FastBufferWriter(32, Unity.Collections.Allocator.Temp);
+        using var writer = new FastBufferWriter(36, Unity.Collections.Allocator.Temp);
         writer.WriteValueSafe(reachedWave);
         writer.WriteValueSafe(bestWave);
         writer.WriteValueSafe(isNewRecord);
+        writer.WriteValueSafe(isClear);
         SendToNonHostClients(nm, ShowResultMsg, writer);
     }
 
@@ -1857,8 +1973,13 @@ public class SurvivalModeManager : MonoBehaviour
         reader.ReadValueSafe(out int reachedWave);
         reader.ReadValueSafe(out int bestWave);
         reader.ReadValueSafe(out bool isNewRecord);
+        bool isClear = false;
+        if (reader.Position < reader.Length)
+        {
+            reader.ReadValueSafe(out isClear);
+        }
         _hasTriggeredAllDeadEnd = true;
-        ShowResultLocal(reachedWave, bestWave, isNewRecord);
+        ShowResultLocal(reachedWave, bestWave, isNewRecord, isClear);
     }
 
     private static void SendToNonHostClients(NetworkManager nm, string msgName, FastBufferWriter writer)
@@ -1876,7 +1997,7 @@ public class SurvivalModeManager : MonoBehaviour
     {
         if (!IsServerAuthority || !_isGameActive || _hasTriggeredAllDeadEnd || expAmount <= 0) return;
         var state = EnsurePlayerState(clientId);
-        state.AddExperience(expAmount, _baseExpToNextLevel, _expIncreasePerLevel, newLevel =>
+        state.AddExperience(expAmount, ScaledBaseExpToNextLevel, ScaledExpIncreasePerLevel, newLevel =>
         {
             HandlePlayerLevelUpReachedServer(clientId, newLevel);
         });
@@ -2422,11 +2543,25 @@ public class SurvivalModeManager : MonoBehaviour
     }
 
     #region デバッグ用API (Editor / Development Build)
+    public void DebugSetGodModeServer(bool enabled)
+    {
+        if (!IsServerAuthority) return;
+        _debugGodMode = enabled;
+        if (_debugGodMode)
+        {
+            DebugFullHealAllPlayersServer();
+        }
+    }
+
     public void DebugSetWaveServer(int targetWave, bool spawnBossIfScheduled = true)
     {
         if (!IsServerAuthority || !_isGameActive || _hasTriggeredAllDeadEnd) return;
 
         int safeWave = Mathf.Max(1, targetWave);
+        if (safeWave < FinalBossWaveNumber && _activeFinalBoss == null)
+        {
+            _hasSpawnedFinalBoss = false;
+        }
         _currentWaveNumber = safeWave;
         _hasInitialWavePopped = true;
         UpdateBestWaveIfHigher(_currentWaveNumber);
@@ -2458,7 +2593,7 @@ public class SurvivalModeManager : MonoBehaviour
         int safeLevel = Mathf.Max(1, targetLevel);
         state.Level = safeLevel;
         state.Exp = 0;
-        state.ExpToNextLevel = Mathf.Max(5, _baseExpToNextLevel + (safeLevel - 1) * _expIncreasePerLevel);
+        state.ExpToNextLevel = Mathf.Max(5, ScaledBaseExpToNextLevel + (safeLevel - 1) * ScaledExpIncreasePerLevel);
 
         BroadcastPlayerStates();
         OnPlayerStatesChanged?.Invoke();
