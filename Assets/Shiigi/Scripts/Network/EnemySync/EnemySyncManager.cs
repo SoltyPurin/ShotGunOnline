@@ -132,6 +132,7 @@ public class EnemySyncManager : MonoBehaviour
     private float _nextRelSendTime = 0f;
     private float _nextUnrelSendTime = 0f;
     private float _nextEventFlushTime = 0f;
+    private int _posRoundRobinCursor = 0;
     private int _lastDeathFxFrame = -1;
     private int _deathFxCountThisFrame = 0;
 
@@ -785,31 +786,67 @@ public class EnemySyncManager : MonoBehaviour
         {
             _nextUnrelSendTime = now + posTickInterval;
 
+            // 無効ハンドルを先に除去
             for (int i = s_activeHandles.Count - 1; i >= 0; i--)
             {
-                var handle = s_activeHandles[i];
-                if (handle == null || !handle.IsLightweightActive)
+                var h = s_activeHandles[i];
+                if (h == null || !h.IsLightweightActive)
                 {
                     s_activeHandles.RemoveAt(i);
-                    continue;
                 }
-                if (!handle.gameObject.activeInHierarchy) continue;
+            }
 
-                bool highFreq = handle.IsHighFrequencyPositionRequired();
-                if (!highFreq && now < handle.NextPosSendTime) continue;
-
-                Vector2 curPos = handle.transform.position;
-                float threshSqr = highFreq ? HighFreqMoveThreshSqr : NormalMoveThreshSqr;
-                if (!handle.ForceNextPosSend && (curPos - handle.LastSentPosition).sqrMagnitude < threshSqr)
+            int total = s_activeHandles.Count;
+            if (total > 0)
+            {
+                // 第1パス：ノックバック・落下中など高頻度同期が必要な敵を優先（最大で枠の半分まで）
+                int highFreqCap = Mathf.Max(8, maxPosPerPacket / 2);
+                for (int i = 0; i < total && _posScratch.Count < highFreqCap; i++)
                 {
-                    if (!highFreq) handle.NextPosSendTime = now + normalInterval;
-                    continue;
+                    var handle = s_activeHandles[i];
+                    if (!handle.gameObject.activeInHierarchy) continue;
+                    if (!handle.IsHighFrequencyPositionRequired()) continue;
+
+                    Vector2 curPos = handle.transform.position;
+                    if (!handle.ForceNextPosSend && (curPos - handle.LastSentPosition).sqrMagnitude < HighFreqMoveThreshSqr)
+                    {
+                        continue;
+                    }
+
+                    handle.LastSentPosition = curPos;
+                    handle.ForceNextPosSend = false;
+                    _posScratch.Add(handle);
                 }
 
-                handle.LastSentPosition = curPos;
-                handle.ForceNextPosSend = false;
-                if (!highFreq) handle.NextPosSendTime = now + normalInterval;
-                _posScratch.Add(handle);
+                // 第2パス：通常移動中の敵をラウンドロビンで公平に選出（切り捨てた敵は送信済みにしない）
+                if (_posRoundRobinCursor >= total) _posRoundRobinCursor = 0;
+                int scanned = 0;
+                int cursor = _posRoundRobinCursor;
+                while (scanned < total && _posScratch.Count < maxPosPerPacket)
+                {
+                    var handle = s_activeHandles[cursor];
+                    cursor++;
+                    if (cursor >= total) cursor = 0;
+                    scanned++;
+
+                    if (!handle.gameObject.activeInHierarchy) continue;
+                    if (handle.IsHighFrequencyPositionRequired()) continue;
+                    if (now < handle.NextPosSendTime) continue;
+
+                    Vector2 curPos = handle.transform.position;
+                    if (!handle.ForceNextPosSend && (curPos - handle.LastSentPosition).sqrMagnitude < NormalMoveThreshSqr)
+                    {
+                        handle.NextPosSendTime = now + normalInterval;
+                        continue;
+                    }
+
+                    // 実際にパケットへ積む敵のみ送信済み位置と次回送信時刻を更新
+                    handle.LastSentPosition = curPos;
+                    handle.ForceNextPosSend = false;
+                    handle.NextPosSendTime = now + normalInterval;
+                    _posScratch.Add(handle);
+                }
+                _posRoundRobinCursor = cursor;
             }
         }
 
