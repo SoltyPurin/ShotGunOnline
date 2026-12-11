@@ -24,6 +24,22 @@ public class RollingShot : NetworkBehaviour
     private float _initRollingWaitTime = 0;
     private GameObject _playerObject = default;
     private GameObject _activeSurvivalBullet = default;
+    private LightweightEnemyHandle _lightweightHandle;
+    private bool _lightweightHandleChecked;
+
+    private bool HasServerAuthority
+    {
+        get
+        {
+            if (!_lightweightHandleChecked)
+            {
+                _lightweightHandleChecked = true;
+                _lightweightHandle = GetComponent<LightweightEnemyHandle>();
+            }
+            bool isLightweight = _lightweightHandle != null && _lightweightHandle.IsLightweightActive;
+            return isLightweight ? LightweightEnemyHandle.IsServerOrOffline : IsServer;
+        }
+    }
     #endregion
 
     #region 定数
@@ -55,7 +71,7 @@ public class RollingShot : NetworkBehaviour
 
     private void Update()
     {
-        if (!IsServer)
+        if (!HasServerAuthority)
         {
             return;
         }
@@ -79,18 +95,25 @@ public class RollingShot : NetworkBehaviour
                     dir = Vector2.right;
                 }
 
-                GameObject obj = Instantiate(_bulletObj, transform.position, Quaternion.identity);
-                NetworkObject nBullet = obj.GetComponent<NetworkObject>();
-                if (nBullet != null)
+                if (EnemySyncManager.CanUseLightweightBulletSync(_bulletObj))
                 {
-                    nBullet.Spawn();
+                    _activeSurvivalBullet = EnemySyncManager.SpawnLightweightBulletServer(_bulletObj, transform.position, _playerObject, dir);
                 }
-                HomingBullet homing = obj.GetComponent<HomingBullet>();
-                if (homing != null)
+                else
                 {
-                    homing.DirectionSetting(_playerObject, dir);
+                    GameObject obj = Instantiate(_bulletObj, transform.position, Quaternion.identity);
+                    NetworkObject nBullet = obj.GetComponent<NetworkObject>();
+                    if (nBullet != null)
+                    {
+                        nBullet.Spawn();
+                    }
+                    HomingBullet homing = obj.GetComponent<HomingBullet>();
+                    if (homing != null)
+                    {
+                        homing.DirectionSetting(_playerObject, dir);
+                    }
+                    _activeSurvivalBullet = obj;
                 }
-                _activeSurvivalBullet = obj;
             }
             else
             {
@@ -103,17 +126,33 @@ public class RollingShot : NetworkBehaviour
         {
             _initRollingWaitTime = 0;
             _playerObject = FindNearestPlayer();
+            if (_bulletObj == null) return;
 
+            bool useLightweightBullet = EnemySyncManager.CanUseLightweightBulletSync(_bulletObj);
             for (int i = 0; i < _rollingAngle; i += _carveValue)
             {
                 float angleDeg = i;
                 float angleRad = angleDeg * Mathf.Deg2Rad; // ラジアンに変換
                 Vector2 bulletDirection = new Vector2(Mathf.Cos(angleRad), Mathf.Sin(angleRad));
-                GameObject obj = Instantiate(_bulletObj, transform.position, Quaternion.identity);
-                NetworkObject nBullet = obj.GetComponent<NetworkObject>();
-                nBullet.Spawn();
-                HomingBullet homing = obj.GetComponent<HomingBullet>();
-                homing.DirectionSetting(_playerObject, bulletDirection);
+
+                if (useLightweightBullet)
+                {
+                    EnemySyncManager.SpawnLightweightBulletServer(_bulletObj, transform.position, _playerObject, bulletDirection);
+                }
+                else
+                {
+                    GameObject obj = Instantiate(_bulletObj, transform.position, Quaternion.identity);
+                    NetworkObject nBullet = obj.GetComponent<NetworkObject>();
+                    if (nBullet != null)
+                    {
+                        nBullet.Spawn();
+                    }
+                    HomingBullet homing = obj.GetComponent<HomingBullet>();
+                    if (homing != null)
+                    {
+                        homing.DirectionSetting(_playerObject, bulletDirection);
+                    }
+                }
             }
         }
         else

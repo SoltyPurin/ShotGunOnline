@@ -37,6 +37,18 @@ public class HomingBullet : EnemyShotBullet
         _smooth = JsonSaver.Instance.EnemyJson.BurretSmooth;
     }
 
+    public override void SetupLightweightLocal(GameObject playerObj, Vector2 bulletDirection)
+    {
+        _playerObject = playerObj;
+        _firstDirection = bulletDirection;
+        base.SetupLightweightLocal(playerObj, bulletDirection);
+        if (_bulletSprite != null)
+        {
+            _bulletSprite.transform.localRotation = Quaternion.identity;
+        }
+        StartCoroutine(WaitMoveToPlayer());
+    }
+
     /// <summary>
     /// プレイヤーのオブジェクトと方向を設定する（サーバー側）
     /// </summary>
@@ -124,7 +136,7 @@ public class HomingBullet : EnemyShotBullet
         _initAliveTime += Time.fixedDeltaTime;
         if (_initAliveTime >= _destroyTime)
         {
-            if (IsServer)
+            if (_isLightweightBullet || IsServer)
             {
                 DestroyProtocol();
             }

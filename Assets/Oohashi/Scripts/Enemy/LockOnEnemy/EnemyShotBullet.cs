@@ -25,6 +25,7 @@ public class EnemyShotBullet : NetworkBehaviour
     private GameObject _deathEffect = default;
 
     protected bool _isDestroyed = false;
+    protected bool _isLightweightBullet = false;
 
     private Vector3 _lastPosition = default;
     private bool _hasLastPosition = false;
@@ -63,6 +64,26 @@ public class EnemyShotBullet : NetworkBehaviour
             _hasPendingRpc = false;
             SetDirectionClientRpc(_pendingPlayerRef, _pendingDirection);
         }
+    }
+
+    /// <summary>
+    /// 軽量イベント同期モード用：RPCやNetworkObject.Spawnを使わずローカルで弾をセットアップする。
+    /// </summary>
+    public virtual void SetupLightweightLocal(GameObject playerObj, Vector2 bulletDirection)
+    {
+        _isLightweightBullet = true;
+        _direction = bulletDirection;
+        float angle = Mathf.Atan2(bulletDirection.y, bulletDirection.x) * Mathf.Rad2Deg;
+        transform.rotation = Quaternion.Euler(0f, 0f, angle);
+        if (_bullet != null)
+        {
+            _bullet.transform.localRotation = Quaternion.identity;
+        }
+        if (TryGetComponent<Unity.Netcode.Components.NetworkTransform>(out var netTrans))
+        {
+            netTrans.enabled = false;
+        }
+        _canMove = true;
     }
 
     /// <summary>
@@ -137,6 +158,8 @@ public class EnemyShotBullet : NetworkBehaviour
 
     protected virtual void LateUpdate()
     {
+        if (_isLightweightBullet) return;
+
         // クライアント側（ホスト/サーバー以外）ではNetworkTransformによる同期移動中、向きを実際の移動方向に合わせて補正する
         if (NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening && !NetworkManager.Singleton.IsServer)
         {
@@ -203,6 +226,12 @@ public class EnemyShotBullet : NetworkBehaviour
         _isDestroyed = true;
 
         DisableBulletLocal();
+
+        if (_isLightweightBullet)
+        {
+            Destroy(this.gameObject);
+            return;
+        }
 
         if (NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening)
         {

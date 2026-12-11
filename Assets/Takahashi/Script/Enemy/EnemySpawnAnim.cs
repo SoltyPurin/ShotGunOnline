@@ -2,12 +2,12 @@ using Unity.Netcode;
 using UnityEngine;
 
 /// <summary>
-/// “G‚ÌoŒ»ƒAƒjƒ[ƒVƒ‡ƒ“‚ğŠÇ—‚·‚éƒNƒ‰ƒX
-/// yì¬ÒFûü‹´‰pmz
+/// æ•µã®å‡ºç¾ã‚¢ãƒ‹ãƒ¡ãƒ¼ã‚·ãƒ§ãƒ³ã‚’ç®¡ç†ã™ã‚‹ã‚¯ãƒ©ã‚¹
+/// ã€ä½œæˆè€…ï¼šé«™æ©‹è‹±å£«ã€‘
 /// </summary>
 public class EnemySpawnAnim : NetworkBehaviour
 {
-    //ƒAƒjƒ[ƒVƒ‡ƒ“‚ÌƒXƒe[ƒ^ƒX
+    //ã‚¢ãƒ‹ãƒ¡ãƒ¼ã‚·ãƒ§ãƒ³ã®ã‚¹ãƒ†ãƒ¼ã‚¿ã‚¹
     public enum AnimState
     {
         Wait,
@@ -15,26 +15,26 @@ public class EnemySpawnAnim : NetworkBehaviour
         EnemySpawn,
     }
 
-    [SerializeField, Header("ƒAƒjƒ[ƒ^[‚Ìæ“¾")]
+    [SerializeField, Header("ã‚¢ãƒ‹ãƒ¡ãƒ¼ã‚¿ãƒ¼ã®å–å¾—")]
     private Animator _enemySprite = default;
     [SerializeField]
     private Animator _spawnPoint = default;
 
-    [SerializeField, Header("ƒRƒ‰ƒCƒ_[‚Ìæ“¾")]
+    [SerializeField, Header("ã‚³ãƒ©ã‚¤ãƒ€ãƒ¼ã®å–å¾—")]
     private Collider2D _enemyCollider = default;
 
-    [SerializeField, Header("“GƒXƒvƒ‰ƒCƒg‚Ìæ“¾")]
+    [SerializeField, Header("æ•µã‚¹ãƒ—ãƒ©ã‚¤ãƒˆã®å–å¾—")]
     private SpriteRenderer[] _spriteRenderers = default;
 
-    [SerializeField, Header("ƒLƒƒƒ“ƒoƒXæ“¾")]
+    [SerializeField, Header("ã‚­ãƒ£ãƒ³ãƒã‚¹å–å¾—")]
     private Canvas _spriteCanvas = default;
 
-    [SerializeField, Header("ƒXƒNƒŠƒvƒgæ“¾")]
+    [SerializeField, Header("ã‚¹ã‚¯ãƒªãƒ—ãƒˆå–å¾—")]
     private EnemyMove _enemyMove = default;
 
-    [SerializeField, Header("“GoŒ»‚Ü‚Å‚ÌŠÔ")]
+    [SerializeField, Header("æ•µå‡ºç¾ã¾ã§ã®æ™‚é–“")]
     private float _spawnTime = 2.0f;
-    [SerializeField, Header("“G‚Ì”»’èoŒ»‚Ü‚Å‚ÌŠÔ")]
+    [SerializeField, Header("æ•µã®åˆ¤å®šå‡ºç¾ã¾ã§ã®æ™‚é–“")]
     private float _enableColliderTime = 1.0f;
 
     [HideInInspector]
@@ -48,20 +48,20 @@ public class EnemySpawnAnim : NetworkBehaviour
         {
             return;
         }
-        //‰Šú‰»
+        //åˆæœŸåŒ–
         _timer = 0.0f;
         
-        //o‚Ä‚­‚é‘O‚Ì“G‚Ì“–‚½‚è”»’è‚ğÁ‚µAˆÚ“®‚µ‚È‚¢‚æ‚¤‚É‚·‚éB
+        //å‡ºã¦ãã‚‹å‰ã®æ•µã®å½“ãŸã‚Šåˆ¤å®šã‚’æ¶ˆã—ã€ç§»å‹•ã—ãªã„ã‚ˆã†ã«ã™ã‚‹ã€‚
         _enemyCollider.enabled = false;
         _enemyMove.EnemyState = EnemyState.Wait;
 
-        //“G‚ÌHPƒCƒ“ƒWƒQ[ƒ^[‚ğŒ©‚¦‚È‚­‚·‚éB
+        //æ•µã®HPã‚¤ãƒ³ã‚¸ã‚²ãƒ¼ã‚¿ãƒ¼ã‚’è¦‹ãˆãªãã™ã‚‹ã€‚
         if (_spriteCanvas != null)
         {
             _spriteCanvas.enabled = false;
         }
 
-        //“G‚ÌƒXƒvƒ‰ƒCƒg‚ğ‘S‚ÄŒ©‚¦‚È‚­‚·‚éB
+        //æ•µã®ã‚¹ãƒ—ãƒ©ã‚¤ãƒˆã‚’å…¨ã¦è¦‹ãˆãªãã™ã‚‹ã€‚
         foreach (SpriteRenderer sr in _spriteRenderers)
         {
             if (sr != null)
@@ -73,7 +73,7 @@ public class EnemySpawnAnim : NetworkBehaviour
 
     private void FixedUpdate()
     {
-        //switch‚ğg‚¢Astate‚É‚æ‚Á‚ÄƒAƒjƒ[ƒVƒ‡ƒ“‚Ì‘JˆÚ‚ğŠÇ—
+        //switchã‚’ä½¿ã„ã€stateã«ã‚ˆã£ã¦ã‚¢ãƒ‹ãƒ¡ãƒ¼ã‚·ãƒ§ãƒ³ã®é·ç§»ã‚’ç®¡ç†
         switch(_state)
         {
             case AnimState.Wait:
@@ -88,15 +88,15 @@ public class EnemySpawnAnim : NetworkBehaviour
     }
 
     /// <summary>
-    /// oŒ»’n“_‚ğ—\‚·‚éƒAƒjƒ[ƒVƒ‡ƒ“‚ğŠÇ—‚·‚éƒƒ\ƒbƒhB
-    /// _spawnTime‚É‚æ‚Á‚Äo‚Ä‚­‚é‚Ü‚Å‚ÌŠÔ‚ğ•Ï‚¦‚ç‚ê‚éB
+    /// å‡ºç¾åœ°ç‚¹ã‚’äºˆå‘Šã™ã‚‹ã‚¢ãƒ‹ãƒ¡ãƒ¼ã‚·ãƒ§ãƒ³ã‚’ç®¡ç†ã™ã‚‹ãƒ¡ã‚½ãƒƒãƒ‰ã€‚
+    /// _spawnTimeã«ã‚ˆã£ã¦å‡ºã¦ãã‚‹ã¾ã§ã®æ™‚é–“ã‚’å¤‰ãˆã‚‰ã‚Œã‚‹ã€‚
     /// </summary>
     private void NoticeTimer()
     {
-        //ƒ^ƒCƒ}[‚Ì’l‚ª_spawnTimeˆÈã‚É‚È‚Á‚½‚ç“GoŒ»ƒAƒjƒ[ƒVƒ‡ƒ“‚Ì•û‚É‘JˆÚ
+        //ã‚¿ã‚¤ãƒãƒ¼ã®å€¤ãŒ_spawnTimeä»¥ä¸Šã«ãªã£ãŸã‚‰æ•µå‡ºç¾ã‚¢ãƒ‹ãƒ¡ãƒ¼ã‚·ãƒ§ãƒ³ã®æ–¹ã«é·ç§»
         if (_timer >= _spawnTime)
         {
-            //_spriteRenderers“à‚É‚ ‚éƒXƒvƒ‰ƒCƒg‘S‚Ä‚ğŒ©‚¦‚é‚æ‚¤‚É‚·‚éB
+            //_spriteRendererså†…ã«ã‚ã‚‹ã‚¹ãƒ—ãƒ©ã‚¤ãƒˆå…¨ã¦ã‚’è¦‹ãˆã‚‹ã‚ˆã†ã«ã™ã‚‹ã€‚
             foreach (SpriteRenderer sr in _spriteRenderers)
             {
                 if (sr != null)
@@ -114,13 +114,13 @@ public class EnemySpawnAnim : NetworkBehaviour
     }
 
     /// <summary>
-    /// “G‚ªƒ|ƒbƒv‚µ‚Ä‚©‚ç”»’è‚âHPƒo[‚ª•\¦‚³‚ê‚é‚Ü‚Å‚ğŠÇ—‚·‚éƒƒ\ƒbƒhB
-    /// _enableColliderTime‚É‚æ‚Á‚Äo‚Ä‚­‚é‚Ü‚Å‚ÌŠÔ‚ğ•Ï‚¦‚ç‚ê‚Ü‚·B
+    /// æ•µãŒãƒãƒƒãƒ—ã—ã¦ã‹ã‚‰åˆ¤å®šã‚„HPãƒãƒ¼ãŒè¡¨ç¤ºã•ã‚Œã‚‹ã¾ã§ã‚’ç®¡ç†ã™ã‚‹ãƒ¡ã‚½ãƒƒãƒ‰ã€‚
+    /// _enableColliderTimeã«ã‚ˆã£ã¦å‡ºã¦ãã‚‹ã¾ã§ã®æ™‚é–“ã‚’å¤‰ãˆã‚‰ã‚Œã¾ã™ã€‚
     /// </summary>
     //[ClientRpc]
     private void SpawnTimer()
     {
-        //ƒ^ƒCƒ}[‚Ì’l‚ª_enableColliderTimeˆÈã‚É‚È‚Á‚½‚ç“GoŒ»ƒAƒjƒ[ƒVƒ‡ƒ“‚Ì•û‚É‘JˆÚ
+        //ã‚¿ã‚¤ãƒãƒ¼ã®å€¤ãŒ_enableColliderTimeä»¥ä¸Šã«ãªã£ãŸã‚‰æ•µå‡ºç¾ã‚¢ãƒ‹ãƒ¡ãƒ¼ã‚·ãƒ§ãƒ³ã®æ–¹ã«é·ç§»
         if (_timer >= _enableColliderTime)
         {
             _enemyCollider.enabled = true;
@@ -138,18 +138,29 @@ public class EnemySpawnAnim : NetworkBehaviour
     }
 
     /// <summary>
-    /// ƒXƒ|[ƒ“‚ğŠJn‚³‚¹‚éƒƒ\ƒbƒh
+    /// ã‚¹ãƒãƒ¼ãƒ³ã‚’é–‹å§‹ã•ã›ã‚‹ãƒ¡ã‚½ãƒƒãƒ‰ï¼ˆãƒ­ãƒ¼ã‚«ãƒ«å®Ÿè¡Œï¼‰
     /// </summary>
-    [ClientRpc]
-    public void StartAnimClientRpc()
+    public void StartAnimLocal()
     {
-        _spawnPoint.SetTrigger("Spawn");
+        if (_spawnPoint != null)
+        {
+            _spawnPoint.SetTrigger("Spawn");
+        }
         _timer = 0.0f;
         _state = AnimState.SpawnNotice;
     }
 
     /// <summary>
-    /// —\ƒ][ƒ“‚ğÁ‚µA“G‚ªƒ|ƒbƒv‚·‚éƒAƒjƒ[ƒVƒ‡ƒ“‚ğÄ¶‚³‚¹‚é‚½‚ß‚Ìƒƒ\ƒbƒh
+    /// ã‚¹ãƒãƒ¼ãƒ³ã‚’é–‹å§‹ã•ã›ã‚‹ãƒ¡ã‚½ãƒƒãƒ‰
+    /// </summary>
+    [ClientRpc]
+    public void StartAnimClientRpc()
+    {
+        StartAnimLocal();
+    }
+
+    /// <summary>
+    /// äºˆå‘Šã‚¾ãƒ¼ãƒ³ã‚’æ¶ˆã—ã€æ•µãŒãƒãƒƒãƒ—ã™ã‚‹ã‚¢ãƒ‹ãƒ¡ãƒ¼ã‚·ãƒ§ãƒ³ã‚’å†ç”Ÿã•ã›ã‚‹ãŸã‚ã®ãƒ¡ã‚½ãƒƒãƒ‰
     /// </summary>
     private void PopAnim()
     {

@@ -157,7 +157,8 @@ public class SurvivalDebugMenu : MonoBehaviour
         int spawnedNetObjCount = NetworkManager.Singleton != null && NetworkManager.Singleton.SpawnManager != null
             ? NetworkManager.Singleton.SpawnManager.SpawnedObjectsList.Count
             : 0;
-        GUILayout.Label($"=== 通信負荷テスト (SpawnedObj: {spawnedNetObjCount} / BatchSync: {(EnemyNetworkTransform.UseBatchPositionSync ? "ON" : "OFF")}) ===");
+        int lwEnemyCount = EnemySyncManager.ActiveLightweightEnemyCount;
+        GUILayout.Label($"=== 通信負荷テスト (SpawnedObj: {spawnedNetObjCount} / LwEnemy: {lwEnemyCount} / LwSync: {(EnemySyncManager.EnableLightweightSync ? "ON" : "OFF")}) ===");
         GUILayout.BeginHorizontal();
         if (GUILayout.Button("負荷波 30体")) manager.DebugSpawnNetworkStressWaveServer(30);
         if (GUILayout.Button("負荷波 60体")) manager.DebugSpawnNetworkStressWaveServer(60);

@@ -2321,8 +2321,7 @@ public class SurvivalModeManager : MonoBehaviour
             Collider2D col = hits[i];
             if (col == null) continue;
 
-            NetworkObject netObj = col.GetComponentInParent<NetworkObject>();
-            GameObject targetGo = netObj != null ? netObj.gameObject : col.gameObject;
+            GameObject targetGo = LightweightEnemyHandle.ResolveRootObject(col);
             if (targetGo == null || targetGo == ignoreObject) continue;
             if (targetGo.CompareTag("Player")) continue;
             if (!_skillExplosionHitBuffer.Add(targetGo)) continue;
@@ -2361,8 +2360,7 @@ public class SurvivalModeManager : MonoBehaviour
             {
                 var col = nearby[i];
                 if (col == null) continue;
-                NetworkObject netObj = col.GetComponentInParent<NetworkObject>();
-                GameObject go = netObj != null ? netObj.gameObject : col.gameObject;
+                GameObject go = LightweightEnemyHandle.ResolveRootObject(col);
                 if (go == null || go.CompareTag("Player") || !seen.Add(go)) continue;
                 var dmg = go.GetComponent<EnemyTakeDamage>();
                 if (dmg == null || dmg.IsDead) continue;
@@ -2396,8 +2394,7 @@ public class SurvivalModeManager : MonoBehaviour
             {
                 var col = hits[i];
                 if (col == null) continue;
-                NetworkObject netObj = col.GetComponentInParent<NetworkObject>();
-                GameObject go = netObj != null ? netObj.gameObject : col.gameObject;
+                GameObject go = LightweightEnemyHandle.ResolveRootObject(col);
                 if (go == null || go.CompareTag("Player") || !_skillExplosionHitBuffer.Add(go)) continue;
                 var dmg = go.GetComponent<EnemyTakeDamage>();
                 if (dmg == null || dmg.IsDead) continue;
@@ -2435,8 +2432,7 @@ public class SurvivalModeManager : MonoBehaviour
             {
                 var col = nearby[i];
                 if (col == null) continue;
-                NetworkObject netObj = col.GetComponentInParent<NetworkObject>();
-                GameObject go = netObj != null ? netObj.gameObject : col.gameObject;
+                GameObject go = LightweightEnemyHandle.ResolveRootObject(col);
                 if (go == null || go.CompareTag("Player") || visited.Contains(go)) continue;
                 var dmg = go.GetComponent<EnemyTakeDamage>();
                 if (dmg == null || dmg.IsDead) continue;

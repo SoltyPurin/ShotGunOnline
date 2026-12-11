@@ -595,26 +595,44 @@ public class Wave : MonoBehaviour
                 // 3. 本物のプレハブが見つかったら、ダミーと同じ位置に生成してSpawn
                 if (prefabToSpawn != null)
                 {
-                    GameObject spawnedEnemy = Instantiate(
-                        prefabToSpawn,
-                        waveChildEnemy.transform.position,
-                        waveChildEnemy.transform.rotation
-                    );
+                    GameObject spawnedEnemy = null;
+                    bool spawnedLightweight = false;
 
-                    // ネットワーク上にスポーン（クライアント側にも自動出現）
-                    NetworkObject netObj = spawnedEnemy.GetComponent<NetworkObject>();
-                    if (netObj != null && NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening)
+                    if (EnemySyncManager.CanUseLightweightEnemySync(prefabToSpawn))
                     {
-                        netObj.transform.SetParent(null); // 親子関係を切る
-                        netObj.Spawn();
-                        spawnedThisStep++;
+                        spawnedEnemy = EnemySyncManager.SpawnLightweightEnemyServer(
+                            prefabToSpawn,
+                            waveChildEnemy.transform.position,
+                            waveChildEnemy.transform.rotation);
+                        spawnedLightweight = spawnedEnemy != null;
                     }
 
-                    // 生成された本物の敵の出現アニメーションを再生
+                    if (!spawnedLightweight)
+                    {
+                        spawnedEnemy = Instantiate(
+                            prefabToSpawn,
+                            waveChildEnemy.transform.position,
+                            waveChildEnemy.transform.rotation
+                        );
+
+                        // ネットワーク上にスポーン（クライアント側にも自動出現）
+                        NetworkObject netObj = spawnedEnemy.GetComponent<NetworkObject>();
+                        if (netObj != null && NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening)
+                        {
+                            netObj.transform.SetParent(null); // 親子関係を切る
+                            netObj.Spawn();
+                            spawnedThisStep++;
+                        }
+                    }
+
+                    // 生成された本物の敵の出現アニメーションを再生（軽量モード時は SpawnLightweightEnemyServer 内で再生済み）
                     WaveObj newWaveObj = spawnedEnemy.GetComponent<WaveObj>();
                     if (newWaveObj != null)
                     {
-                        newWaveObj.PopAnim();
+                        if (!spawnedLightweight)
+                        {
+                            newWaveObj.PopAnim();
+                        }
 
                         // 既存のリストの参照を、新しく生まれた本物の敵に差し替える
                         _objList[_nowObj] = new ObjData

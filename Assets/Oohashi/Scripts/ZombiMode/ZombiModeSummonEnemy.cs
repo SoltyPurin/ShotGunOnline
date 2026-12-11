@@ -453,6 +453,30 @@ public class ZombiModeSummonEnemy : NetworkBehaviour
     {
         if (prefab == null) return;
 
+        // 雑魚敵（EnemyNetworkTransform持ち・非ボス・非アーマー）は軽量統合同期モードで生成し、
+        // NGO NetworkObject.Spawn() の通信負荷を完全に回避する
+        if (EnemySyncManager.CanUseLightweightEnemySync(prefab))
+        {
+            GameObject lwEnemy = EnemySyncManager.SpawnLightweightEnemyServer(prefab, pos, Quaternion.identity, enemy =>
+            {
+                EnemyTakeDamage takeDamage = enemy.GetComponent<EnemyTakeDamage>();
+                if (takeDamage != null)
+                {
+                    takeDamage.SetZombiMode();
+                    if (SurvivalModeManager.Instance != null)
+                    {
+                        bool isBossOrMidBoss = takeDamage is MediumArmorTakeDamage || takeDamage is BossHP;
+                        takeDamage.ApplySurvivalWaveScaling(SurvivalModeManager.Instance.GetEnemyHpMultiplier(isBossOrMidBoss));
+                    }
+                }
+            });
+            if (lwEnemy != null)
+            {
+                s_spawnedEnemies.Add(lwEnemy);
+                return;
+            }
+        }
+
         GameObject enemy = Instantiate(prefab, pos, Quaternion.identity);
         NetworkObject nEnemy = enemy.GetComponent<NetworkObject>();
 

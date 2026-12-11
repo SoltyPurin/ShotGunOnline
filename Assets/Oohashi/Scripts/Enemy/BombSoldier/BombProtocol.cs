@@ -51,6 +51,25 @@ public class BombProtocol : NetworkBehaviour
 
     private bool _isExplosion = false;
     private readonly HashSet<GameObject> _explosionHitTargets = new HashSet<GameObject>();
+    private LightweightEnemyHandle _lightweightHandle;
+    private bool _lightweightHandleChecked;
+
+    private LightweightEnemyHandle LightweightHandle
+    {
+        get
+        {
+            if (!_lightweightHandleChecked)
+            {
+                _lightweightHandleChecked = true;
+                _lightweightHandle = GetComponent<LightweightEnemyHandle>();
+            }
+            return _lightweightHandle;
+        }
+    }
+
+    private bool IsLightweightMode => LightweightHandle != null && LightweightHandle.IsLightweightActive;
+    private bool HasServerAuthority => IsLightweightMode ? LightweightEnemyHandle.IsServerOrOffline : IsServer;
+
     public bool IsExplosion
     {
         get { return _isExplosion; }
@@ -108,9 +127,13 @@ public class BombProtocol : NetworkBehaviour
         {
             if (_isColPlayer) return;
 
-            if (IsServer)
+            if (HasServerAuthority)
             {
                 StartSelfDestruct();
+            }
+            else if (IsLightweightMode)
+            {
+                EnemySyncManager.RequestBombSelfDestructToServer(LightweightHandle.EnemyId);
             }
             else
             {
@@ -123,7 +146,7 @@ public class BombProtocol : NetworkBehaviour
             //吹き飛び中にプレイヤー以外に接触したら爆発
             if (_isBlowing)
             {
-                if (IsServer)
+                if (HasServerAuthority)
                 {
                     _isExplosion = true;
                     BombCircleCheck();
@@ -142,29 +165,36 @@ public class BombProtocol : NetworkBehaviour
         StartSelfDestruct();
     }
 
-    private void StartSelfDestruct()
+    public void StartSelfDestruct()
     {
         if (_isColPlayer) return;
+        StartSelfDestructLocal();
+
+        if (IsLightweightMode)
+        {
+            EnemySyncManager.ReportBombSelfDestructServer(LightweightHandle);
+        }
+        else
+        {
+            // 全クライアントに自爆カウントダウン演出の開始を通知
+            StartSelfDestructClientRpc();
+        }
+    }
+
+    public void StartSelfDestructLocal()
+    {
         _isColPlayer = true;
         _isExplosion = true;
         if (_agent != null)
         {
             _agent.Stop();
         }
-
-        // 全クライアントに自爆カウントダウン演出の開始を通知
-        StartSelfDestructClientRpc();
     }
 
     [ClientRpc]
     private void StartSelfDestructClientRpc()
     {
-        _isColPlayer = true;
-        _isExplosion = true;
-        if (_agent != null)
-        {
-            _agent.Stop();
-        }
+        StartSelfDestructLocal();
     }
 
     /// <summary>
@@ -181,7 +211,7 @@ public class BombProtocol : NetworkBehaviour
         {
             _isColPlayer = false; // 重複実行防止
             // 爆発判定・ダメージ・破棄はサーバーでのみ実行
-            if (IsServer)
+            if (HasServerAuthority)
             {
                 BombCircleCheck();
                 if (_takeDamage != null)
@@ -206,10 +236,17 @@ public class BombProtocol : NetworkBehaviour
     /// </summary>
     public void BombCircleCheck()
     {
-        if (!IsServer) return;
+        if (!HasServerAuthority) return;
 
-        // 全クライアントに爆発エフェクトとSEの再生を通知（現在座標を渡す）
-        BombEffectClientRpc(transform.position);
+        // 全クライアントに爆発エフェクトとSEの再生を通知（軽量モード時はホストローカル再生＋死亡フラグでクライアント再生）
+        if (IsLightweightMode)
+        {
+            PlayBombEffectLocal(transform.position);
+        }
+        else
+        {
+            BombEffectClientRpc(transform.position);
+        }
 
         //爆弾のパワーで補正値を求める
         float t = Mathf.Clamp01(_bombEnemyPower / 2f);
@@ -223,9 +260,8 @@ public class BombProtocol : NetworkBehaviour
         {
             if (hit == null || hit.gameObject == this.gameObject || hit.transform.IsChildOf(this.transform)) continue;
 
-            NetworkObject parentNetObj = hit.GetComponentInParent<NetworkObject>();
-            GameObject hitObject = parentNetObj != null ? parentNetObj.gameObject : hit.gameObject;
-            if (hitObject == this.gameObject || !_explosionHitTargets.Add(hitObject)) continue;
+            GameObject hitObject = LightweightEnemyHandle.ResolveRootObject(hit);
+            if (hitObject == null || hitObject == this.gameObject || !_explosionHitTargets.Add(hitObject)) continue;
 
             if (hitObject.CompareTag(BOMBTAGNAME))
             {
@@ -262,8 +298,7 @@ public class BombProtocol : NetworkBehaviour
         }
     }
 
-    [ClientRpc]
-    private void BombEffectClientRpc(Vector3 explosionPos)
+    public void PlayBombEffectLocal(Vector3 explosionPos)
     {
         FindManagers();
 
@@ -276,6 +311,12 @@ public class BombProtocol : NetworkBehaviour
         {
             _playeTheSEManager.PlayBombSound();
         }
+    }
+
+    [ClientRpc]
+    private void BombEffectClientRpc(Vector3 explosionPos)
+    {
+        PlayBombEffectLocal(explosionPos);
     }
 
     private void OnDrawGizmos()

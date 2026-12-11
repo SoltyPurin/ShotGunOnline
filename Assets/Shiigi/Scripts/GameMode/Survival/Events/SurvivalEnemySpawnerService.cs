@@ -258,7 +258,11 @@ public class SurvivalEnemySpawnerService
             }
 
             _activeEventEnemies.RemoveAt(i);
-            if (enemy.TryGetComponent<NetworkObject>(out var netObj) && netObj.IsSpawned)
+            if (enemy.TryGetComponent<LightweightEnemyHandle>(out var lwHandle) && lwHandle.IsLightweightActive)
+            {
+                EnemySyncManager.DespawnLightweightEnemyServer(enemy);
+            }
+            else if (enemy.TryGetComponent<NetworkObject>(out var netObj) && netObj.IsSpawned)
             {
                 netObj.Despawn(true);
             }
@@ -279,6 +283,37 @@ public class SurvivalEnemySpawnerService
         int eventInstanceId,
         float customHpScale)
     {
+        // イベント主目標（トレジャー敵・護衛中ボス等）以外の雑魚敵は軽量統合同期モードで生成する
+        if (category != SurvivalSpawnCategory.EventObjective && EnemySyncManager.CanUseLightweightEnemySync(prefab))
+        {
+            GameObject lwEnemy = EnemySyncManager.SpawnLightweightEnemyServer(prefab, position, Quaternion.identity, spawned =>
+            {
+                var lwTag = spawned.GetComponent<SurvivalSpawnedEnemyTag>();
+                if (lwTag == null)
+                {
+                    lwTag = spawned.AddComponent<SurvivalSpawnedEnemyTag>();
+                }
+                lwTag.Initialize(category, eventInstanceId);
+
+                if (spawned.TryGetComponent<EnemyTakeDamage>(out var lwTakeDamage))
+                {
+                    lwTakeDamage.SetZombiMode();
+                    bool isBossOrMidBoss = lwTakeDamage is MediumArmorTakeDamage || lwTakeDamage is BossHP;
+                    float baseMul = SurvivalModeManager.Instance != null
+                        ? SurvivalModeManager.Instance.GetEnemyHpMultiplier(isBossOrMidBoss)
+                        : 1f;
+                    float totalHpMul = Mathf.Max(0.1f, baseMul * Mathf.Max(0.1f, customHpScale));
+                    lwTakeDamage.ApplySurvivalWaveScaling(totalHpMul);
+                }
+            });
+
+            if (lwEnemy != null)
+            {
+                _activeEventEnemies.Add(lwEnemy);
+                return lwEnemy;
+            }
+        }
+
         GameObject enemy = Object.Instantiate(prefab, position, Quaternion.identity);
         if (!enemy.TryGetComponent<NetworkObject>(out var netObj))
         {

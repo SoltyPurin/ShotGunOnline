@@ -442,9 +442,10 @@ public class NetworkDebugOverlay : MonoBehaviour
         }
 
         string topObjects = BuildTopSpawnedObjectsSummary(nm);
+        int lwEnemyCount = EnemySyncManager.ActiveLightweightEnemyCount;
         string msg =
             $"[NetDiag:{trigger}] Role={role} Proto={proto} Tick={tickRate}Hz HB={hbMs}ms PktQ={pktQ} " +
-            $"Relay={relayStatus} SpawnedObj={spawnedCount}({topObjects}) AppRTT={_appRttMs:F0}ms UtpRTT={utpRtt}ms " +
+            $"Relay={relayStatus} SpawnedObj={spawnedCount}({topObjects}) LwEnemy={lwEnemyCount} AppRTT={_appRttMs:F0}ms UtpRTT={utpRtt}ms " +
             $"Loss={_packetLossPercent:F1}% FPS={_fps:F1} MaxFrame={_maxFrameDeltaMsSinceLastDiag:F0}ms{txSummary} " +
             $"Focused={Application.isFocused} RunInBg={Application.runInBackground}";
 
