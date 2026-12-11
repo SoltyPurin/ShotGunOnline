@@ -20218,6 +20218,14 @@ PrefabInstance:
       propertyPath: _password
       value: 
       objectReference: {fileID: 0}
+    - target: {fileID: -7355615335968386423, guid: 6f583d5db42452548a8aa68ea1f7ccd4, type: 3}
+      propertyPath: _timeUntilItWeakens
+      value: 7
+      objectReference: {fileID: 0}
+    - target: {fileID: -7355615335968386423, guid: 6f583d5db42452548a8aa68ea1f7ccd4, type: 3}
+      propertyPath: _timeUntileItFireOff
+      value: 12
+      objectReference: {fileID: 0}
     - target: {fileID: 401915963546186902, guid: 6f583d5db42452548a8aa68ea1f7ccd4, type: 3}
       propertyPath: m_Name
       value: Candle (1)
@@ -22923,6 +22931,14 @@ PrefabInstance:
     - target: {fileID: -7355615335968386423, guid: 6f583d5db42452548a8aa68ea1f7ccd4, type: 3}
       propertyPath: _password
       value: 
+      objectReference: {fileID: 0}
+    - target: {fileID: -7355615335968386423, guid: 6f583d5db42452548a8aa68ea1f7ccd4, type: 3}
+      propertyPath: _timeUntilItWeakens
+      value: 7
+      objectReference: {fileID: 0}
+    - target: {fileID: -7355615335968386423, guid: 6f583d5db42452548a8aa68ea1f7ccd4, type: 3}
+      propertyPath: _timeUntileItFireOff
+      value: 12
       objectReference: {fileID: 0}
     - target: {fileID: 401915963546186902, guid: 6f583d5db42452548a8aa68ea1f7ccd4, type: 3}
       propertyPath: m_Name
