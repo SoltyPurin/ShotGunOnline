@@ -42,7 +42,7 @@ public class EnemyMove : Unity.Netcode.NetworkBehaviour
         }
     }
 
-    protected bool IsLightweightMode => LightweightHandle != null && LightweightHandle.IsLightweightActive;
+    public bool IsLightweightMode => LightweightHandle != null && LightweightHandle.IsLightweightActive;
     protected bool HasServerAuthority => IsLightweightMode ? LightweightEnemyHandle.IsServerOrOffline : IsServer;
 
     private EnemyState _localEnemyState = EnemyState.move;
@@ -283,30 +283,83 @@ public class EnemyMove : Unity.Netcode.NetworkBehaviour
         return true;
     }
 
-    protected void FindPlayer()
+    private static readonly List<GameObject> s_cachedTargetablePlayers = new List<GameObject>(8);
+    private static int s_cachedPlayersFrame = -1;
+
+    /// <summary>
+    /// 現在のフレームで追跡可能なプレイヤー一覧をキャッシュ付きで取得する（毎フレーム最大1回のみ更新・0アロケーション）。
+    /// 500体の敵が一斉に FindGameObjectsWithTag を呼ぶことによる CPU スパイクと GC を防止する。
+    /// </summary>
+    public static IReadOnlyList<GameObject> GetCachedTargetablePlayers()
     {
-        GameObject[] players = GameObject.FindGameObjectsWithTag(PLAYERTAGNAME);
-        if (players == null || players.Length == 0)
+        int frame = Time.frameCount;
+        if (s_cachedPlayersFrame == frame)
         {
-            ClearTarget();
-            return;
+            return s_cachedTargetablePlayers;
         }
 
-        GameObject nearestPlayer = null;
-        float minDistance = float.MaxValue;
-        Vector2 curPos = transform.position;
+        s_cachedPlayersFrame = frame;
+        s_cachedTargetablePlayers.Clear();
 
-        foreach (GameObject p in players)
+        var survivalAgents = SurvivalPlayerAgent.ActiveAgents;
+        if (survivalAgents != null && survivalAgents.Count > 0)
         {
-            if (!IsTargetablePlayer(p)) continue;
-            float dist = Vector2.Distance(curPos, p.transform.position);
-            if (dist < minDistance)
+            for (int i = 0; i < survivalAgents.Count; i++)
             {
-                minDistance = dist;
-                nearestPlayer = p;
+                var agent = survivalAgents[i];
+                if (agent == null || !agent.gameObject.activeInHierarchy) continue;
+                var st = agent.State;
+                if (st != null && st.IsIncapacitated) continue;
+                if (agent.TryGetComponent<PlayerStateManager>(out var psm) && psm.PlayerState == PlayerState.Fall) continue;
+                s_cachedTargetablePlayers.Add(agent.gameObject);
+            }
+            return s_cachedTargetablePlayers;
+        }
+
+        GameObject[] players = GameObject.FindGameObjectsWithTag("Player");
+        if (players != null)
+        {
+            for (int i = 0; i < players.Length; i++)
+            {
+                if (IsTargetablePlayer(players[i]))
+                {
+                    s_cachedTargetablePlayers.Add(players[i]);
+                }
             }
         }
+        return s_cachedTargetablePlayers;
+    }
 
+    /// <summary>
+    /// キャッシュ済みプレイヤー一覧から最寄りの追跡可能プレイヤーを返す（Sqrt・GCなし）。
+    /// </summary>
+    public static GameObject FindNearestTargetablePlayer(Vector2 fromPos)
+    {
+        var players = GetCachedTargetablePlayers();
+        int count = players.Count;
+        if (count == 0) return null;
+        if (count == 1) return players[0];
+
+        GameObject nearest = null;
+        float minDistSqr = float.MaxValue;
+        for (int i = 0; i < count; i++)
+        {
+            GameObject p = players[i];
+            if (p == null) continue;
+            Vector2 diff = (Vector2)p.transform.position - fromPos;
+            float distSqr = diff.sqrMagnitude;
+            if (distSqr < minDistSqr)
+            {
+                minDistSqr = distSqr;
+                nearest = p;
+            }
+        }
+        return nearest;
+    }
+
+    protected void FindPlayer()
+    {
+        GameObject nearestPlayer = FindNearestTargetablePlayer(transform.position);
         if (nearestPlayer != null)
         {
             if (_playerObject != nearestPlayer && _agent != null)

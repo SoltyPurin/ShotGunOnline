@@ -107,20 +107,7 @@ public class HomingBullet : EnemyShotBullet
     /// </summary>
     private GameObject FindNearestPlayer()
     {
-        GameObject[] players = GameObject.FindGameObjectsWithTag(PLAYER_TAG);
-        GameObject nearest = null;
-        float minDistance = float.MaxValue;
-        foreach (GameObject p in players)
-        {
-            if (!EnemyMove.IsTargetablePlayer(p)) continue;
-            float dist = Vector2.Distance(transform.position, p.transform.position);
-            if (dist < minDistance)
-            {
-                minDistance = dist;
-                nearest = p;
-            }
-        }
-        return nearest;
+        return EnemyMove.FindNearestTargetablePlayer(transform.position);
     }
 
     /// <summary>
