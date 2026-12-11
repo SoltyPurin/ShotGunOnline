@@ -2,74 +2,74 @@ using UnityEngine;
 
 public class BulletPool : MonoBehaviour
 {
-    [Header("e’e‚ÌƒIƒuƒWƒFƒNƒg“o˜^")]
+    [Header("éŠƒå¼¾ã®ã‚ªãƒ–ã‚¸ã‚§ã‚¯ãƒˆç™»éŒ²")]
     [SerializeField] private GameObject _bullet = default;
-    [Header("e’e‚Ì”ò‚Ô•ûŒü‚ğŒvZ‚·‚éƒXƒNƒŠƒvƒg‚ğ“o˜^")]
+    [Header("éŠƒå¼¾ã®é£›ã¶æ–¹å‘ã‚’è¨ˆç®—ã™ã‚‹ã‚¹ã‚¯ãƒªãƒ—ãƒˆã‚’ç™»éŒ²")]
     [SerializeField] private CulcBulletDirection _culcbulletDirection = default;
-    private const int POOLBULLETLIMIT = 100; //ƒv[ƒ‹‚Å—pˆÓ‚·‚éÅ‘åe’e—ÊA100‚Å‚Í‘«‚è‚È‚¢‚Ì‚Å—v’²®
-    //ƒv[ƒ‹—p”z—ñ‚ğ—pˆÓ
+    private const int POOLBULLETLIMIT = 100; //ãƒ—ãƒ¼ãƒ«ã§ç”¨æ„ã™ã‚‹æœ€å¤§éŠƒå¼¾é‡ã€100ã§ã¯è¶³ã‚Šãªã„ã®ã§è¦èª¿æ•´
+    //ãƒ—ãƒ¼ãƒ«ç”¨é…åˆ—ã‚’ç”¨æ„
     [SerializeField] private GameObject[] _bulletPool = new GameObject[POOLBULLETLIMIT];
-    //e’e‚ğ‚Î‚ç‚¯‚³‚¹‚é‚½‚ß‚É•K—v‚Èƒtƒ‰ƒOAÁ‚µ‚Ä‚Í‚¢‚¯‚È‚¢
+    //éŠƒå¼¾ã‚’ã°ã‚‰ã‘ã•ã›ã‚‹ãŸã‚ã«å¿…è¦ãªãƒ•ãƒ©ã‚°ã€æ¶ˆã—ã¦ã¯ã„ã‘ãªã„
     private bool _isPlus = false;
 
-    //ˆê‰ñ‚ÌËŒ‚‚ÅƒAƒNƒeƒBƒu‚É‚·‚ée’e‚Ì”
+    //ä¸€å›ã®å°„æ’ƒã§ã‚¢ã‚¯ãƒ†ã‚£ãƒ–ã«ã™ã‚‹éŠƒå¼¾ã®æ•°
     private int _spawnBulletValue = 5;
     private void Awake()
     {
-        for (int i = 0; i < POOLBULLETLIMIT; i++)//e’e‚ğ¶¬‚µ‚Äƒv[ƒ‹‚É“o˜^
+        for (int i = 0; i < POOLBULLETLIMIT; i++)//éŠƒå¼¾ã‚’ç”Ÿæˆã—ã¦ãƒ—ãƒ¼ãƒ«ã«ç™»éŒ²
         {
-            //¶¬‚µ‚Â‚ÂGameObjectŒ^‚Ìobj‚É“o˜^
+            //ç”Ÿæˆã—ã¤ã¤GameObjectå‹ã®objã«ç™»éŒ²
             GameObject obj = Instantiate(_bullet, transform.position, Quaternion.identity);
-            obj.SetActive(false);//Å‰‚Í”ñ•\¦
-            _bulletPool[i] = obj;//”z—ñ‚É“o˜^
+            obj.SetActive(false);//æœ€åˆã¯éè¡¨ç¤º
+            _bulletPool[i] = obj;//é…åˆ—ã«ç™»éŒ²
         }
     }
 
     /// <summary>
-    /// e’e‚ğƒAƒNƒeƒBƒu‚É‚µA–Ú•W•ûŒü‚É”ò‚Î‚·ƒƒ\ƒbƒh
+    /// éŠƒå¼¾ã‚’ã‚¢ã‚¯ãƒ†ã‚£ãƒ–ã«ã—ã€ç›®æ¨™æ–¹å‘ã«é£›ã°ã™ãƒ¡ã‚½ãƒƒãƒ‰
     /// </summary>
-    /// <param name="direction">•ûŒü</param>
-    /// <param name="position">Œ»İ’n“_</param>
-    /// <param name="chargeValue">ƒ`ƒƒ[ƒW‚Ì’l</param>
-    public void ActiveBullet(Vector3 direction, Vector3 position, float chargeValue)
+    /// <param name="direction">æ–¹å‘</param>
+    /// <param name="position">ç¾åœ¨åœ°ç‚¹</param>
+    /// <param name="chargeValue">ãƒãƒ£ãƒ¼ã‚¸ã®å€¤</param>
+    public void ActiveBullet(Vector3 direction, Vector3 position, float chargeValue, int pelletBonus = 0, float spreadMultiplier = 1f)
     {
-        int spawnBulletValue = 5;
+        int spawnBulletValue = Mathf.Clamp(5 + pelletBonus, 1, 15);
         int initActivatedBulletCount = 0;
         for (int i = 0; i < _bulletPool.Length && initActivatedBulletCount < spawnBulletValue; i++)
         {
             GameObject bullet = _bulletPool[i];
-            //‚»‚Ìe’e‚ªƒAƒNƒeƒBƒu‚¶‚á‚È‚¢‚Æ‚«‚ÉƒAƒNƒeƒBƒu‰»‚Ì–½—ß‚ğÀs
+            //ãã®éŠƒå¼¾ãŒã‚¢ã‚¯ãƒ†ã‚£ãƒ–ã˜ã‚ƒãªã„ã¨ãã«ã‚¢ã‚¯ãƒ†ã‚£ãƒ–åŒ–ã®å‘½ä»¤ã‚’å®Ÿè¡Œ
             if (!bullet.activeInHierarchy)
             {
                 bullet.transform.position = position;
                 bullet.SetActive(true);
 
-                //ƒAƒNƒeƒBƒu‚É‚µ‚½e’e‚É‚Â‚¢‚Ä‚ébulletScript‚ğæ“¾‚Å‚«‚½‚çÀs
+                //ã‚¢ã‚¯ãƒ†ã‚£ãƒ–ã«ã—ãŸéŠƒå¼¾ã«ã¤ã„ã¦ã‚‹bulletScriptã‚’å–å¾—ã§ããŸã‚‰å®Ÿè¡Œ
                 if (bullet.TryGetComponent(out Bullet bulletScript))
                 {
-                    //e’e‚ÌF‚ğ•ÏX‚µ‚Ä‹OÕ‚ğ•\¦
+                    //éŠƒå¼¾ã®è‰²ã‚’å¤‰æ›´ã—ã¦è»Œè·¡ã‚’è¡¨ç¤º
                     bullet.GetComponent<SpriteRenderer>().color = Color.white;
                     bullet.GetComponent<TrailRenderer>().startColor = Color.white;
-                    //ƒ`ƒƒ[ƒW‚ªL‚Ñ‚é‚Ù‚Çe’e‚Ì¶‘¶ŠÔ‚ªL‚Ñ‚é‚½‚ß‚±‚Ì‚æ‚¤‚É‚µ‚Ä‚é
+                    //ãƒãƒ£ãƒ¼ã‚¸ãŒä¼¸ã³ã‚‹ã»ã©éŠƒå¼¾ã®ç”Ÿå­˜æ™‚é–“ãŒä¼¸ã³ã‚‹ãŸã‚ã“ã®ã‚ˆã†ã«ã—ã¦ã‚‹
                     bulletScript.ChargeTime = 2.1f-chargeValue;
-                    //e’e‚Ì”ò‚Ô•ûŒü‚ğŒvZ‚µ‚Ä‘ã“ü
-                    Vector3 modifiedDir = _culcbulletDirection.CulcDirection(direction, chargeValue, _isPlus);
-                    //‚Î‚ç‚¯‚³‚¹‚éƒtƒ‰ƒO‚ğØ‚è‘Ö‚¦
+                    //éŠƒå¼¾ã®é£›ã¶æ–¹å‘ã‚’è¨ˆç®—ã—ã¦ä»£å…¥
+                    Vector3 modifiedDir = _culcbulletDirection.CulcDirection(direction, chargeValue, _isPlus, spreadMultiplier);
+                    //ã°ã‚‰ã‘ã•ã›ã‚‹ãƒ•ãƒ©ã‚°ã‚’åˆ‡ã‚Šæ›¿ãˆ
                     _isPlus = !_isPlus;
-                    //e’e‚É”ò‚Ô‚×‚«•ûŒü‚ğ“n‚·
+                    //éŠƒå¼¾ã«é£›ã¶ã¹ãæ–¹å‘ã‚’æ¸¡ã™
                     bulletScript.Init(modifiedDir, position);
                 }
-                //ƒAƒNƒeƒBƒu‚É‚µ‚½e’e‚Ì”‚ğ+
+                //ã‚¢ã‚¯ãƒ†ã‚£ãƒ–ã«ã—ãŸéŠƒå¼¾ã®æ•°ã‚’+
                 initActivatedBulletCount++;
             }
         }
     }
 
     /// <summary>
-    /// ƒEƒ‹ƒg‚Ìe’e‚ğƒAƒNƒeƒBƒu‚É‚·‚éƒƒ\ƒbƒh
+    /// ã‚¦ãƒ«ãƒˆã®éŠƒå¼¾ã‚’ã‚¢ã‚¯ãƒ†ã‚£ãƒ–ã«ã™ã‚‹ãƒ¡ã‚½ãƒƒãƒ‰
     /// </summary>
-    /// <param name="direction">•ûŒü</param>
-    /// <param name="position">Œ»İ’n“_</param>
+    /// <param name="direction">æ–¹å‘</param>
+    /// <param name="position">ç¾åœ¨åœ°ç‚¹</param>
     public void ActiveUltBullet(Vector3 direction, Vector3 position)
     {
         int spawnBulletValue = 100;
@@ -84,7 +84,7 @@ public class BulletPool : MonoBehaviour
 
                 if (bullet.TryGetComponent(out Bullet bulletScript))
                 {
-                    //ƒEƒ‹ƒg‚Ìe’e‚ÌF‚Í’Êí’e‚Æˆá‚¤
+                    //ã‚¦ãƒ«ãƒˆã®éŠƒå¼¾ã®è‰²ã¯é€šå¸¸å¼¾ã¨é•ã†
                     bullet.GetComponent<SpriteRenderer>().color = new Color32(0, 255, 187, 1);
                     bullet.GetComponent<TrailRenderer>().startColor = new Color32(0, 255, 187, 1);
                     Vector3 modifiedDir = _culcbulletDirection.CulcDirection(direction, 2, _isPlus);

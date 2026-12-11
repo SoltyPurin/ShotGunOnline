@@ -146,6 +146,32 @@ public class ZombiWave : Wave
             return;
         }
 
+        // サバイバル最終ウェーブ到達時は、通常ボスではなく「覚醒・最終ボス」を1体だけ降臨させる
+        var survival = SurvivalModeManager.Instance;
+        if (survival != null && survival.IsFinalBossWave(waveNumber))
+        {
+            if (survival.HasSpawnedFinalBoss)
+            {
+                return;
+            }
+
+            foreach (BossSpawnStruct structs in _bossSpawnWaves)
+            {
+                if (structs.bossSpawner == null) continue;
+                BossCharacterSpawn mainBossSpawner = structs.bossSpawner.GetComponent<BossCharacterSpawn>();
+                if (mainBossSpawner == null) continue;
+
+                mainBossSpawner.SpawnBoss();
+                GameObject finalBossObj = mainBossSpawner.LastSpawnedBoss;
+                if (finalBossObj != null && finalBossObj.TryGetComponent<SurvivalFinalBossController>(out var finalCtrl))
+                {
+                    finalCtrl.ActivateFinalBossServer(survival.FinalBossHpMultiplier);
+                }
+                survival.NotifyFinalBossSpawnedServer(finalBossObj);
+                return;
+            }
+        }
+
         // 大ボスが出現するウェーブでは中ボスの同時重複スポーンと二重通知を避ける
         bool hasMainBossThisWave = false;
         foreach (BossSpawnStruct structs in _bossSpawnWaves)
@@ -225,5 +251,11 @@ public class ZombiWave : Wave
     public override bool IsEnd()
     {
         return false;
+    }
+
+    public override bool IsDelete()
+    {
+        // サバイバル／ゾンビモードは _objList が空（動的スポナーのみ）でも終了するまで Wave を破棄させない
+        return _hasFinishedSurvival;
     }
 }

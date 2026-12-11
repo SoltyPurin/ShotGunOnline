@@ -23,11 +23,16 @@ public class SurvivalResultOverlayUI : MonoBehaviour
         }
     }
 
-    public void ShowResult(int reachedWave, int bestWave, bool isNewRecord)
+    public void ShowResult(int reachedWave, int bestWave, bool isNewRecord, bool isClear = false)
     {
         if (_reachedWaveText != null)
         {
-            _reachedWaveText.text = $"WAVE {reachedWave:00}";
+            _reachedWaveText.text = isClear
+                ? $"SURVIVAL CLEAR!  (WAVE {reachedWave:00})"
+                : $"WAVE {reachedWave:00}";
+            _reachedWaveText.color = isClear
+                ? new Color(1.0f, 0.86f, 0.32f, 1f)
+                : Color.white;
         }
 
         if (_bestRecordText != null)

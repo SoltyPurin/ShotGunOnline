@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a1010000000040008000000000000034, type: 3}
+  m_Name: Upgrade_VampireHeal
+  m_EditorClassIdentifier: Assembly-CSharp::VampireHealUpgradeSO
+  _id: vampire_heal
+  _title: "ヴァンパイアだん"
+  _tag: "RARE / DRAIN"
+  _description: "てきを たおすたびに じぶんのHPを 少しずつ かいふくする"
+  _accentColor: {r: 0.88, g: 0.25, b: 0.42, a: 1}
+  _rarity: 1
+  _weight: 10
+  _scaleWeightByRarity: 0
+  _maxStacks: 3
+  _enabled: 1
+  _exclusiveGroupId: 
+  _requiredUpgrades: []
+  _healNormalEnemy: 3
+  _healMiddleBoss: 8
+  _healBoss: 20

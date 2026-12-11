@@ -47,6 +47,50 @@ public class EnemyMove : Unity.Netcode.NetworkBehaviour
         NetworkVariableWritePermission.Server
     );
 
+    // サバイバルスキル等によるスロウ状態（移動速度倍率 0.15〜1.0）
+    private NetworkVariable<float> _slowSpeedMultiplier = new NetworkVariable<float>(
+        1f,
+        NetworkVariableReadPermission.Everyone,
+        NetworkVariableWritePermission.Server
+    );
+    private float _localSlowSpeedMultiplier = 1f;
+    private float _slowEndTime = 0f;
+
+    public float SlowSpeedMultiplier => IsSpawned ? _slowSpeedMultiplier.Value : _localSlowSpeedMultiplier;
+
+    /// <summary>
+    /// サーバー側から敵にスロウ（移動速度倍率低下）を付与する
+    /// </summary>
+    public void ApplySlowServer(float speedMultiplier, float durationSeconds)
+    {
+        if (!IsServer || durationSeconds <= 0f) return;
+        float clampedMul = Mathf.Clamp(speedMultiplier, 0.15f, 1f);
+        if (clampedMul >= 0.999f) return;
+
+        float currentMul = SlowSpeedMultiplier;
+        float nextMul = _slowEndTime > Time.time ? Mathf.Min(currentMul, clampedMul) : clampedMul;
+        _slowEndTime = Mathf.Max(_slowEndTime, Time.time + durationSeconds);
+        _localSlowSpeedMultiplier = nextMul;
+        if (IsSpawned)
+        {
+            _slowSpeedMultiplier.Value = nextMul;
+        }
+    }
+
+    protected void UpdateSlowStatusServer()
+    {
+        if (!IsServer) return;
+        if (_slowEndTime > 0f && Time.time >= _slowEndTime)
+        {
+            _slowEndTime = 0f;
+            _localSlowSpeedMultiplier = 1f;
+            if (IsSpawned)
+            {
+                _slowSpeedMultiplier.Value = 1f;
+            }
+        }
+    }
+
     protected Vector2 _direction = default;
     public Vector2 Direction => _direction;
 
@@ -344,6 +388,8 @@ public class EnemyMove : Unity.Netcode.NetworkBehaviour
             return;
         }
 
+        UpdateSlowStatusServer();
+
         _cantMove = _enemyState.Value == EnemyState.knockback || 
                     _enemyState.Value == EnemyState.fall || 
                     _enemyState.Value == EnemyState.Wait;
@@ -389,7 +435,7 @@ public class EnemyMove : Unity.Netcode.NetworkBehaviour
             {
                 _agent.destination = _target.position;
             }
-            _saveDirection = ((Vector2)_target.position - (Vector2)transform.position).normalized * _moveSpeed;
+            _saveDirection = ((Vector2)_target.position - (Vector2)transform.position).normalized * (_moveSpeed * SlowSpeedMultiplier);
         }
     }
 }

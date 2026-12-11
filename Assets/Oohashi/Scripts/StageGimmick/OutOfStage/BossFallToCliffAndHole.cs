@@ -22,6 +22,8 @@ public class BossFallToCliffAndHole : EnemyFallToCliff
     private string _returnPointName = "SpawnPoint2";
 
     private BossStateManagement _state = default;
+    private MediumArmorTakeDamage _mediumArmorTakeDamage = default;
+    private bool _isFallSequenceActive = false;
 
     private Vector3 _bossInitialPos = default;
 
@@ -38,15 +40,29 @@ public class BossFallToCliffAndHole : EnemyFallToCliff
     {
         _bossInitialPos = this.transform.position;
         _state = GetComponent<BossStateManagement>();
+        _mediumArmorTakeDamage = GetComponent<MediumArmorTakeDamage>();
+        if (_armorMove == null)
+        {
+            _armorMove = GetComponent<ArmorMove>();
+        }
         FindReturnPoint();
     }
 
     private void OnEnable()
     {
         _spawnTimer = 0f;
+        _isFallSequenceActive = false;
         if (_state == null)
         {
             _state = GetComponent<BossStateManagement>();
+        }
+        if (_mediumArmorTakeDamage == null)
+        {
+            _mediumArmorTakeDamage = GetComponent<MediumArmorTakeDamage>();
+        }
+        if (_armorMove == null)
+        {
+            _armorMove = GetComponent<ArmorMove>();
         }
     }
 
@@ -59,17 +75,18 @@ public class BossFallToCliffAndHole : EnemyFallToCliff
     }
 
     /// <summary>
-    /// 落下実行
+    /// 落下実行（崖・落とし穴・EnemyFall等からの入口）
     /// </summary>
     public override void FallMethod()
     {
-        if(_state != null)
+        if (_isFallSequenceActive)
         {
-            if (_state.CurrentState == BossStateManagement.BossState.Drop)
-            {
-                //既に落下中の場合は処理しない
-                return;
-            }
+            return;
+        }
+        if (_state != null && _state.CurrentState == BossStateManagement.BossState.Drop)
+        {
+            // 既に落下中の場合は処理しない
+            return;
         }
         if (_spawnTimer < _spawnProtectTime)
         {
@@ -82,14 +99,54 @@ public class BossFallToCliffAndHole : EnemyFallToCliff
             return;
         }
 
+        if (_enemyTakeDamage != null)
+        {
+            _enemyTakeDamage.FallDamage();
+            // 落下ダメージで死亡した場合は復帰コルーチンを実行しない
+            if (_enemyTakeDamage.IsDead)
+            {
+                return;
+            }
+        }
+
+        // MediumArmorTakeDamage.FallDamage() 経由で既に開始されていなければ開始する（大ボス等）
+        BeginFallReturnSequenceServer();
+    }
+
+    /// <summary>
+    /// 落下演出と2秒後のステージ復帰シーケンスを一元開始する（二重起動防止付き）
+    /// </summary>
+    public void BeginFallReturnSequenceServer()
+    {
+        if (_isFallSequenceActive)
+        {
+            return;
+        }
+        if (_enemyTakeDamage != null && _enemyTakeDamage.IsDead)
+        {
+            return;
+        }
+
+        bool isNetworked = NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening;
+        if (isNetworked && !IsServer)
+        {
+            return;
+        }
+
+        _isFallSequenceActive = true;
+
         if (_state == null)
         {
             _state = GetComponent<BossStateManagement>();
         }
-
         if (_state != null)
         {
             _state.FallStateChange(true);
+        }
+
+        if (_armorMove != null)
+        {
+            _armorMove.EnterFallState();
         }
 
         if (_seManager != null)
@@ -102,39 +159,20 @@ public class BossFallToCliffAndHole : EnemyFallToCliff
             _animator.SetTrigger(FALLTRIGGER);
         }
 
-        if (_enemyTakeDamage != null)
-        {
-            _enemyTakeDamage.FallDamage();
-            // 落下ダメージで死亡した場合は復帰コルーチンを実行しない
-            if (_enemyTakeDamage.IsDead)
-            {
-                return;
-            }
-        }
-
         if (this.gameObject.activeInHierarchy)
         {
             FindReturnPoint();
-
-            if (NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening)
-            {
-                if (IsServer)
-                {
-                    PlayFallPerformanceClientRpc();
-                    StartCoroutine(HoleFallMethodServer());
-                }
-            }
-            else
-            {
-                StartCoroutine(HoleFallMethodServer());
-            }
-
             transform.rotation = Quaternion.identity;
-        }
 
-        if (_armorMove != null)
+            if (isNetworked)
+            {
+                PlayFallPerformanceClientRpc();
+            }
+            StartCoroutine(HoleFallMethodServer());
+        }
+        else
         {
-            _armorMove.ContactWithSomethingDuring();
+            _isFallSequenceActive = false;
         }
     }
 
@@ -188,12 +226,17 @@ public class BossFallToCliffAndHole : EnemyFallToCliff
             _returnPointTransform = GameObject.Find(_returnPointName);
         }
 
+        if (_returnPointTransform == null && SurvivalModeManager.Instance != null && ZombiModeSummonEnemy.Primary != null)
+        {
+            _returnPointTransform = ZombiModeSummonEnemy.Primary.gameObject;
+            return;
+        }
+
         if (_returnPointTransform == null)
         {
             _returnPointTransform = GameObject.Find("SpawnPoint2")
                 ?? GameObject.Find("SpawonPoint2")
-                ?? GameObject.Find("BossReturnPoint")
-                ?? GameObject.Find("SpawnPoint");
+                ?? GameObject.Find("BossReturnPoint");
         }
     }
 
@@ -204,8 +247,16 @@ public class BossFallToCliffAndHole : EnemyFallToCliff
     {
         yield return new WaitForSeconds(2f);
 
-        if (this == null || !gameObject.activeInHierarchy) yield break;
-        if (_enemyTakeDamage != null && _enemyTakeDamage.IsDead) yield break;
+        if (this == null || !gameObject.activeInHierarchy)
+        {
+            _isFallSequenceActive = false;
+            yield break;
+        }
+        if (_enemyTakeDamage != null && _enemyTakeDamage.IsDead)
+        {
+            _isFallSequenceActive = false;
+            yield break;
+        }
 
         FindReturnPoint();
 
@@ -213,7 +264,19 @@ public class BossFallToCliffAndHole : EnemyFallToCliff
             ? _returnPointTransform.transform.position
             : _bossInitialPos;
 
+        // サバイバルモードでは復帰先が崖外・暗闇にならないよう必ず最寄りの安全な床へ補正する
+        if (SurvivalModeManager.Instance != null && SurvivalModeManager.Instance.ArenaLocator != null)
+        {
+            returnPos = SurvivalModeManager.Instance.ArenaLocator.ResolveNearestSafeFloorPoint(
+                returnPos,
+                SurvivalPlayerAgent.ActiveAgents);
+        }
+
         Vector3 initialScale = Vector3.one;
+        if (TryGetComponent<SurvivalFinalBossController>(out var finalBossCtrl) && finalBossCtrl.IsFinalBoss)
+        {
+            initialScale = finalBossCtrl.ExpectedFinalBossScale;
+        }
         NetworkTransform netTransform = GetComponent<NetworkTransform>();
         if (netTransform != null)
         {
@@ -234,6 +297,18 @@ public class BossFallToCliffAndHole : EnemyFallToCliff
         {
             PlayReturnEffectLocal(returnPos);
         }
+
+        _isFallSequenceActive = false;
+
+        // 中ボス復帰完了をステートマシンと被弾管理へ通知（必ず Stop 状態から再開させる）
+        if (_armorMove != null)
+        {
+            _armorMove.OnReturnFromFall();
+        }
+        if (_mediumArmorTakeDamage != null)
+        {
+            _mediumArmorTakeDamage.OnReturnFromFall();
+        }
     }
 
     [ClientRpc]
@@ -252,7 +327,14 @@ public class BossFallToCliffAndHole : EnemyFallToCliff
         }
 
         transform.rotation = Quaternion.identity;
-        transform.localScale = Vector3.one;
+        if (TryGetComponent<SurvivalFinalBossController>(out var finalBossCtrlLocal) && finalBossCtrlLocal.IsFinalBoss)
+        {
+            transform.localScale = finalBossCtrlLocal.ExpectedFinalBossScale;
+        }
+        else
+        {
+            transform.localScale = Vector3.one;
+        }
 
         Rigidbody2D rb = GetComponent<Rigidbody2D>();
         if (rb != null)

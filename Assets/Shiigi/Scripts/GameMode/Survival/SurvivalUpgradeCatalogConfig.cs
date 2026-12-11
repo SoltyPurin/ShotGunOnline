@@ -21,28 +21,53 @@ public class SurvivalUpgradeCatalogConfig : ScriptableObject
         return _upgrades[index];
     }
 
+    public int IndexOf(SurvivalUpgradeEffectSO effect)
+    {
+        if (_upgrades == null || effect == null) return -1;
+        return _upgrades.IndexOf(effect);
+    }
+
     /// <summary>
-    /// 有効な能力から重み付きランダムで重複なく count 個を抽選する。
-    /// 戻り値は _upgrades 内のインデックス配列。
+    /// 有効かつ出現条件（MaxStacks / 排他グループ / 前提カード / CanOffer）を満たす能力から
+    /// 重み付きランダムで重複なく count 個を抽選する。
+    /// minRarity を指定するとレア宝箱報酬など「Rare以上確定」の抽選も行える。
     /// </summary>
-    public int[] PickRandomIndices(int count, Dictionary<int, int> currentStacks = null)
+    public int[] PickRandomIndices(
+        int count,
+        IReadOnlyDictionary<int, int> currentStacks = null,
+        SurvivalPlayerState playerState = null,
+        SurvivalUpgradeRarity minRarity = SurvivalUpgradeRarity.Common,
+        IReadOnlyList<int> excludeIndices = null)
     {
         if (_upgrades == null || _upgrades.Count == 0 || count <= 0)
         {
             return Array.Empty<int>();
         }
 
+        IReadOnlyDictionary<int, int> effectiveStacks = currentStacks ?? playerState?.OwnedUpgradeStacks;
+
         var pool = new List<int>(_upgrades.Count);
         for (int i = 0; i < _upgrades.Count; i++)
         {
             ISurvivalUpgradeEffect effect = _upgrades[i];
-            if (effect == null || !effect.Enabled || effect.Weight <= 0) continue;
-            if (effect.MaxStacks > 0 && currentStacks != null &&
-                currentStacks.TryGetValue(i, out int stacks) && stacks >= effect.MaxStacks)
-            {
-                continue;
-            }
+            if (effect == null) continue;
+            if (effect.Rarity < minRarity) continue;
+            if (excludeIndices != null && ContainsIndex(excludeIndices, i)) continue;
+            if (!effect.CanOffer(i, playerState, effectiveStacks, this)) continue;
+
             pool.Add(i);
+        }
+
+        // minRarity で絞り込んだ結果候補が0件だった場合は通常条件へフォールバックして空提示を防ぐ
+        if (pool.Count == 0 && minRarity > SurvivalUpgradeRarity.Common)
+        {
+            for (int i = 0; i < _upgrades.Count; i++)
+            {
+                ISurvivalUpgradeEffect effect = _upgrades[i];
+                if (effect == null) continue;
+                if (!effect.CanOffer(i, playerState, effectiveStacks, this)) continue;
+                pool.Add(i);
+            }
         }
 
         int pickCount = Mathf.Min(count, pool.Count);
@@ -74,5 +99,14 @@ public class SurvivalUpgradeCatalogConfig : ScriptableObject
         }
 
         return result;
+    }
+
+    private static bool ContainsIndex(IReadOnlyList<int> list, int target)
+    {
+        for (int i = 0; i < list.Count; i++)
+        {
+            if (list[i] == target) return true;
+        }
+        return false;
     }
 }

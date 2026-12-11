@@ -532,9 +532,13 @@ public class Wave : MonoBehaviour
     private void ObjSetTrue()
     {
         // 敵が存在しないならウェーブ終了可能、ステートを変更し早期リターン
+        // （サバイバル/ゾンビモードは動的スポナー管理のため _objList が空でも終了扱いにはしない）
         if (_objList == null || _objList.Count <= 0)
         {
-            _isWaveEnd = true;
+            if (_waveType != WaveEnemyType.Survival)
+            {
+                _isWaveEnd = true;
+            }
             _nowState = Transition.End;
             return;
         }
@@ -691,7 +695,7 @@ public class Wave : MonoBehaviour
     /// 全ての敵が消えたかどうかの判定用メソッド
     /// </summary>
     /// <returns>敵がまだ存在するならfalse,しなかったらtrue</returns>
-    public bool IsDelete()
+    public virtual bool IsDelete()
     {
         for (int i = 0; i < _objList.Count; i++)
         {

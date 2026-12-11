@@ -34,6 +34,10 @@ public class ArmorTakeDamage : EnemyTakeDamage
         if (state == PlayerState.Ultimate)
         {
             _isDead = true;
+            if (_enemyMove is ArmorMove deadArmor)
+            {
+                deadArmor.EnterDeadState();
+            }
             _enemyHP.Value = 0;
             if (_hpUI != null) _hpUI.UpdateHP(0);
             PlayArmorDamageVisualClientRpc(false);
@@ -57,12 +61,21 @@ public class ArmorTakeDamage : EnemyTakeDamage
             if (_playTheSEManager != null) _playTheSEManager.PlayEnemyDamageSound();
         }
 
+        if (SurvivalModeManager.Instance != null && _lastAttackerPlayer != null)
+        {
+            _damage *= SurvivalModeManager.Instance.GetPlayerAttackMultiplier(_lastAttackerPlayer);
+        }
+
         // HP更新
         _enemyHP.Value = (_enemyHP.Value - (int)_damage);
         if (_hpUI != null) _hpUI.UpdateHP(_enemyHP.Value);
         if (_enemyHP.Value <= 0)
         {
             _isDead = true;
+            if (_enemyMove is ArmorMove deadArmor)
+            {
+                deadArmor.EnterDeadState();
+            }
             StartCoroutine(DeathProtocol(chargeTime));
         }
     }

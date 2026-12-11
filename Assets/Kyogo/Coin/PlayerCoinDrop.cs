@@ -17,6 +17,11 @@ public class PlayerCoinDrop : NetworkBehaviour
         {
             return;
         }
+        // サバイバルモードではアルティメットゲージはアップグレードのみで溜めるため、敵撃破・落下時のソウルドロップを無効化
+        if (SurvivalModeManager.Instance != null)
+        {
+            return;
+        }
         if (!gameObject.activeInHierarchy)
         {
             return;

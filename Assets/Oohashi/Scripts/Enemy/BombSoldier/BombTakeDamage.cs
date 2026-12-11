@@ -9,6 +9,7 @@ public class BombTakeDamage : EnemyTakeDamage
     private BombProtocol _bombProtocol = default;
 
     private bool _hasExploted = false;
+    private bool _survivalKillRecorded = false;
 
     public override void Start()
     {
@@ -18,6 +19,16 @@ public class BombTakeDamage : EnemyTakeDamage
         {
             _bombProtocol = GetComponent<BombProtocol>();
         }
+    }
+
+    private void RecordSurvivalKillOnce()
+    {
+        if (!IsServer || _survivalKillRecorded || SurvivalModeManager.Instance == null) return;
+        _survivalKillRecorded = true;
+        GameObject attacker = _lastAttackerPlayer != null ? _lastAttackerPlayer : GetTargetPlayer();
+        Vector3 safeDropPos = GetSafeExpDropPositionServer();
+        SurvivalModeManager.Instance.RecordPlayerKillServer(attacker, gameObject, safeDropPos, EnemyType.Normal);
+        SurvivalModeManager.Instance.SpawnExpSoulServer(safeDropPos, EnemyType.Normal);
     }
 
     /// <summary>
@@ -34,6 +45,7 @@ public class BombTakeDamage : EnemyTakeDamage
         {
             _isDead = true;
             _hasExploted = true;
+            RecordSurvivalKillOnce();
             if (_bombProtocol != null)
             {
                 _bombProtocol.BombCircleCheck();
@@ -53,6 +65,7 @@ public class BombTakeDamage : EnemyTakeDamage
         if (!gameObject.scene.isLoaded) yield break;
 
         _isDead = true;
+        RecordSurvivalKillOnce();
         float timeLeftUntilDeath = chargeTime / _deathTimeMultiplier;
 
         GameObject counterObj = GameObject.FindWithTag(COMBOCOUNTER_TAGNAME);

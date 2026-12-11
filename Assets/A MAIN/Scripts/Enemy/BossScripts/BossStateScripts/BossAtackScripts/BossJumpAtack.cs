@@ -83,11 +83,14 @@ public class BossJumpAtack : BossColliderTriggerSW
         }
     }
 
+    // 影＆着地判定（LocalPosition.y = -1.5）がプレイヤー足元を正確に追うためのY補正
+    private const float SHADOW_LAND_OFFSET_Y = 1.5f;
+
     private Vector3 ComputeNextJumpPosition(Vector3 currentPos, Vector3 targetWorldPos)
     {
         Vector3 targetPosition = new Vector3(
             targetWorldPos.x,
-            targetWorldPos.y,
+            targetWorldPos.y + SHADOW_LAND_OFFSET_Y,
             currentPos.z);
 
         // フレームレート/fixedDeltaTimeに依存しない減衰補間
@@ -153,10 +156,8 @@ public class BossJumpAtack : BossColliderTriggerSW
                 shotBullet.DirectionSetting(this.gameObject, rotatedDir);
             }
         }
-        if (_bossCollider != null)
-        {
-            _bossCollider.isTrigger = false;
-        }
+        // 着地衝撃フレーム中は _bossCollider を isTrigger のまま維持し、
+        // 影と一致させた _jumpAtackArea のみで着地判定を行う（JumpAttackEnd で復帰する）
     }
 
     public void JumpAttackEnd()
@@ -279,6 +280,11 @@ public class BossJumpAtack : BossColliderTriggerSW
     private void JumpAimStartClientRpc(NetworkObjectReference targetPlayerRef, Vector2 startBossPos)
     {
         if (IsServer) return;
+
+        if (_bossCollider != null)
+        {
+            _bossCollider.isTrigger = true;
+        }
 
         _hasLockedLandPos = false;
         _isTargetOwnerLocal = false;

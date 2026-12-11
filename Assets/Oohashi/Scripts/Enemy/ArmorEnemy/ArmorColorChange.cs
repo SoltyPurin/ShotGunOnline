@@ -4,32 +4,42 @@ using UnityEngine;
 
 public class ArmorColorChange : MonoBehaviour
 {
-    [SerializeField, Header("“ËŒ‚‚Ì‘Ò‹@ŠÔæ“¾—pƒXƒNƒŠƒvƒg")]
+    [SerializeField, Header("çªæ’ƒã®å¾…æ©Ÿæ™‚é–“å–å¾—ç”¨ã‚¹ã‚¯ãƒªãƒ—ãƒˆ")]
     private ArmorMove _armorMove = default;
 
-    [SerializeField, Header("ƒXƒvƒ‰ƒCƒg“o˜^")]
+    [SerializeField, Header("ã‚¹ãƒ—ãƒ©ã‚¤ãƒˆç™»éŒ²")]
     private SpriteRenderer _sprite = default;
 
-    //Ô‚É•Ï‰»‚³‚¹‚é‚½‚ß—Î‚ÆÂ‚ğ•Ï‰»‚³‚¹‚é
+    //èµ¤ã«å¤‰åŒ–ã•ã›ã‚‹ãŸã‚ç·‘ã¨é’ã‚’å¤‰åŒ–ã•ã›ã‚‹
     private float _green = 255;
     private float _blue = 255;
 
     private void FixedUpdate()
     {
-        //‚‚¿‚ª‰ñ“](—­‚ß)‚µ‚Ä‚é‚Æ‚«‚ÉF‚ğ™X‚ÉÔ‚É•Ï‚¦‚Ä‚¢‚­
-        if(_armorMove.InitState == ArmorState.Rotate)
+        if (_armorMove == null || _sprite == null) return;
+
+        // ç›¾æŒã¡ãŒå›è»¢(æºœã‚)ã—ã¦ã‚‹ã¨ãã«è‰²ã‚’å¾ã€…ã«èµ¤ã«å¤‰ãˆã¦ã„ã
+        if (_armorMove.InitState == ArmorState.Rotate)
         {
             float t = _armorMove.InitWaitTime / _armorMove.WaitLimitTime;
-            _sprite.color = new Color(1, _green, _blue);
-            _green = Mathf.Lerp(1, 0, t);
-            _blue = Mathf.Lerp(1, 0, t);
-        }//ŒãŒ„‚ÅF‚ğ™X‚É”’‚É–ß‚·
-        else if(_armorMove.InitState == ArmorState.Stop)
+            _green = Mathf.Lerp(1f, 0f, t);
+            _blue = Mathf.Lerp(1f, 0f, t);
+            _sprite.color = new Color(1f, _green, _blue);
+        }
+        // å¾Œéš™ã§è‰²ã‚’å¾ã€…ã«ç™½ã«æˆ»ã™
+        else if (_armorMove.InitState == ArmorState.Stop)
         {
             float t = _armorMove.StopTime / _armorMove.RecoveryTime;
-            _sprite.color = new Color(1, _green, _blue);
-            _green = Mathf.Lerp(0, 1, t);
-            _blue = Mathf.Lerp(0, 1, t);
+            _green = Mathf.Lerp(0f, 1f, t);
+            _blue = Mathf.Lerp(0f, 1f, t);
+            _sprite.color = new Color(1f, _green, _blue);
+        }
+        // è½ä¸‹ä¸­ãƒ»æ­»äº¡ä¸­ã¯èµ¤è‰²ã®ã¾ã¾æ®‹ã‚‰ãªã„ã‚ˆã†ç™½ã¸æˆ»ã™
+        else if (_armorMove.InitState == ArmorState.Fall || _armorMove.InitState == ArmorState.Dead)
+        {
+            _green = 1f;
+            _blue = 1f;
+            _sprite.color = Color.white;
         }
     }
 }

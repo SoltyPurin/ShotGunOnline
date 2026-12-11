@@ -3,11 +3,12 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// 敵の撃破位置に落ちる経験値ソウルの生成・直接回収・時間経過消滅（サーバー）と見た目管理（クライアント）を行うシステム。
+/// 敵の撃破位置に落ちる経験値ソウルの生成・範囲内即時回収・時間経過消滅（サーバー）と見た目管理（クライアント）を行うシステム。
 /// </summary>
 public class SurvivalExpSoulSystem
 {
     private const int MaxGroundSouls = 64;
+    private const float PickupGraceSeconds = 0.15f;
 
     private struct ActiveExpSoul
     {
@@ -20,6 +21,7 @@ public class SurvivalExpSoulSystem
     private int _nextSoulId = 1;
     private readonly List<ActiveExpSoul> _serverSouls = new List<ActiveExpSoul>(64);
     private readonly Dictionary<int, SurvivalExpSoulView> _clientViews = new Dictionary<int, SurvivalExpSoulView>(64);
+    private readonly List<SurvivalExpSoulView> _absorbingViews = new List<SurvivalExpSoulView>(32);
 
     public void ResetServer()
     {
@@ -30,8 +32,6 @@ public class SurvivalExpSoulSystem
         Vector3 position,
         int expValue,
         float lifetimeSeconds,
-        float magnetRadius,
-        float magnetSpeed,
         Sprite customSprite,
         out int removedOldestId)
     {
@@ -55,15 +55,14 @@ public class SurvivalExpSoulSystem
             ExpValue = safeExp,
             SpawnTime = Time.time
         });
-        SpawnLocalView(soulId, position, safeExp, lifetimeSeconds, magnetRadius, magnetSpeed, simulateLocalMagnet: false, customSprite);
+        SpawnLocalView(soulId, position, safeExp, lifetimeSeconds, customSprite);
         return soulId;
     }
 
     public void TickServer(
-        float dt,
-        float pickupRadius,
-        float magnetRadius,
-        float magnetSpeed,
+        float collectRadius,
+        float absorbSpeed,
+        float disappearDistance,
         float lifetimeSeconds,
         IReadOnlyList<SurvivalPlayerAgent> agents,
         Func<ulong, SurvivalPlayerState> getState,
@@ -74,8 +73,7 @@ public class SurvivalExpSoulSystem
 
         float now = Time.time;
         float safeLifetime = Mathf.Max(2f, lifetimeSeconds);
-        float pickupRadiusSqr = pickupRadius * pickupRadius;
-        float magnetRadiusSqr = Mathf.Max(pickupRadius, magnetRadius) * Mathf.Max(pickupRadius, magnetRadius);
+        float baseCollectRadius = Mathf.Max(0.2f, collectRadius);
 
         for (int i = _serverSouls.Count - 1; i >= 0; i--)
         {
@@ -90,8 +88,11 @@ public class SurvivalExpSoulSystem
                 continue;
             }
 
+            // ドロップ直後の跳ね演出が終わるまで取得判定をわずかに待つ
+            if (age < PickupGraceSeconds) continue;
+
             SurvivalPlayerAgent nearest = null;
-            float bestDistSqr = magnetRadiusSqr;
+            float bestNormalizedDist = 1f;
 
             for (int j = 0; j < agents.Count; j++)
             {
@@ -101,40 +102,29 @@ public class SurvivalExpSoulSystem
                 var state = getState(agent.OwnerClientId);
                 if (state == null || state.IsIncapacitated) continue;
 
+                float radiusMul = Mathf.Max(0.2f, state.Upgrades.SoulCollectRadiusMultiplier);
+                float agentRadius = baseCollectRadius * radiusMul;
+                float agentRadiusSqr = agentRadius * agentRadius;
+
                 Vector2 diff = (Vector2)agent.transform.position - (Vector2)soul.Position;
                 float distSqr = diff.sqrMagnitude;
-                if (distSqr <= bestDistSqr)
+                if (distSqr <= agentRadiusSqr)
                 {
-                    bestDistSqr = distSqr;
-                    nearest = agent;
+                    float normalized = distSqr / Mathf.Max(0.0001f, agentRadiusSqr);
+                    if (nearest == null || normalized < bestNormalizedDist)
+                    {
+                        bestNormalizedDist = normalized;
+                        nearest = agent;
+                    }
                 }
             }
 
             if (nearest != null)
             {
-                // ドロップ直後の跳ね演出（0.15秒）が終わったらプレイヤーへ滑らかに吸い寄せる
-                if (age >= 0.15f && bestDistSqr > pickupRadiusSqr)
-                {
-                    Vector3 targetPos = nearest.transform.position;
-                    targetPos.z = soul.Position.z;
-                    soul.Position = Vector3.MoveTowards(soul.Position, targetPos, magnetSpeed * dt);
-                    _serverSouls[i] = soul;
-
-                    if (_clientViews.TryGetValue(soul.SoulId, out var view) && view != null)
-                    {
-                        view.SetBasePosition(soul.Position);
-                    }
-
-                    Vector2 afterDiff = (Vector2)targetPos - (Vector2)soul.Position;
-                    bestDistSqr = afterDiff.sqrMagnitude;
-                }
-
-                if (bestDistSqr <= pickupRadiusSqr)
-                {
-                    _serverSouls.RemoveAt(i);
-                    RemoveLocalView(soul.SoulId);
-                    onCollected?.Invoke(nearest.OwnerClientId, soul.SoulId, soul.ExpValue);
-                }
+                // 一定範囲に入ったらその場で取得確定とし、見た目はプレイヤーへ吸い寄せられるアニメーションへ移行する
+                _serverSouls.RemoveAt(i);
+                StartLocalAbsorbAnimation(soul.SoulId, nearest.OwnerClientId, absorbSpeed, disappearDistance);
+                onCollected?.Invoke(nearest.OwnerClientId, soul.SoulId, soul.ExpValue);
             }
         }
     }
@@ -144,9 +134,6 @@ public class SurvivalExpSoulSystem
         Vector3 position,
         int expValue,
         float lifetimeSeconds,
-        float magnetRadius,
-        float magnetSpeed,
-        bool simulateLocalMagnet,
         Sprite customSprite = null)
     {
         if (_clientViews.ContainsKey(soulId)) return;
@@ -155,10 +142,23 @@ public class SurvivalExpSoulSystem
             position,
             expValue,
             lifetimeSeconds,
-            magnetRadius,
-            magnetSpeed,
-            simulateLocalMagnet,
             customSprite);
+    }
+
+    public void StartLocalAbsorbAnimation(
+        int soulId,
+        ulong collectorClientId,
+        float absorbSpeed,
+        float disappearDistance)
+    {
+        if (!_clientViews.TryGetValue(soulId, out var view)) return;
+        _clientViews.Remove(soulId);
+
+        if (view == null) return;
+
+        view.BeginAbsorb(collectorClientId, absorbSpeed, disappearDistance);
+        PruneDestroyedAbsorbingViews();
+        _absorbingViews.Add(view);
     }
 
     public void RemoveLocalView(int soulId)
@@ -177,5 +177,22 @@ public class SurvivalExpSoulSystem
             if (kv.Value != null) UnityEngine.Object.Destroy(kv.Value.gameObject);
         }
         _clientViews.Clear();
+
+        for (int i = 0; i < _absorbingViews.Count; i++)
+        {
+            if (_absorbingViews[i] != null) UnityEngine.Object.Destroy(_absorbingViews[i].gameObject);
+        }
+        _absorbingViews.Clear();
+    }
+
+    private void PruneDestroyedAbsorbingViews()
+    {
+        for (int i = _absorbingViews.Count - 1; i >= 0; i--)
+        {
+            if (_absorbingViews[i] == null)
+            {
+                _absorbingViews.RemoveAt(i);
+            }
+        }
     }
 }

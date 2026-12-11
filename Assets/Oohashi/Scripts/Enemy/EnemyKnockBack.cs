@@ -75,6 +75,14 @@ public class EnemyKnockBack : NetworkBehaviour
         SetDirectionAndForce(playerPos, chargeTime, isCrit, isUlt);
     }
 
+    protected float ResolveSurvivalKnockbackMultiplier(bool isLocalPrediction)
+    {
+        if (SurvivalModeManager.Instance == null) return 1f;
+        return isLocalPrediction
+            ? SurvivalModeManager.Instance.GetLocalPlayerKnockbackMultiplier()
+            : SurvivalModeManager.Instance.GetPlayerKnockbackMultiplier(_attackerClientId);
+    }
+
     /// <summary>
     /// クライアント側で命中瞬間にノックバック速度またはヒットストップ静止をローカル予測する
     /// </summary>
@@ -87,7 +95,7 @@ public class EnemyKnockBack : NetworkBehaviour
         if (!isCrit && !isUlt)
         {
             float powVal = Mathf.Pow(chargeTime, _forceMultiplier);
-            predictedForce = Mathf.Lerp(_minForce, powVal, 0.5f);
+            predictedForce = Mathf.Lerp(_minForce, powVal, 0.5f) * ResolveSurvivalKnockbackMultiplier(true);
         }
 
         _enemyMove.OnKnockBackPredicted(blowDir, predictedForce, _decelerationValue);
@@ -112,7 +120,7 @@ public class EnemyKnockBack : NetworkBehaviour
             //長距離飛ぶわけではないけど沢山飛ぶわけではない
             //3つプレイヤーに気づかせることでプレイヤーは面白いと感じる
             //最後まで気づかれないのは絶対ダメ
-            _force = Mathf.Lerp(_minForce, _powValue, 0.5f);
+            _force = Mathf.Lerp(_minForce, _powValue, 0.5f) * ResolveSurvivalKnockbackMultiplier(false);
 
             // 通常ショット時も含め、ノックバック開始時は即座にステートを knockback に変更する
             if (_enemyMove != null)
