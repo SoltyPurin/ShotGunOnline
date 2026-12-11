@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Unity.Services.Multiplayer;
+using UnityEngine;
 
 /// <summary>
 /// 公開ルーム一覧上の参加可否ステータス種別
@@ -21,14 +22,27 @@ public static class SessionPlayerPropertyHelper
     public const string RelayProtocolPropertyKey = "RelayProtocol";
     public const string GameStatusPropertyKey = "GameStatus";
     public const string GameModeIdPropertyKey = "GameModeId";
+    public const string AppVersionPropertyKey = "AppVersion";
+    public const PropertyIndex AppVersionPropertyIndex = PropertyIndex.String1;
+    public const FilterField AppVersionFilterField = FilterField.StringIndex1;
     public const string GameStatusWaitingValue = "Waiting";
     public const string GameStatusInGameValue = "InGame";
     public const string ReadyPropertyKey = "IsReady";
     public const string RelayConnectedPropertyKey = "IsRelayConnected";
     public const string PlayerNamePropertyKey = "PlayerName";
     public const string SkinIdPropertyKey = "SkinId";
+    private const string FallbackAppVersion = "0.0.0";
     private const string TrueValue = "true";
     private const string FalseValue = "false";
+
+    /// <summary>
+    /// 現在のクライアントのアプリバージョン（マッチング識別用）を取得する
+    /// </summary>
+    public static string GetCurrentAppVersion()
+    {
+        string version = Application.version?.Trim();
+        return string.IsNullOrEmpty(version) ? FallbackAppVersion : version;
+    }
 
     /// <summary>
     /// ルーム作成時に公開するセッションプロパティ辞書を生成する
@@ -36,20 +50,54 @@ public static class SessionPlayerPropertyHelper
     public static Dictionary<string, SessionProperty> CreateSessionProperties(
         RelayProtocol protocol,
         bool isInGame = false,
-        string gameModeId = null)
+        string gameModeId = null,
+        string appVersion = null)
     {
         var gameStatusValue = isInGame ? GameStatusInGameValue : GameStatusWaitingValue;
         var resolvedMode = GameModeCatalogSO.Instance.GetModeById(gameModeId);
         var resolvedModeId = resolvedMode != null
             ? resolvedMode.ModeId
             : GameModeCatalogSO.DefaultWaveModeId;
+        var resolvedAppVersion = string.IsNullOrWhiteSpace(appVersion)
+            ? GetCurrentAppVersion()
+            : appVersion.Trim();
 
         return new Dictionary<string, SessionProperty>
         {
             { RelayProtocolPropertyKey, new SessionProperty(protocol.ToString(), VisibilityPropertyOptions.Public) },
             { GameStatusPropertyKey, new SessionProperty(gameStatusValue, VisibilityPropertyOptions.Public) },
-            { GameModeIdPropertyKey, new SessionProperty(resolvedModeId, VisibilityPropertyOptions.Public) }
+            { GameModeIdPropertyKey, new SessionProperty(resolvedModeId, VisibilityPropertyOptions.Public) },
+            { AppVersionPropertyKey, new SessionProperty(resolvedAppVersion, VisibilityPropertyOptions.Public, AppVersionPropertyIndex) }
         };
+    }
+
+    /// <summary>
+    /// ルーム情報（ISessionInfo）からアプリバージョンを取得する（未設定時は null）
+    /// </summary>
+    public static string GetSessionAppVersion(ISessionInfo sessionInfo)
+    {
+        if (sessionInfo?.Properties != null &&
+            sessionInfo.Properties.TryGetValue(AppVersionPropertyKey, out var prop) &&
+            !string.IsNullOrWhiteSpace(prop?.Value))
+        {
+            return prop.Value.Trim();
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// ルーム情報（ISessionInfo）のアプリバージョンが自クライアントと一致するかどうかを判定する
+    /// </summary>
+    public static bool IsSessionVersionCompatible(ISessionInfo sessionInfo, string expectedVersion = null)
+    {
+        string targetVersion = string.IsNullOrWhiteSpace(expectedVersion)
+            ? GetCurrentAppVersion()
+            : expectedVersion.Trim();
+        string sessionVersion = GetSessionAppVersion(sessionInfo);
+
+        return !string.IsNullOrEmpty(sessionVersion) &&
+               string.Equals(sessionVersion, targetVersion, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -162,7 +210,8 @@ public static class SessionPlayerPropertyHelper
                !string.IsNullOrEmpty(sessionInfo.Id) &&
                !sessionInfo.IsLocked &&
                sessionInfo.AvailableSlots > 0 &&
-               !IsSessionInGame(sessionInfo);
+               !IsSessionInGame(sessionInfo) &&
+               IsSessionVersionCompatible(sessionInfo);
     }
 
     /// <summary>
