@@ -858,7 +858,8 @@ public class SurvivalModeManager : MonoBehaviour
                 BroadcastSyncState();
             }
 
-            if (_playerStatesDirty && Time.unscaledTime - _lastPlayerSyncSendTime >= 0.08f)
+            float playerSyncInterval = GetPlayerStateSyncInterval();
+            if (_playerStatesDirty && Time.unscaledTime - _lastPlayerSyncSendTime >= playerSyncInterval)
             {
                 ApplyAllAgentStatesLocal();
                 BroadcastPlayerStates();
@@ -1234,7 +1235,11 @@ public class SurvivalModeManager : MonoBehaviour
         {
             BroadcastExpSoulCollect(removedOldestId, ulong.MaxValue);
         }
-        BroadcastExpSoulSpawn(soulId, safePosition, expValue);
+        // soulId == 0 は既存ソウルへの近距離マージ（または上限合体）のため通信不要
+        if (soulId > 0)
+        {
+            BroadcastExpSoulSpawn(soulId, safePosition, expValue);
+        }
     }
 
     private void HandleExpSoulCollectedServer(ulong collectorClientId, int soulId, int expValue)
@@ -1897,6 +1902,38 @@ public class SurvivalModeManager : MonoBehaviour
         });
     }
 
+    private static short QuantizeCoord(float v)
+    {
+        return (short)Mathf.Clamp(Mathf.RoundToInt(v * 100f), short.MinValue, short.MaxValue);
+    }
+
+    private static byte EncodeShortClientId(ulong clientId)
+    {
+        if (clientId == ulong.MaxValue || clientId >= byte.MaxValue) return byte.MaxValue;
+        return (byte)clientId;
+    }
+
+    private static ulong DecodeShortClientId(byte shortId)
+    {
+        return shortId == byte.MaxValue ? ulong.MaxValue : shortId;
+    }
+
+    private static float GetPlayerStateSyncInterval()
+    {
+        if (!IsWebSocketTransport()) return 0.08f;
+        var nm = NetworkManager.Singleton;
+        int remoteCount = 0;
+        if (nm != null && nm.ConnectedClientsIds != null)
+        {
+            foreach (ulong id in nm.ConnectedClientsIds)
+            {
+                if (id != nm.LocalClientId) remoteCount++;
+            }
+        }
+        // 5〜8人プレイ時は全員ステータスReliable送信の帯域を抑えるため 4Hz へ緩和
+        return remoteCount >= 4 ? 0.25f : 0.15f;
+    }
+
     private void OnExpSoulSpawnReceived(ulong senderId, FastBufferReader reader)
     {
         var nm = NetworkManager.Singleton;
@@ -1906,10 +1943,13 @@ public class SurvivalModeManager : MonoBehaviour
         reader.ReadValueSafe(out ushort count);
         for (int i = 0; i < count; i++)
         {
-            if (!reader.TryBeginRead(sizeof(int) + sizeof(float) * 3 + sizeof(int))) break;
+            // 圧縮形式: int SoulId(4) + short Qx(2) + short Qy(2) + ushort Exp(2) = 10B
+            if (!reader.TryBeginRead(10)) break;
             reader.ReadValueSafe(out int soulId);
-            reader.ReadValueSafe(out Vector3 pos);
-            reader.ReadValueSafe(out int expValue);
+            reader.ReadValueSafe(out short qx);
+            reader.ReadValueSafe(out short qy);
+            reader.ReadValueSafe(out ushort expValue);
+            Vector3 pos = new Vector3(qx * 0.01f, qy * 0.01f, 0f);
             _expSoulSystem.SpawnLocalView(
                 soulId,
                 pos,
@@ -1931,9 +1971,25 @@ public class SurvivalModeManager : MonoBehaviour
         });
     }
 
+    private float _nextExpSoulFlushTime = 0f;
+    private float _nextSkillVfxFlushTime = 0f;
+
+    private static bool IsWebSocketTransport()
+    {
+        var nm = NetworkManager.Singleton;
+        return nm != null &&
+               nm.NetworkConfig?.NetworkTransport is Unity.Netcode.Transports.UTP.UnityTransport utp &&
+               utp.UseWebSockets;
+    }
+
     private void FlushPendingExpSoulMessages()
     {
         if (_pendingSoulCollects.Count == 0 && _pendingSoulSpawns.Count == 0) return;
+
+        float now = Time.unscaledTime;
+        float interval = IsWebSocketTransport() ? 0.08f : 0.04f;
+        if (now < _nextExpSoulFlushTime) return;
+        _nextExpSoulFlushTime = now + interval;
 
         var nm = NetworkManager.Singleton;
         if (nm == null || !nm.IsServer || nm.CustomMessagingManager == null)
@@ -1943,20 +1999,20 @@ public class SurvivalModeManager : MonoBehaviour
             return;
         }
 
-        // 先に回収・消滅を反映してから新規スポーンを送る
+        // 先に回収・消滅を反映してから新規スポーンを送る（圧縮形式：回収 5B/件、スポーン 10B/件）
         if (_pendingSoulCollects.Count > 0)
         {
             int offset = 0;
             while (offset < _pendingSoulCollects.Count)
             {
                 int chunk = Mathf.Min(MaxSoulsPerBatchPacket, _pendingSoulCollects.Count - offset);
-                using var writer = new FastBufferWriter(4 + chunk * 16, Unity.Collections.Allocator.Temp);
+                using var writer = new FastBufferWriter(4 + chunk * 5, Unity.Collections.Allocator.Temp);
                 writer.WriteValueSafe((ushort)chunk);
                 for (int i = 0; i < chunk; i++)
                 {
                     var item = _pendingSoulCollects[offset + i];
                     writer.WriteValueSafe(item.SoulId);
-                    writer.WriteValueSafe(item.CollectorClientId);
+                    writer.WriteValueSafe(EncodeShortClientId(item.CollectorClientId));
                 }
                 SendToNonHostClients(nm, ExpSoulCollectMsg, writer);
                 offset += chunk;
@@ -1970,14 +2026,15 @@ public class SurvivalModeManager : MonoBehaviour
             while (offset < _pendingSoulSpawns.Count)
             {
                 int chunk = Mathf.Min(MaxSoulsPerBatchPacket, _pendingSoulSpawns.Count - offset);
-                using var writer = new FastBufferWriter(4 + chunk * 24, Unity.Collections.Allocator.Temp);
+                using var writer = new FastBufferWriter(4 + chunk * 10, Unity.Collections.Allocator.Temp);
                 writer.WriteValueSafe((ushort)chunk);
                 for (int i = 0; i < chunk; i++)
                 {
                     var item = _pendingSoulSpawns[offset + i];
                     writer.WriteValueSafe(item.SoulId);
-                    writer.WriteValueSafe(item.Pos);
-                    writer.WriteValueSafe(item.ExpValue);
+                    writer.WriteValueSafe(QuantizeCoord(item.Pos.x));
+                    writer.WriteValueSafe(QuantizeCoord(item.Pos.y));
+                    writer.WriteValueSafe((ushort)Mathf.Clamp(item.ExpValue, 1, ushort.MaxValue));
                 }
                 SendToNonHostClients(nm, ExpSoulSpawnMsg, writer);
                 offset += chunk;
@@ -1996,9 +2053,11 @@ public class SurvivalModeManager : MonoBehaviour
         ulong lastCollectorForFeedback = ulong.MaxValue;
         for (int i = 0; i < count; i++)
         {
-            if (!reader.TryBeginRead(sizeof(int) + sizeof(ulong))) break;
+            // 圧縮形式: int SoulId(4) + byte CollectorShortId(1) = 5B
+            if (!reader.TryBeginRead(5)) break;
             reader.ReadValueSafe(out int soulId);
-            reader.ReadValueSafe(out ulong collectorClientId);
+            reader.ReadValueSafe(out byte collectorShortId);
+            ulong collectorClientId = DecodeShortClientId(collectorShortId);
             if (collectorClientId != ulong.MaxValue)
             {
                 _expSoulSystem.StartLocalAbsorbAnimation(
@@ -2528,6 +2587,11 @@ public class SurvivalModeManager : MonoBehaviour
         int count = _pendingSkillVfx.Count;
         if (count == 0) return;
 
+        float now = Time.unscaledTime;
+        float interval = IsWebSocketTransport() ? 0.066f : 0.033f;
+        if (now < _nextSkillVfxFlushTime) return;
+        _nextSkillVfxFlushTime = now + interval;
+
         var nm = NetworkManager.Singleton;
         if (nm == null || !nm.IsServer || nm.CustomMessagingManager == null)
         {
@@ -2535,17 +2599,20 @@ public class SurvivalModeManager : MonoBehaviour
             return;
         }
 
-        using var writer = new FastBufferWriter(4 + count * 44, Unity.Collections.Allocator.Temp);
+        // 圧縮形式: byte Kind(1) + short QAx,QAy,QBx,QBy(8) + byte RadiusQ(1) + byte SubjectShortId(1) + short ExtraQ(2) = 13B/件
+        using var writer = new FastBufferWriter(4 + count * 13, Unity.Collections.Allocator.Temp);
         writer.WriteValueSafe((ushort)count);
         for (int i = 0; i < count; i++)
         {
             var vfx = _pendingSkillVfx[i];
             writer.WriteValueSafe(vfx.Kind);
-            writer.WriteValueSafe(vfx.PosA);
-            writer.WriteValueSafe(vfx.PosB);
-            writer.WriteValueSafe(vfx.Radius);
-            writer.WriteValueSafe(vfx.SubjectClientId);
-            writer.WriteValueSafe(vfx.ExtraParam);
+            writer.WriteValueSafe(QuantizeCoord(vfx.PosA.x));
+            writer.WriteValueSafe(QuantizeCoord(vfx.PosA.y));
+            writer.WriteValueSafe(QuantizeCoord(vfx.PosB.x));
+            writer.WriteValueSafe(QuantizeCoord(vfx.PosB.y));
+            writer.WriteValueSafe((byte)Mathf.Clamp(Mathf.RoundToInt(vfx.Radius * 10f), 0, byte.MaxValue));
+            writer.WriteValueSafe(EncodeShortClientId(vfx.SubjectClientId));
+            writer.WriteValueSafe((short)Mathf.Clamp(Mathf.RoundToInt(vfx.ExtraParam * 100f), short.MinValue, short.MaxValue));
         }
         _pendingSkillVfx.Clear();
 
@@ -2562,14 +2629,18 @@ public class SurvivalModeManager : MonoBehaviour
         reader.ReadValueSafe(out ushort count);
         for (int i = 0; i < count; i++)
         {
-            if (!reader.TryBeginRead(sizeof(byte) + sizeof(float) * 8 + sizeof(ulong))) break;
+            if (!reader.TryBeginRead(13)) break;
             reader.ReadValueSafe(out byte kindByte);
-            reader.ReadValueSafe(out Vector3 posA);
-            reader.ReadValueSafe(out Vector3 posB);
-            reader.ReadValueSafe(out float radius);
-            reader.ReadValueSafe(out ulong subjectClientId);
-            reader.ReadValueSafe(out float extraParam);
-            PlaySkillVfxLocal((SkillVfxKind)kindByte, posA, posB, radius, subjectClientId, extraParam);
+            reader.ReadValueSafe(out short qAx);
+            reader.ReadValueSafe(out short qAy);
+            reader.ReadValueSafe(out short qBx);
+            reader.ReadValueSafe(out short qBy);
+            reader.ReadValueSafe(out byte radiusQ);
+            reader.ReadValueSafe(out byte subjectShortId);
+            reader.ReadValueSafe(out short extraQ);
+            Vector3 posA = new Vector3(qAx * 0.01f, qAy * 0.01f, 0f);
+            Vector3 posB = new Vector3(qBx * 0.01f, qBy * 0.01f, 0f);
+            PlaySkillVfxLocal((SkillVfxKind)kindByte, posA, posB, radiusQ * 0.1f, DecodeShortClientId(subjectShortId), extraQ * 0.01f);
         }
     }
 

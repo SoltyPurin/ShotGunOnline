@@ -38,19 +38,22 @@ public class EnemySyncManager : MonoBehaviour
     private const float ChargeDequantizeScale = 0.001f;
 
     // 送信間隔（秒）
+    private const float UdpReliableBatchInterval = 0.025f; // 40Hz
+    private const float WssReliableBatchInterval = 0.05f;  // 20Hz（120FPS時の細かいReliable連発を1パケットへ集約）
     private const float UdpPosTickInterval = 0.05f;        // 20Hz
-    private const float WssPosTickInterval = 0.066f;       // 15Hz
+    private const float WssPosTickInterval = 0.08f;        // 12.5Hz（基準値：敵数・人数に応じて自動間引き）
     private const float UdpNormalPosInterval = 0.125f;     // 8Hz
     private const float WssNormalPosInterval = 0.25f;      // 4Hz
+    private const float WssEventFlushInterval = 0.04f;     // HitFx / Bullet の最小送信間隔（25Hz上限）
 
     private const float HighFreqMoveThreshSqr = 0.02f * 0.02f;
     private const float NormalMoveThreshSqr = 0.04f * 0.04f;
 
     // 1 パケットあたりの最大件数（MTU 超過・分割を防止）
-    private const int MaxSpawnsPerPacket = 48;
-    private const int MaxStatesPerPacket = 64;
-    private const int MaxDeathsPerPacket = 80;
-    private const int MaxPositionsPerPacket = 140;
+    private const int MaxSpawnsPerPacket = 40;
+    private const int MaxStatesPerPacket = 56;
+    private const int MaxDeathsPerPacket = 64;
+    private const int MaxPositionsPerPacket = 96;
     private const int MaxHitFxPerPacket = 16;
     private const int MaxBulletsPerPacket = 24;
     private const int MaxDeathFxPerFrame = 6;
@@ -126,7 +129,9 @@ public class EnemySyncManager : MonoBehaviour
 
     private NetworkManager _registeredNetworkManager;
     private bool _handlersRegistered = false;
+    private float _nextRelSendTime = 0f;
     private float _nextUnrelSendTime = 0f;
+    private float _nextEventFlushTime = 0f;
     private int _lastDeathFxFrame = -1;
     private int _deathFxCountThisFrame = 0;
 
@@ -551,9 +556,21 @@ public class EnemySyncManager : MonoBehaviour
             return;
         }
 
-        CollectDirtyStatesServer();
-        FlushReliableBatchServer(nm);
-        FlushUnreliableBatchServer(nm);
+        float now = Time.unscaledTime;
+        bool isWebSocket = nm.NetworkConfig?.NetworkTransport is UnityTransport utp && utp.UseWebSockets;
+        float relInterval = isWebSocket ? WssReliableBatchInterval : UdpReliableBatchInterval;
+        if (now >= _nextRelSendTime)
+        {
+            // 送信タイミング直前にダーティ状態を一括回収することで、同フレーム・同間隔内の複数HP/状態変化を1件へ集約する
+            CollectDirtyStatesServer();
+            if (_pendingSpawns.Count > 0 || _pendingStates.Count > 0 || _pendingDeaths.Count > 0 || _pendingBombStarts.Count > 0)
+            {
+                _nextRelSendTime = now + relInterval;
+                FlushReliableBatchServer(nm);
+            }
+        }
+
+        FlushUnreliableBatchServer(nm, isWebSocket);
     }
 
     private void ClearRuntimeState()
@@ -681,30 +698,92 @@ public class EnemySyncManager : MonoBehaviour
         _pendingBombStarts.Clear();
     }
 
-    private void FlushUnreliableBatchServer(NetworkManager nm)
+    private static int CountRemoteClients(NetworkManager nm)
+    {
+        if (nm == null || nm.ConnectedClientsIds == null) return 0;
+        int count = 0;
+        foreach (ulong id in nm.ConnectedClientsIds)
+        {
+            if (id != nm.LocalClientId) count++;
+        }
+        return count;
+    }
+
+    private void FlushUnreliableBatchServer(NetworkManager nm, bool isWebSocket)
     {
         float now = Time.unscaledTime;
-        bool isWebSocket = nm.NetworkConfig?.NetworkTransport is UnityTransport utp && utp.UseWebSockets;
-        float posTickInterval = isWebSocket ? WssPosTickInterval : UdpPosTickInterval;
+        int activeCount = s_activeHandles.Count;
+        int remoteClients = CountRemoteClients(nm);
 
-        bool sendPositions = now >= _nextUnrelSendTime && s_activeHandles.Count > 0;
-        if (!sendPositions && _pendingHitFx.Count == 0 && _pendingBullets.Count == 0)
+        // 敵数と接続クライアント数（最大8人）に応じて WSS 時の座標送信レートと1パケット上限を動的制御
+        float posTickInterval;
+        float normalInterval;
+        int maxPosPerPacket;
+        if (isWebSocket)
+        {
+            if (activeCount > 180)
+            {
+                posTickInterval = 0.15f;   // ~6.6Hz
+                normalInterval = 0.55f;    // ~1.8Hz
+                maxPosPerPacket = 42;
+            }
+            else if (activeCount > 120)
+            {
+                posTickInterval = 0.125f;  // 8Hz
+                normalInterval = 0.45f;    // ~2.2Hz
+                maxPosPerPacket = 50;
+            }
+            else if (activeCount > 60)
+            {
+                posTickInterval = 0.10f;   // 10Hz
+                normalInterval = 0.35f;    // ~2.8Hz
+                maxPosPerPacket = 60;
+            }
+            else
+            {
+                posTickInterval = WssPosTickInterval;
+                normalInterval = WssNormalPosInterval;
+                maxPosPerPacket = 72;
+            }
+
+            if (remoteClients >= 4)
+            {
+                normalInterval *= 1.35f;
+                maxPosPerPacket = Mathf.Max(24, Mathf.RoundToInt(maxPosPerPacket * 0.75f));
+            }
+        }
+        else
+        {
+            posTickInterval = UdpPosTickInterval;
+            normalInterval = UdpNormalPosInterval;
+            maxPosPerPacket = MaxPositionsPerPacket;
+        }
+
+        bool sendPositions = now >= _nextUnrelSendTime && activeCount > 0;
+        bool hasEvents = _pendingHitFx.Count > 0 || _pendingBullets.Count > 0;
+        bool sendEvents = hasEvents && (!isWebSocket || now >= _nextEventFlushTime);
+
+        if (!sendPositions && !sendEvents)
         {
             return;
         }
 
-        if (!HasRemoteClient(nm) || nm.CustomMessagingManager == null)
+        if (remoteClients == 0 || nm.CustomMessagingManager == null)
         {
             _pendingHitFx.Clear();
             _pendingBullets.Clear();
             return;
         }
 
+        if (sendEvents)
+        {
+            _nextEventFlushTime = now + WssEventFlushInterval;
+        }
+
         _posScratch.Clear();
         if (sendPositions)
         {
             _nextUnrelSendTime = now + posTickInterval;
-            float normalInterval = isWebSocket ? WssNormalPosInterval : UdpNormalPosInterval;
 
             for (int i = s_activeHandles.Count - 1; i >= 0; i--)
             {
@@ -739,7 +818,7 @@ public class EnemySyncManager : MonoBehaviour
             return;
         }
 
-        int pCount = Mathf.Min(MaxPositionsPerPacket, _posScratch.Count);
+        int pCount = Mathf.Min(maxPosPerPacket, _posScratch.Count);
         int fxCount = Mathf.Min(MaxHitFxPerPacket, _pendingHitFx.Count);
         int bulCount = Mathf.Min(MaxBulletsPerPacket, _pendingBullets.Count);
 
