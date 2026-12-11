@@ -5,6 +5,7 @@ using System.Reflection;
 using Unity.Collections;
 using Unity.Netcode;
 using Unity.Netcode.Transports.UTP;
+using Unity.Networking.Transport.Relay;
 using UnityEngine;
 
 /// <summary>
@@ -95,6 +96,11 @@ public class NetworkDebugOverlay : MonoBehaviour
     private float _nextMetricsCacheTime;
     private float? _cachedUtpLossPercent;
     private const float MetricsCacheInterval = 0.25f;
+
+    // 通信診断ログ（5秒ごとの状態スナップショット＆切断直前ダンプ）
+    private const float DiagLogIntervalSeconds = 5.0f;
+    private float _nextDiagLogTime = 0f;
+    private float _maxFrameDeltaMsSinceLastDiag = 0f;
 
     // GUI スタイルキャッシュ（動的生成テクスチャはOnDestroyで破棄）
     private GUIStyle _boxStyle;
@@ -198,6 +204,19 @@ public class NetworkDebugOverlay : MonoBehaviour
         {
             _nextMetricsCacheTime = Time.realtimeSinceStartup + MetricsCacheInterval;
             _cachedUtpLossPercent = GetUtpPacketLossPercent();
+        }
+
+        // 診断用：最大フレーム時間計測＆5秒ごとのネットワーク状態ログ
+        float frameMs = Time.unscaledDeltaTime * 1000f;
+        if (frameMs > _maxFrameDeltaMsSinceLastDiag)
+        {
+            _maxFrameDeltaMsSinceLastDiag = frameMs;
+        }
+        if (Time.realtimeSinceStartup >= _nextDiagLogTime)
+        {
+            _nextDiagLogTime = Time.realtimeSinceStartup + DiagLogIntervalSeconds;
+            LogNetworkDiagnosticSnapshot("Periodic", netManager);
+            _maxFrameDeltaMsSinceLastDiag = 0f;
         }
     }
 
@@ -326,8 +345,15 @@ public class NetworkDebugOverlay : MonoBehaviour
             netManager.CustomMessagingManager.UnregisterNamedMessageHandler(MsgPong);
             netManager.CustomMessagingManager.RegisterNamedMessageHandler(MsgPing, OnReceivePingOnServer);
             netManager.CustomMessagingManager.RegisterNamedMessageHandler(MsgPong, OnReceivePongOnClient);
+            netManager.OnTransportFailure -= OnDiagTransportFailure;
+            netManager.OnTransportFailure += OnDiagTransportFailure;
+            netManager.OnClientDisconnectCallback -= OnDiagClientDisconnected;
+            netManager.OnClientDisconnectCallback += OnDiagClientDisconnected;
             _registeredNetworkManager = netManager;
             _handlersRegistered = true;
+            _nextDiagLogTime = Time.realtimeSinceStartup + DiagLogIntervalSeconds;
+            _maxFrameDeltaMsSinceLastDiag = 0f;
+            LogNetworkDiagnosticSnapshot("Connected", netManager);
         }
         catch (Exception ex)
         {
@@ -349,6 +375,8 @@ public class NetworkDebugOverlay : MonoBehaviour
         {
             netManager.CustomMessagingManager.UnregisterNamedMessageHandler(MsgPing);
             netManager.CustomMessagingManager.UnregisterNamedMessageHandler(MsgPong);
+            netManager.OnTransportFailure -= OnDiagTransportFailure;
+            netManager.OnClientDisconnectCallback -= OnDiagClientDisconnected;
         }
         catch
         {
@@ -359,6 +387,107 @@ public class NetworkDebugOverlay : MonoBehaviour
             _handlersRegistered = false;
             _registeredNetworkManager = null;
         }
+    }
+
+    private void OnDiagTransportFailure()
+    {
+        LogNetworkDiagnosticSnapshot("OnTransportFailure", _registeredNetworkManager != null ? _registeredNetworkManager : NetworkManager.Singleton);
+    }
+
+    private void OnDiagClientDisconnected(ulong clientId)
+    {
+        var nm = _registeredNetworkManager != null ? _registeredNetworkManager : NetworkManager.Singleton;
+        LogNetworkDiagnosticSnapshot($"OnClientDisconnect(id={clientId})", nm);
+    }
+
+    private void LogNetworkDiagnosticSnapshot(string trigger, NetworkManager nm)
+    {
+        if (nm == null) return;
+
+        string role = nm.IsHost ? "Host" : (nm.IsServer ? "Server" : "Client");
+        uint tickRate = nm.NetworkConfig != null ? nm.NetworkConfig.TickRate : 0;
+        int spawnedCount = nm.SpawnManager != null && nm.SpawnManager.SpawnedObjectsList != null
+            ? nm.SpawnManager.SpawnedObjectsList.Count
+            : -1;
+
+        var utp = nm.NetworkConfig?.NetworkTransport as UnityTransport;
+        string proto = utp != null ? (utp.UseWebSockets ? "WSS" : "UDP") : "N/A";
+        int hbMs = utp != null ? utp.HeartbeatTimeoutMS : -1;
+        int pktQ = utp != null ? utp.MaxPacketQueueSize : -1;
+        ulong utpRtt = utp != null && nm.IsListening ? utp.GetCurrentRtt(NetworkManager.ServerClientId) : 0;
+        string relayStatus = "N/A";
+        if (utp != null)
+        {
+            try
+            {
+                var driver = utp.GetNetworkDriver();
+                if (driver.IsCreated)
+                {
+                    relayStatus = driver.GetRelayConnectionStatus().ToString();
+                }
+            }
+            catch
+            {
+                relayStatus = "Err";
+            }
+        }
+
+        string txSummary = "";
+        if (utp is ThrottledUnityTransport throttled)
+        {
+            float txKb = throttled.LastSecondTxBytes / 1024f;
+            float relKb = throttled.LastSecondReliableBytes / 1024f;
+            float unrelKb = throttled.LastSecondUnreliableBytes / 1024f;
+            txSummary = $" Tx={txKb:F1}KB/s({throttled.LastSecondTxMessages}m,R={relKb:F1}K,U={unrelKb:F1}K,Drop={throttled.LastSecondDroppedUnreliable},MaxPkt={throttled.LastSecondMaxPayloadBytes}B,RelQ={throttled.PendingReliableQueueCount})";
+        }
+
+        string topObjects = BuildTopSpawnedObjectsSummary(nm);
+        string msg =
+            $"[NetDiag:{trigger}] Role={role} Proto={proto} Tick={tickRate}Hz HB={hbMs}ms PktQ={pktQ} " +
+            $"Relay={relayStatus} SpawnedObj={spawnedCount}({topObjects}) AppRTT={_appRttMs:F0}ms UtpRTT={utpRtt}ms " +
+            $"Loss={_packetLossPercent:F1}% FPS={_fps:F1} MaxFrame={_maxFrameDeltaMsSinceLastDiag:F0}ms{txSummary} " +
+            $"Focused={Application.isFocused} RunInBg={Application.runInBackground}";
+
+        if (trigger.StartsWith("On"))
+        {
+            Debug.LogWarning(msg);
+        }
+        else
+        {
+            Debug.Log(msg);
+        }
+    }
+
+    private readonly Dictionary<string, int> _diagObjCounts = new Dictionary<string, int>(16);
+
+    private string BuildTopSpawnedObjectsSummary(NetworkManager nm)
+    {
+        if (nm == null || nm.SpawnManager == null || nm.SpawnManager.SpawnedObjectsList == null) return "-";
+        var list = nm.SpawnManager.SpawnedObjectsList;
+        if (list.Count == 0) return "none";
+
+        _diagObjCounts.Clear();
+        foreach (var obj in list)
+        {
+            if (obj == null) continue;
+            string name = obj.gameObject.name.Replace("(Clone)", "");
+            _diagObjCounts.TryGetValue(name, out int c);
+            _diagObjCounts[name] = c + 1;
+        }
+
+        string n1 = null, n2 = null, n3 = null;
+        int c1 = 0, c2 = 0, c3 = 0;
+        foreach (var kv in _diagObjCounts)
+        {
+            if (kv.Value > c1) { n3 = n2; c3 = c2; n2 = n1; c2 = c1; n1 = kv.Key; c1 = kv.Value; }
+            else if (kv.Value > c2) { n3 = n2; c3 = c2; n2 = kv.Key; c2 = kv.Value; }
+            else if (kv.Value > c3) { n3 = kv.Key; c3 = kv.Value; }
+        }
+
+        if (n1 == null) return "none";
+        if (n2 == null) return $"{n1}:{c1}";
+        if (n3 == null) return $"{n1}:{c1},{n2}:{c2}";
+        return $"{n1}:{c1},{n2}:{c2},{n3}:{c3}";
     }
 
     /// <summary>

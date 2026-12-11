@@ -36,6 +36,7 @@ public class SurvivalDebugMenu : MonoBehaviour
     private Vector2 _scrollPos;
     private string _waveInputText = "60";
     private string _levelInputText = "10";
+    private string _stressCountText = "60";
     private Rect _windowRect = new Rect(16f, 96f, 440f, 640f);
 
     private void Awake()
@@ -149,6 +150,29 @@ public class SurvivalDebugMenu : MonoBehaviour
         GUILayout.BeginHorizontal();
         if (GUILayout.Button("敵を全滅")) manager.DebugKillAllEnemiesServer();
         if (GUILayout.Button("全員全回復＆蘇生")) manager.DebugFullHealAllPlayersServer();
+        GUILayout.EndHorizontal();
+
+        // --- 1.5. 通信負荷テスト ---
+        GUILayout.Space(8f);
+        int spawnedNetObjCount = NetworkManager.Singleton != null && NetworkManager.Singleton.SpawnManager != null
+            ? NetworkManager.Singleton.SpawnManager.SpawnedObjectsList.Count
+            : 0;
+        GUILayout.Label($"=== 通信負荷テスト (SpawnedObj: {spawnedNetObjCount} / BatchSync: {(EnemyNetworkTransform.UseBatchPositionSync ? "ON" : "OFF")}) ===");
+        GUILayout.BeginHorizontal();
+        if (GUILayout.Button("負荷波 30体")) manager.DebugSpawnNetworkStressWaveServer(30);
+        if (GUILayout.Button("負荷波 60体")) manager.DebugSpawnNetworkStressWaveServer(60);
+        if (GUILayout.Button("負荷波 80体")) manager.DebugSpawnNetworkStressWaveServer(80);
+        GUILayout.EndHorizontal();
+        GUILayout.BeginHorizontal();
+        _stressCountText = GUILayout.TextField(_stressCountText, GUILayout.Width(48f));
+        if (GUILayout.Button("指定数湧かせ") && int.TryParse(_stressCountText, out int stressCount))
+        {
+            manager.DebugSpawnNetworkStressWaveServer(stressCount);
+        }
+        if (GUILayout.Button("テスト敵のみ消去"))
+        {
+            manager.DebugClearNetworkStressWaveServer();
+        }
         GUILayout.EndHorizontal();
 
         // --- 2. ワールドイベント強制発生 ---
