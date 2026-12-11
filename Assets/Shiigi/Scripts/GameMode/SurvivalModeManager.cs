@@ -178,6 +178,37 @@ public class SurvivalModeManager : MonoBehaviour
     private float _lastSyncSendTime;
     private float _lastPlayerSyncSendTime;
     private bool _playerStatesDirty;
+
+    // 経験値ソウルのスポーン・回収通知を1フレーム分まとめて1パケットで送るためのバッファ
+    private struct PendingSoulSpawnMsg
+    {
+        public int SoulId;
+        public Vector3 Pos;
+        public int ExpValue;
+    }
+
+    private struct PendingSoulCollectMsg
+    {
+        public int SoulId;
+        public ulong CollectorClientId;
+    }
+
+    private const int MaxSoulsPerBatchPacket = 32;
+    private const int MaxSkillVfxPerBatchFrame = 10;
+
+    private struct PendingSkillVfxMsg
+    {
+        public byte Kind;
+        public Vector3 PosA;
+        public Vector3 PosB;
+        public float Radius;
+        public ulong SubjectClientId;
+        public float ExtraParam;
+    }
+
+    private readonly List<PendingSoulSpawnMsg> _pendingSoulSpawns = new List<PendingSoulSpawnMsg>(32);
+    private readonly List<PendingSoulCollectMsg> _pendingSoulCollects = new List<PendingSoulCollectMsg>(32);
+    private readonly List<PendingSkillVfxMsg> _pendingSkillVfx = new List<PendingSkillVfxMsg>(16);
     private readonly Queue<PendingUpgradePrompt> _pendingLevelUpChoices = new Queue<PendingUpgradePrompt>();
     private readonly Dictionary<int, int> _localUpgradeStacks = new Dictionary<int, int>();
     private readonly List<GameObject> _activeTrackedBosses = new List<GameObject>();
@@ -811,6 +842,7 @@ public class SurvivalModeManager : MonoBehaviour
             if (!_isWaitingForStartBanner)
             {
                 _eventDirector.TickServer(Time.deltaTime, _eventCatalog, _eventContext);
+                _enemySpawnerService.ProcessPendingSpawnsServer();
             }
 
             foreach (var kv in _playerStates)
@@ -833,6 +865,8 @@ public class SurvivalModeManager : MonoBehaviour
                 OnPlayerStatesChanged?.Invoke();
             }
 
+            FlushPendingExpSoulMessages();
+            FlushPendingSkillVfxMessages();
             UpdateBossBgmReturnOnServer();
         }
         else
@@ -1219,7 +1253,8 @@ public class SurvivalModeManager : MonoBehaviour
         var soulEv = new SurvivalSoulCollectEvent(collectorClientId, soulId, expValue);
         _combatEventBus.PublishSoulCollectedServer(in soulEv, _upgradeCatalog, BuildUpgradeContextForPlayerServer);
 
-        BroadcastPlayerStates();
+        // 複数ソウル同時回収時の ReliableSequenced 連打を防ぐため、ダーティフラグで定期バッチ送信へ集約する
+        _playerStatesDirty = true;
         OnPlayerStatesChanged?.Invoke();
     }
 
@@ -1854,27 +1889,34 @@ public class SurvivalModeManager : MonoBehaviour
         var nm = NetworkManager.Singleton;
         if (nm == null || !nm.IsServer || nm.CustomMessagingManager == null) return;
 
-        using var writer = new FastBufferWriter(36, Unity.Collections.Allocator.Temp);
-        writer.WriteValueSafe(soulId);
-        writer.WriteValueSafe(pos);
-        writer.WriteValueSafe(expValue);
-        SendToNonHostClients(nm, ExpSoulSpawnMsg, writer);
+        _pendingSoulSpawns.Add(new PendingSoulSpawnMsg
+        {
+            SoulId = soulId,
+            Pos = pos,
+            ExpValue = expValue
+        });
     }
 
     private void OnExpSoulSpawnReceived(ulong senderId, FastBufferReader reader)
     {
         var nm = NetworkManager.Singleton;
         if (nm != null && nm.IsServer) return;
+        if (!reader.TryBeginRead(sizeof(ushort))) return;
 
-        reader.ReadValueSafe(out int soulId);
-        reader.ReadValueSafe(out Vector3 pos);
-        reader.ReadValueSafe(out int expValue);
-        _expSoulSystem.SpawnLocalView(
-            soulId,
-            pos,
-            expValue,
-            _expSoulLifetimeSeconds,
-            _expSoulSprite);
+        reader.ReadValueSafe(out ushort count);
+        for (int i = 0; i < count; i++)
+        {
+            if (!reader.TryBeginRead(sizeof(int) + sizeof(float) * 3 + sizeof(int))) break;
+            reader.ReadValueSafe(out int soulId);
+            reader.ReadValueSafe(out Vector3 pos);
+            reader.ReadValueSafe(out int expValue);
+            _expSoulSystem.SpawnLocalView(
+                soulId,
+                pos,
+                expValue,
+                _expSoulLifetimeSeconds,
+                _expSoulSprite);
+        }
     }
 
     private void BroadcastExpSoulCollect(int soulId, ulong collectorClientId)
@@ -1882,31 +1924,99 @@ public class SurvivalModeManager : MonoBehaviour
         var nm = NetworkManager.Singleton;
         if (nm == null || !nm.IsServer || nm.CustomMessagingManager == null) return;
 
-        using var writer = new FastBufferWriter(24, Unity.Collections.Allocator.Temp);
-        writer.WriteValueSafe(soulId);
-        writer.WriteValueSafe(collectorClientId);
-        SendToNonHostClients(nm, ExpSoulCollectMsg, writer);
+        _pendingSoulCollects.Add(new PendingSoulCollectMsg
+        {
+            SoulId = soulId,
+            CollectorClientId = collectorClientId
+        });
+    }
+
+    private void FlushPendingExpSoulMessages()
+    {
+        if (_pendingSoulCollects.Count == 0 && _pendingSoulSpawns.Count == 0) return;
+
+        var nm = NetworkManager.Singleton;
+        if (nm == null || !nm.IsServer || nm.CustomMessagingManager == null)
+        {
+            _pendingSoulCollects.Clear();
+            _pendingSoulSpawns.Clear();
+            return;
+        }
+
+        // 先に回収・消滅を反映してから新規スポーンを送る
+        if (_pendingSoulCollects.Count > 0)
+        {
+            int offset = 0;
+            while (offset < _pendingSoulCollects.Count)
+            {
+                int chunk = Mathf.Min(MaxSoulsPerBatchPacket, _pendingSoulCollects.Count - offset);
+                using var writer = new FastBufferWriter(4 + chunk * 16, Unity.Collections.Allocator.Temp);
+                writer.WriteValueSafe((ushort)chunk);
+                for (int i = 0; i < chunk; i++)
+                {
+                    var item = _pendingSoulCollects[offset + i];
+                    writer.WriteValueSafe(item.SoulId);
+                    writer.WriteValueSafe(item.CollectorClientId);
+                }
+                SendToNonHostClients(nm, ExpSoulCollectMsg, writer);
+                offset += chunk;
+            }
+            _pendingSoulCollects.Clear();
+        }
+
+        if (_pendingSoulSpawns.Count > 0)
+        {
+            int offset = 0;
+            while (offset < _pendingSoulSpawns.Count)
+            {
+                int chunk = Mathf.Min(MaxSoulsPerBatchPacket, _pendingSoulSpawns.Count - offset);
+                using var writer = new FastBufferWriter(4 + chunk * 24, Unity.Collections.Allocator.Temp);
+                writer.WriteValueSafe((ushort)chunk);
+                for (int i = 0; i < chunk; i++)
+                {
+                    var item = _pendingSoulSpawns[offset + i];
+                    writer.WriteValueSafe(item.SoulId);
+                    writer.WriteValueSafe(item.Pos);
+                    writer.WriteValueSafe(item.ExpValue);
+                }
+                SendToNonHostClients(nm, ExpSoulSpawnMsg, writer);
+                offset += chunk;
+            }
+            _pendingSoulSpawns.Clear();
+        }
     }
 
     private void OnExpSoulCollectReceived(ulong senderId, FastBufferReader reader)
     {
         var nm = NetworkManager.Singleton;
         if (nm != null && nm.IsServer) return;
+        if (!reader.TryBeginRead(sizeof(ushort))) return;
 
-        reader.ReadValueSafe(out int soulId);
-        reader.ReadValueSafe(out ulong collectorClientId);
-        if (collectorClientId != ulong.MaxValue)
+        reader.ReadValueSafe(out ushort count);
+        ulong lastCollectorForFeedback = ulong.MaxValue;
+        for (int i = 0; i < count; i++)
         {
-            _expSoulSystem.StartLocalAbsorbAnimation(
-                soulId,
-                collectorClientId,
-                _expSoulMagnetSpeed,
-                _expSoulPickupRadius);
-            PlaySoulPickupFeedbackLocal(collectorClientId);
+            if (!reader.TryBeginRead(sizeof(int) + sizeof(ulong))) break;
+            reader.ReadValueSafe(out int soulId);
+            reader.ReadValueSafe(out ulong collectorClientId);
+            if (collectorClientId != ulong.MaxValue)
+            {
+                _expSoulSystem.StartLocalAbsorbAnimation(
+                    soulId,
+                    collectorClientId,
+                    _expSoulMagnetSpeed,
+                    _expSoulPickupRadius);
+                lastCollectorForFeedback = collectorClientId;
+            }
+            else
+            {
+                _expSoulSystem.RemoveLocalView(soulId);
+            }
         }
-        else
+
+        if (lastCollectorForFeedback != ulong.MaxValue)
         {
-            _expSoulSystem.RemoveLocalView(soulId);
+            PlaySoulPickupFeedbackLocal(lastCollectorForFeedback);
         }
     }
 
@@ -1982,14 +2092,18 @@ public class SurvivalModeManager : MonoBehaviour
         ShowResultLocal(reachedWave, bestWave, isNewRecord, isClear);
     }
 
-    private static void SendToNonHostClients(NetworkManager nm, string msgName, FastBufferWriter writer)
+    private static void SendToNonHostClients(
+        NetworkManager nm,
+        string msgName,
+        FastBufferWriter writer,
+        NetworkDelivery delivery = NetworkDelivery.ReliableSequenced)
     {
         var clientIds = nm.ConnectedClientsIds;
         for (int i = 0; i < clientIds.Count; i++)
         {
             ulong clientId = clientIds[i];
             if (clientId == nm.LocalClientId) continue;
-            nm.CustomMessagingManager.SendNamedMessage(msgName, clientId, writer, NetworkDelivery.ReliableSequenced);
+            nm.CustomMessagingManager.SendNamedMessage(msgName, clientId, writer, delivery);
         }
     }
 
@@ -2399,28 +2513,68 @@ public class SurvivalModeManager : MonoBehaviour
         var nm = NetworkManager.Singleton;
         if (nm == null || !nm.IsServer || nm.CustomMessagingManager == null) return;
 
-        using var writer = new FastBufferWriter(48, Unity.Collections.Allocator.Temp);
-        writer.WriteValueSafe((byte)kind);
-        writer.WriteValueSafe(posA);
-        writer.WriteValueSafe(posB);
-        writer.WriteValueSafe(radius);
-        writer.WriteValueSafe(subjectClientId);
-        writer.WriteValueSafe(extraParam);
-        SendToNonHostClients(nm, SkillVfxMsg, writer);
+        // 連鎖爆発・チェインスパーク等の大量同時発動時にWSS/Relayバーストを防ぐため、1フレーム最大件数に制限して1パケットへ集約する
+        if (_pendingSkillVfx.Count >= MaxSkillVfxPerBatchFrame) return;
+
+        _pendingSkillVfx.Add(new PendingSkillVfxMsg
+        {
+            Kind = (byte)kind,
+            PosA = posA,
+            PosB = posB,
+            Radius = radius,
+            SubjectClientId = subjectClientId,
+            ExtraParam = extraParam
+        });
+    }
+
+    private void FlushPendingSkillVfxMessages()
+    {
+        int count = _pendingSkillVfx.Count;
+        if (count == 0) return;
+
+        var nm = NetworkManager.Singleton;
+        if (nm == null || !nm.IsServer || nm.CustomMessagingManager == null)
+        {
+            _pendingSkillVfx.Clear();
+            return;
+        }
+
+        using var writer = new FastBufferWriter(4 + count * 44, Unity.Collections.Allocator.Temp);
+        writer.WriteValueSafe((ushort)count);
+        for (int i = 0; i < count; i++)
+        {
+            var vfx = _pendingSkillVfx[i];
+            writer.WriteValueSafe(vfx.Kind);
+            writer.WriteValueSafe(vfx.PosA);
+            writer.WriteValueSafe(vfx.PosB);
+            writer.WriteValueSafe(vfx.Radius);
+            writer.WriteValueSafe(vfx.SubjectClientId);
+            writer.WriteValueSafe(vfx.ExtraParam);
+        }
+        _pendingSkillVfx.Clear();
+
+        // VFX演出はReliableパイプラインを圧迫しないようUnreliableで1パケット送信する
+        SendToNonHostClients(nm, SkillVfxMsg, writer, NetworkDelivery.Unreliable);
     }
 
     private void OnSkillVfxReceived(ulong senderId, FastBufferReader reader)
     {
         var nm = NetworkManager.Singleton;
         if (nm != null && nm.IsServer) return;
+        if (!reader.TryBeginRead(sizeof(ushort))) return;
 
-        reader.ReadValueSafe(out byte kindByte);
-        reader.ReadValueSafe(out Vector3 posA);
-        reader.ReadValueSafe(out Vector3 posB);
-        reader.ReadValueSafe(out float radius);
-        reader.ReadValueSafe(out ulong subjectClientId);
-        reader.ReadValueSafe(out float extraParam);
-        PlaySkillVfxLocal((SkillVfxKind)kindByte, posA, posB, radius, subjectClientId, extraParam);
+        reader.ReadValueSafe(out ushort count);
+        for (int i = 0; i < count; i++)
+        {
+            if (!reader.TryBeginRead(sizeof(byte) + sizeof(float) * 8 + sizeof(ulong))) break;
+            reader.ReadValueSafe(out byte kindByte);
+            reader.ReadValueSafe(out Vector3 posA);
+            reader.ReadValueSafe(out Vector3 posB);
+            reader.ReadValueSafe(out float radius);
+            reader.ReadValueSafe(out ulong subjectClientId);
+            reader.ReadValueSafe(out float extraParam);
+            PlaySkillVfxLocal((SkillVfxKind)kindByte, posA, posB, radius, subjectClientId, extraParam);
+        }
     }
 
     private void HandleSkillCooldownTriggeredServer(ulong clientId, string skillId, float cooldownSeconds)
@@ -2669,6 +2823,62 @@ public class SurvivalModeManager : MonoBehaviour
         if (!IsServerAuthority || !_isGameActive || _hasTriggeredAllDeadEnd) return false;
         if (_eventCatalog == null || _eventContext == null) return false;
         return _eventDirector.TryTriggerSpecificEventServer(catalogIndex, _eventCatalog, _eventContext);
+    }
+
+    private const int DebugStressWaveEventId = -9999;
+
+    /// <summary>
+    /// 通信負荷テスト用：終盤ウェーブ相当の敵テーブルから指定体数をフレーム分散キュー経由で一斉出現させる（サーバー専用）。
+    /// </summary>
+    public int DebugSpawnNetworkStressWaveServer(int enemyCount, bool useHighTierTable = true)
+    {
+        if (!IsServerAuthority || !_isGameActive || _hasTriggeredAllDeadEnd || enemyCount <= 0) return 0;
+
+        int clampedCount = Mathf.Clamp(enemyCount, 1, 100);
+        IReadOnlyList<SurvivalEnemySpawnEntry> table = null;
+        if (useHighTierTable && _waveConfig != null)
+        {
+            table = _waveConfig.EvaluateForPopCount(30).EnemyTable;
+        }
+        if (table == null || table.Count == 0)
+        {
+            table = CurrentResolvedTier.EnemyTable;
+        }
+
+        Vector3 center = Vector3.zero;
+        var spawner = ZombiModeSummonEnemy.Primary;
+        if (spawner != null)
+        {
+            center = spawner.transform.position;
+        }
+        else if (SurvivalPlayerAgent.ActiveAgents.Count > 0 && SurvivalPlayerAgent.ActiveAgents[0] != null)
+        {
+            center = SurvivalPlayerAgent.ActiveAgents[0].transform.position;
+        }
+
+        int cap = Mathf.Max(120, _enemySpawnerService.AliveEventEnemyCount + clampedCount);
+        int spawned = _enemySpawnerService.SpawnBurstAroundServer(
+            center,
+            clampedCount,
+            4.5f,
+            13.5f,
+            DebugStressWaveEventId,
+            cap,
+            ArenaLocator,
+            table,
+            customHpScale: 1f);
+
+        Debug.Log($"[SurvivalDebug] 通信負荷テスト波を要求しました: 要求={clampedCount}体, 予約/生成={spawned}体 (BatchPosSync={EnemyNetworkTransform.UseBatchPositionSync})");
+        return spawned;
+    }
+
+    /// <summary>
+    /// 通信負荷テスト用ウェーブで出現させた敵（および待機キュー）だけを安全にデスポーンする。
+    /// </summary>
+    public int DebugClearNetworkStressWaveServer()
+    {
+        if (!IsServerAuthority) return 0;
+        return _enemySpawnerService.DespawnEnemiesByEventIdServer(DebugStressWaveEventId);
     }
 
     public void DebugKillAllEnemiesServer()

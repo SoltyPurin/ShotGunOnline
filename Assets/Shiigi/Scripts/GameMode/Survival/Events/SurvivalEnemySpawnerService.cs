@@ -11,16 +11,31 @@ using UnityEngine;
 /// </summary>
 public class SurvivalEnemySpawnerService
 {
+    // 1ステップあたりの最大ネットワークスポーン数と間隔（高FPSホストでも秒間Spawnレートが跳ね上がらないよう時間ベースで制御）
+    private const int MaxSpawnsPerStep = 2;
+    private const float SpawnStepIntervalSeconds = 0.05f; // 最大40体/秒
+    private float _nextSpawnStepTime = 0f;
+
+    private struct PendingEventSpawn
+    {
+        public GameObject Prefab;
+        public Vector3 Position;
+        public SurvivalSpawnCategory Category;
+        public int EventInstanceId;
+        public float CustomHpScale;
+    }
+
     private readonly List<GameObject> _activeEventEnemies = new List<GameObject>(32);
     private readonly List<Vector3> _positionBuffer = new List<Vector3>(24);
+    private readonly List<PendingEventSpawn> _pendingSpawns = new List<PendingEventSpawn>(24);
 
-    /// <summary>現在生存しているイベント枠の敵総数</summary>
+    /// <summary>現在生存しているイベント枠の敵総数（待機キュー含む）</summary>
     public int AliveEventEnemyCount
     {
         get
         {
             PruneDestroyedEnemies();
-            return _activeEventEnemies.Count;
+            return _activeEventEnemies.Count + _pendingSpawns.Count;
         }
     }
 
@@ -28,6 +43,35 @@ public class SurvivalEnemySpawnerService
     {
         _activeEventEnemies.Clear();
         _positionBuffer.Clear();
+        _pendingSpawns.Clear();
+        _nextSpawnStepTime = 0f;
+    }
+
+    /// <summary>
+    /// フレーム分散キューに溜まっているイベント敵を時間ベースで少量ずつスポーンする（サーバーUpdateから毎フレーム呼ぶ）。
+    /// </summary>
+    public void ProcessPendingSpawnsServer()
+    {
+        if (_pendingSpawns.Count == 0 || !IsServerReady()) return;
+
+        float now = Time.unscaledTime;
+        if (now < _nextSpawnStepTime) return;
+        _nextSpawnStepTime = now + SpawnStepIntervalSeconds;
+
+        int count = Mathf.Min(MaxSpawnsPerStep, _pendingSpawns.Count);
+        for (int i = 0; i < count; i++)
+        {
+            PendingEventSpawn entry = _pendingSpawns[0];
+            _pendingSpawns.RemoveAt(0);
+            if (entry.Prefab == null) continue;
+
+            SpawnTaggedEnemyInternal(
+                entry.Prefab,
+                entry.Position,
+                entry.Category,
+                entry.EventInstanceId,
+                entry.CustomHpScale);
+        }
     }
 
     /// <summary>
@@ -48,6 +92,14 @@ public class SurvivalEnemySpawnerService
                 count++;
             }
         }
+        for (int i = 0; i < _pendingSpawns.Count; i++)
+        {
+            var p = _pendingSpawns[i].Prefab;
+            if (p != null && (p.name == baseName || p.name == cloneName))
+            {
+                count++;
+            }
+        }
         return count;
     }
 
@@ -64,6 +116,13 @@ public class SurvivalEnemySpawnerService
             if (go != null &&
                 go.TryGetComponent<SurvivalSpawnedEnemyTag>(out var tag) &&
                 tag.EventInstanceId == eventInstanceId)
+            {
+                count++;
+            }
+        }
+        for (int i = 0; i < _pendingSpawns.Count; i++)
+        {
+            if (_pendingSpawns[i].EventInstanceId == eventInstanceId)
             {
                 count++;
             }
@@ -89,7 +148,7 @@ public class SurvivalEnemySpawnerService
         if (!IsServerReady() || desiredCount <= 0 || locator == null) return 0;
 
         PruneDestroyedEnemies();
-        int room = Mathf.Max(0, Mathf.Max(1, maxEventAliveCap) - _activeEventEnemies.Count);
+        int room = Mathf.Max(0, Mathf.Max(1, maxEventAliveCap) - (_activeEventEnemies.Count + _pendingSpawns.Count));
         int spawnCount = Mathf.Min(desiredCount, room);
         if (spawnCount <= 0) return 0;
 
@@ -102,13 +161,29 @@ public class SurvivalEnemySpawnerService
 
         locator.SampleBurstPositionsAround(center, spawnCount, minRadius, maxRadius, _positionBuffer);
 
+        bool isNetworked = NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening;
         int actualSpawned = 0;
+        int immediateCount = 0;
         for (int i = 0; i < _positionBuffer.Count; i++)
         {
             GameObject prefab = SurvivalWaveConfig.PickEnemyPrefab(
                 tableToUse,
                 ZombiModeSummonEnemy.CountAliveAcrossSurvivalByPrefab);
             if (prefab == null) continue;
+
+            if (isNetworked && immediateCount >= MaxSpawnsPerStep)
+            {
+                _pendingSpawns.Add(new PendingEventSpawn
+                {
+                    Prefab = prefab,
+                    Position = _positionBuffer[i],
+                    Category = SurvivalSpawnCategory.EventAssault,
+                    EventInstanceId = eventInstanceId,
+                    CustomHpScale = customHpScale
+                });
+                actualSpawned++;
+                continue;
+            }
 
             GameObject spawned = SpawnTaggedEnemyInternal(
                 prefab,
@@ -119,6 +194,7 @@ public class SurvivalEnemySpawnerService
             if (spawned != null)
             {
                 actualSpawned++;
+                immediateCount++;
             }
         }
 
@@ -153,6 +229,15 @@ public class SurvivalEnemySpawnerService
         if (!IsServerReady()) return 0;
 
         int removed = 0;
+        for (int i = _pendingSpawns.Count - 1; i >= 0; i--)
+        {
+            var entry = _pendingSpawns[i];
+            if (entry.EventInstanceId != eventInstanceId) continue;
+            if (filterCategory.HasValue && entry.Category != filterCategory.Value) continue;
+            _pendingSpawns.RemoveAt(i);
+            removed++;
+        }
+
         for (int i = _activeEventEnemies.Count - 1; i >= 0; i--)
         {
             GameObject enemy = _activeEventEnemies[i];

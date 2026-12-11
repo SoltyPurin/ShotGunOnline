@@ -141,6 +141,8 @@ public class Wave : MonoBehaviour
 
     #region 定数
     private readonly string WAVE_MANAGER = "WaveManager";
+    // 1 FixedUpdate あたりの最大ネットワークスポーン数（一斉SpawnによるTCP送信バッファ溢れ・切断を防止）
+    private const int MAX_NETWORK_SPAWNS_PER_STEP = 3;
     #endregion
 
     /// <summary>
@@ -308,9 +310,16 @@ public class Wave : MonoBehaviour
         // タイマーを加算
         _gimmickFrame++;
 
+        bool isNetworked = NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening;
+        int spawnedThisStep = 0;
+
         // generateFrame分時間が経ったら有効化して次へ
         while (_gimmickFrame >= _gimmickList[_nowGimmick]._generateFrame)
         {
+            if (isNetworked && spawnedThisStep >= MAX_NETWORK_SPAWNS_PER_STEP)
+            {
+                break;
+            }
             WaveGimmick waveGimmickObj = _gimmickList[_nowGimmick]._waveGimmick;
 
             if (waveGimmickObj != null)
@@ -365,6 +374,7 @@ public class Wave : MonoBehaviour
                     {
                         netObj.transform.SetParent(null); // 親子関係を解消
                         netObj.Spawn();
+                        spawnedThisStep++;
                     }
 
                     // 4. 生成された本物のギミックの出現アニメーションを再生
@@ -546,9 +556,16 @@ public class Wave : MonoBehaviour
         // タイマーを加算
         _objFrame++;
 
+        bool isNetworked = NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening;
+        int spawnedThisStep = 0;
+
         // generateFrame以上の時間が経ったらオブジェクトを有効化
         while (_objFrame >= _objList[_nowObj]._generateFrame)
         {
+            if (isNetworked && spawnedThisStep >= MAX_NETWORK_SPAWNS_PER_STEP)
+            {
+                break;
+            }
             WaveObj waveChildEnemy = _objList[_nowObj]._waveObj;
 
             if (waveChildEnemy != null)
@@ -584,12 +601,13 @@ public class Wave : MonoBehaviour
                         waveChildEnemy.transform.rotation
                     );
 
-                    // ネットワーク上に一斉スポーン（クライアント側にも自動出現）
+                    // ネットワーク上にスポーン（クライアント側にも自動出現）
                     NetworkObject netObj = spawnedEnemy.GetComponent<NetworkObject>();
                     if (netObj != null && NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening)
                     {
                         netObj.transform.SetParent(null); // 親子関係を切る
                         netObj.Spawn();
+                        spawnedThisStep++;
                     }
 
                     // 生成された本物の敵の出現アニメーションを再生

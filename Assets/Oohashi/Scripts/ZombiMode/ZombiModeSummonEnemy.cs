@@ -51,6 +51,17 @@ public class ZombiModeSummonEnemy : NetworkBehaviour
     private float _clearAllDelayTimer = 0f;
     private bool _isWaitingForClearAll = false;
 
+    // 1 FixedUpdate あたりの最大ネットワークスポーン数（一斉SpawnによるTCP送信バッファ溢れ・切断を防止）
+    private const int MAX_NETWORK_SPAWNS_PER_STEP = 2;
+
+    private struct PendingSpawnEntry
+    {
+        public GameObject Prefab;
+        public Vector3 Position;
+    }
+
+    private readonly Queue<PendingSpawnEntry> _pendingSpawns = new Queue<PendingSpawnEntry>();
+
     // --- サバイバルモード用: ポップのタイミング通知・生存数上限管理 ---
     private static readonly List<ZombiModeSummonEnemy> s_instances = new List<ZombiModeSummonEnemy>();
     private static readonly List<GameObject> s_spawnedEnemies = new List<GameObject>();
@@ -118,13 +129,21 @@ public class ZombiModeSummonEnemy : NetworkBehaviour
         return total;
     }
 
-    /// <summary>このスポナーが生成して現在フィールドに残っている敵の総数</summary>
+    /// <summary>このスポナーが生成して現在フィールドに残っている敵（およびスポーン待機キュー）の総数</summary>
     public static int AliveSpawnedCount
     {
         get
         {
             s_spawnedEnemies.RemoveAll(e => e == null);
-            return s_spawnedEnemies.Count;
+            int pendingTotal = 0;
+            for (int i = 0; i < s_instances.Count; i++)
+            {
+                if (s_instances[i] != null)
+                {
+                    pendingTotal += s_instances[i]._pendingSpawns.Count;
+                }
+            }
+            return s_spawnedEnemies.Count + pendingTotal;
         }
     }
 
@@ -156,6 +175,7 @@ public class ZombiModeSummonEnemy : NetworkBehaviour
 
     private void OnDisable()
     {
+        _pendingSpawns.Clear();
         s_instances.Remove(this);
     }
 
@@ -200,6 +220,10 @@ public class ZombiModeSummonEnemy : NetworkBehaviour
             _isWaitingForClearAll = false;
             return;
         }
+
+        // フレーム分散キューに溜まっている敵を少しずつスポーンする
+        ProcessPendingSpawns();
+
         if (SurvivalModeManager.Instance != null && SurvivalModeManager.Instance.IsWaitingForStartBanner)
         {
             return;
@@ -256,6 +280,7 @@ public class ZombiModeSummonEnemy : NetworkBehaviour
     public void SpawnStop()
     {
         _isSpawnStop = true;
+        _pendingSpawns.Clear();
         Debug.Log("スポーン停止");
     }
 
@@ -288,6 +313,8 @@ public class ZombiModeSummonEnemy : NetworkBehaviour
                 ShufflePositions();
             }
 
+            bool isNetworked = NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening;
+            int spawnedImmediately = 0;
             int capBonus = survival != null ? survival.SpecialEnemyCapBonus : 0;
             for (int i = 0; i < spawnNum; i++)
             {
@@ -299,7 +326,20 @@ public class ZombiModeSummonEnemy : NetworkBehaviour
                     spawnEnemy = _enemyList[0].enemy;
                 }
                 if (spawnEnemy == null) continue;
-                SpawnEnemy(spawnEnemy, _spawnPositions[i]);
+
+                if (isNetworked && spawnedImmediately >= MAX_NETWORK_SPAWNS_PER_STEP)
+                {
+                    _pendingSpawns.Enqueue(new PendingSpawnEntry
+                    {
+                        Prefab = spawnEnemy,
+                        Position = _spawnPositions[i]
+                    });
+                }
+                else
+                {
+                    SpawnEnemy(spawnEnemy, _spawnPositions[i]);
+                    spawnedImmediately++;
+                }
                 _spawnCount++;
             }
         }
@@ -374,6 +414,19 @@ public class ZombiModeSummonEnemy : NetworkBehaviour
             }
         }
 
+        for (int i = 0; i < s_instances.Count; i++)
+        {
+            var inst = s_instances[i];
+            if (inst == null || inst._pendingSpawns.Count == 0) continue;
+            foreach (var entry in inst._pendingSpawns)
+            {
+                if (entry.Prefab != null && (entry.Prefab.name == baseName || entry.Prefab.name == cloneName))
+                {
+                    count++;
+                }
+            }
+        }
+
         var survival = SurvivalModeManager.Instance;
         if (survival != null && survival.EnemySpawnerService != null)
         {
@@ -381,6 +434,19 @@ public class ZombiModeSummonEnemy : NetworkBehaviour
         }
 
         return count;
+    }
+
+    private void ProcessPendingSpawns()
+    {
+        if (_pendingSpawns.Count == 0) return;
+
+        int spawned = 0;
+        while (_pendingSpawns.Count > 0 && spawned < MAX_NETWORK_SPAWNS_PER_STEP)
+        {
+            PendingSpawnEntry entry = _pendingSpawns.Dequeue();
+            SpawnEnemy(entry.Prefab, entry.Position);
+            spawned++;
+        }
     }
 
     private void SpawnEnemy(GameObject prefab, Vector3 pos)
