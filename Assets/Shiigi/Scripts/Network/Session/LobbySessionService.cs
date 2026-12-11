@@ -165,11 +165,32 @@ public class LobbySessionService : ILobbySessionService, IDisposable
 
         try
         {
-            var queryOptions = new QuerySessionsOptions();
+            string currentVersion = SessionPlayerPropertyHelper.GetCurrentAppVersion();
+            var queryOptions = new QuerySessionsOptions
+            {
+                FilterOptions = new List<FilterOption>
+                {
+                    new FilterOption(
+                        SessionPlayerPropertyHelper.AppVersionFilterField,
+                        currentVersion,
+                        FilterOperation.Equal)
+                }
+            };
             QuerySessionsResults queryResponse = await MultiplayerService.Instance.QuerySessionsAsync(queryOptions);
-            return queryResponse?.Sessions != null
-                ? new List<ISessionInfo>(queryResponse.Sessions)
-                : new List<ISessionInfo>();
+
+            var compatibleSessions = new List<ISessionInfo>();
+            if (queryResponse?.Sessions != null)
+            {
+                for (int i = 0; i < queryResponse.Sessions.Count; i++)
+                {
+                    var session = queryResponse.Sessions[i];
+                    if (SessionPlayerPropertyHelper.IsSessionVersionCompatible(session, currentVersion))
+                    {
+                        compatibleSessions.Add(session);
+                    }
+                }
+            }
+            return compatibleSessions;
         }
         catch (Exception ex)
         {
@@ -186,6 +207,14 @@ public class LobbySessionService : ILobbySessionService, IDisposable
             return false;
         }
         if (!CanStartConnectionAttempt("ルーム参加")) return false;
+
+        if (!SessionPlayerPropertyHelper.IsSessionVersionCompatible(targetRoom))
+        {
+            string localVersion = SessionPlayerPropertyHelper.GetCurrentAppVersion();
+            string roomVersion = SessionPlayerPropertyHelper.GetSessionAppVersion(targetRoom) ?? "不明";
+            Debug.LogWarning($"[MSM]: ビルドバージョンが異なるルームのため、参加をスキップしました (Local={localVersion}, Room={roomVersion})");
+            return false;
+        }
 
         // 試合中・ロック中・満員のルームへ途中参加すると、プレイヤーが生成されない／開始同期が崩れるため参加させない
         if (!SessionPlayerPropertyHelper.CanJoinSession(targetRoom))
