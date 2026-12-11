@@ -35,6 +35,11 @@ public class ArmorMove : EnemyMove
         NetworkVariableWritePermission.Server
     );
 
+    // 回転中の方向同期の間引き設定（毎FixedUpdate送信を防止）
+    private const float DIRECTION_SYNC_DOT_THRESHOLD = 0.998f; // 約3.6度以上の変化時のみ同期
+    private const float DIRECTION_SYNC_INTERVAL = 0.08f;       // 最大でも約12.5Hzで同期
+    private float _nextDirectionSyncTime = 0f;
+
     private ArmorState _clientPrevState = ArmorState.Stop;
     [SerializeField, Header("突進後の後隙")] 
     private float _recoveryTime = 5;
@@ -96,6 +101,26 @@ public class ArmorMove : EnemyMove
 
     public bool IsFallingOrDead => InitState == ArmorState.Fall || InitState == ArmorState.Dead;
 
+    private void Awake()
+    {
+        // 標準 NetworkTransform の不要な軸（Z・回転・スケール）同期をカットし、HalfFloat + Unreliable で帯域を節約する
+        if (TryGetComponent<Unity.Netcode.Components.NetworkTransform>(out var netTransform))
+        {
+            netTransform.UseUnreliableDeltas = true;
+            netTransform.UseHalfFloatPrecision = true;
+            netTransform.SyncPositionX = true;
+            netTransform.SyncPositionY = true;
+            netTransform.SyncPositionZ = false;
+            netTransform.SyncRotAngleX = false;
+            netTransform.SyncRotAngleY = false;
+            netTransform.SyncRotAngleZ = false;
+            netTransform.SyncScaleX = false;
+            netTransform.SyncScaleY = false;
+            netTransform.SyncScaleZ = false;
+            netTransform.PositionThreshold = 0.03f;
+        }
+    }
+
     public override void Start()
     {
         base.Start();
@@ -156,11 +181,17 @@ public class ArmorMove : EnemyMove
 
             case ArmorState.Rotate:
                 _initWaitTime = 0f;
+                _nextDirectionSyncTime = 0f;
                 break;
 
             case ArmorState.Back:
                 _initBackTime = 0f;
                 _backSpeed = _originBackSpeed;
+                // 突進方向が確定する瞬間に最終方向を確実に同期する
+                if (IsServer && IsSpawned && _direction.sqrMagnitude > 0.0001f)
+                {
+                    _syncedDirection.Value = _direction;
+                }
                 if (_seManager != null)
                 {
                     _seManager.ShieldBackSE();
@@ -299,9 +330,11 @@ public class ArmorMove : EnemyMove
                 // 狙いを定めてる時間を測る(溜め)
                 _initWaitTime += Time.fixedDeltaTime;
                 _direction = (_playerObject.transform.position - transform.position).normalized;
-                if (IsSpawned)
+                if (IsSpawned && Time.unscaledTime >= _nextDirectionSyncTime &&
+                    Vector2.Dot(_syncedDirection.Value, _direction) < DIRECTION_SYNC_DOT_THRESHOLD)
                 {
                     _syncedDirection.Value = _direction;
+                    _nextDirectionSyncTime = Time.unscaledTime + DIRECTION_SYNC_INTERVAL;
                 }
                 if (_armorRotation != null)
                 {

@@ -5,6 +5,8 @@ using UnityEngine;
 
 public class ArmorKnockBack : EnemyKnockBack
 {
+    protected override bool CombinesDamageEffectsInKnockBackRpc => false;
+
     [SerializeField, Header("どれくらいの角度を正面とするか")]
     private float _flont = 30;
     [SerializeField, Header("回転の子オブジェクト")]

@@ -35,9 +35,11 @@ public class EnemyShotBullet : NetworkBehaviour
 
     protected virtual void Awake()
     {
+        // 弾は SetDirectionClientRpc 後に各端末の FixedUpdate でローカル移動するため、
+        // 毎Tickの NetworkTransform 同期を無効化して帯域消費を削減する
         if (TryGetComponent<Unity.Netcode.Components.NetworkTransform>(out var netTrans))
         {
-            netTrans.UseUnreliableDeltas = true;
+            netTrans.enabled = false;
         }
     }
 
@@ -49,6 +51,12 @@ public class EnemyShotBullet : NetworkBehaviour
     public override void OnNetworkSpawn()
     {
         base.OnNetworkSpawn();
+
+        if (TryGetComponent<Unity.Netcode.Components.NetworkTransform>(out var netTrans))
+        {
+            netTrans.enabled = false;
+        }
+
         // Spawn前にDirectionSettingが呼ばれていた場合、Spawn完了時に全クライアントへRPCを送信
         if (IsServer && _hasPendingRpc)
         {
@@ -198,16 +206,12 @@ public class EnemyShotBullet : NetworkBehaviour
 
         if (NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening)
         {
-            if (IsServer)
-            {
-                DisableBulletClientRpc();
-            }
-
             NetworkObject netObj = GetComponent<NetworkObject>();
             if (netObj != null && netObj.IsSpawned)
             {
                 if (IsServer)
                 {
+                    // Despawn(true)自体が全クライアントへ消滅を同期するため、事前のReliable ClientRpc送信は不要
                     netObj.Despawn(true);
                 }
                 else
@@ -219,12 +223,6 @@ public class EnemyShotBullet : NetworkBehaviour
         }
 
         Destroy(this.gameObject);
-    }
-
-    [ClientRpc]
-    private void DisableBulletClientRpc()
-    {
-        DisableBulletLocal();
     }
 
     protected virtual void DisableBulletLocal()

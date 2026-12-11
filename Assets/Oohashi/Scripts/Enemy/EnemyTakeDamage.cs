@@ -139,6 +139,44 @@ public class EnemyTakeDamage : NetworkBehaviour
     private int _unscaledBaseHp = 0;
     private float _survivalHpMultiplier = 1f;
 
+    // 範囲スキル等で数十体を同一フレームに撃破した際の死亡演出RPCバースト上限
+    private const int MaxDeathEffectRpcPerFrame = 6;
+    private static int s_lastDeathRpcFrame = -1;
+    private static int s_deathRpcCountThisFrame = 0;
+
+    private bool TryConsumeDeathRpcBudget()
+    {
+        int frame = Time.frameCount;
+        if (frame != s_lastDeathRpcFrame)
+        {
+            s_lastDeathRpcFrame = frame;
+            s_deathRpcCountThisFrame = 0;
+        }
+        if (s_deathRpcCountThisFrame >= MaxDeathEffectRpcPerFrame)
+        {
+            return false;
+        }
+        s_deathRpcCountThisFrame++;
+        return true;
+    }
+
+    private void PlayDeathEffectsLocal(bool playMoneySound)
+    {
+        if (_playTheSEManager != null)
+        {
+            _playTheSEManager.PlayEnemyDeathSound();
+            if (playMoneySound)
+            {
+                _playTheSEManager.PlayMoneyDropSound();
+            }
+        }
+
+        if (_deathObject != null)
+        {
+            Instantiate(_deathObject, transform.position, Quaternion.identity);
+        }
+    }
+
     public void ApplySurvivalWaveScaling(float hpMultiplier)
     {
         _survivalHpMultiplier = Mathf.Max(0.25f, hpMultiplier);
@@ -174,11 +212,15 @@ public class EnemyTakeDamage : NetworkBehaviour
         SetTakeDamege(chargeTime, state);
     }
 
-    public void ApplyDamageFromServerHit(float chargeTime, PlayerState state, ulong senderClientId)
+    private bool _suppressNextDamageEffectRpc = false;
+
+    public void ApplyDamageFromServerHit(float chargeTime, PlayerState state, ulong senderClientId, bool suppressDamageEffectRpc = false)
     {
         if (!IsServer) return;
         ResolveAttacker(senderClientId);
+        _suppressNextDamageEffectRpc = suppressDamageEffectRpc;
         SetTakeDamege(chargeTime, state);
+        _suppressNextDamageEffectRpc = false;
     }
 
     [Rpc(SendTo.Server)]
@@ -243,8 +285,7 @@ public class EnemyTakeDamage : NetworkBehaviour
         }
     }
 
-    [ClientRpc(Delivery = RpcDelivery.Unreliable)]
-    private void PlayDamageEffectsClientRpc()
+    public void PlayDamageEffectsLocal()
     {
         if (_damageAnimator != null)
         {
@@ -261,6 +302,12 @@ public class EnemyTakeDamage : NetworkBehaviour
         {
             animManager.ForceKnockBack();
         }
+    }
+
+    [ClientRpc(Delivery = RpcDelivery.Unreliable)]
+    private void PlayDamageEffectsClientRpc()
+    {
+        PlayDamageEffectsLocal();
     }
 
     public override void OnNetworkSpawn()
@@ -314,17 +361,23 @@ public class EnemyTakeDamage : NetworkBehaviour
         if (!IsServer || _isDead || rawDamage <= 0f) return;
 
         ResolveAttacker(attackerClientId);
-        PlayDamageEffectsClientRpc();
 
         int dmg = Mathf.Max(1, Mathf.RoundToInt(rawDamage));
-        _enemyHP.Value = _enemyHP.Value - dmg;
-        if (_hpUI != null) _hpUI.UpdateHP(_enemyHP.Value);
+        float nextHp = _enemyHP.Value - dmg;
         if (_playTheSEManager != null) _playTheSEManager.PlayEnemyDamageSound();
 
-        if (_enemyHP.Value <= 0)
+        if (nextHp <= 0)
         {
             _isDead = true;
+            // 即死時は直後に Despawn されるため、Reliable NetworkVariable(_enemyHP)更新とダメージ演出RPCを省略する
+            if (_hpUI != null) _hpUI.UpdateHP(0);
             StartCoroutine(DeathProtocol(1.0f));
+        }
+        else
+        {
+            _enemyHP.Value = nextHp;
+            if (_hpUI != null) _hpUI.UpdateHP(nextHp);
+            PlayDamageEffectsClientRpc();
         }
     }
 
@@ -335,7 +388,15 @@ public class EnemyTakeDamage : NetworkBehaviour
     {
         if (IsServer && !_isDead)
         {
-            PlayDamageEffectsClientRpc();
+            if (_suppressNextDamageEffectRpc)
+            {
+                // クライアント側演出は EnemyKnockBack.PlayKnockBackEffectsClientRpc に統合済みのためホスト側のみローカル再生
+                PlayDamageEffectsLocal();
+            }
+            else
+            {
+                PlayDamageEffectsClientRpc();
+            }
             if (_enemyMove != null)
             {
                 _enemyMove.EnemyState = EnemyState.knockback;
@@ -448,7 +509,15 @@ public class EnemyTakeDamage : NetworkBehaviour
                 SurvivalModeManager.Instance.SpawnExpSoulServer(safeDropPos, _enemyType);
             }
 
-            PlayDeathEffectsClientRpc(!isSurvivalMode && _shouldDropCoin);
+            bool playMoneySound = !isSurvivalMode && _shouldDropCoin;
+        if (TryConsumeDeathRpcBudget())
+        {
+            PlayDeathEffectsClientRpc(playMoneySound);
+        }
+        else
+        {
+            PlayDeathEffectsLocal(playMoneySound);
+        }
 
             if (!isSurvivalMode && _shouldDropCoin && _playerCoinDrop != null)
             {
@@ -457,7 +526,7 @@ public class EnemyTakeDamage : NetworkBehaviour
 
             if (NetworkObject != null && NetworkObject.IsSpawned)
             {
-                NetworkObject.Despawn(true);
+                EnemyBatchPositionSync.EnqueueDespawn(NetworkObject);
             }
         }
     }
@@ -502,14 +571,22 @@ public class EnemyTakeDamage : NetworkBehaviour
             SurvivalModeManager.Instance.SpawnExpSoulServer(safeDropPos, _enemyType);
         }
 
-        PlayDeathEffectsClientRpc(!isSurvivalMode && _shouldDropCoin);
+        bool playMoneySound = !isSurvivalMode && _shouldDropCoin;
+        if (TryConsumeDeathRpcBudget())
+        {
+            PlayDeathEffectsClientRpc(playMoneySound);
+        }
+        else
+        {
+            PlayDeathEffectsLocal(playMoneySound);
+        }
 
         float timeLeftUntilDeath = chargeTime / _deathTimeMultiplier;
         yield return new WaitForSeconds(timeLeftUntilDeath);
 
         if (NetworkObject != null && NetworkObject.IsSpawned)
         {
-            NetworkObject.Despawn(true);
+            EnemyBatchPositionSync.EnqueueDespawn(NetworkObject);
         }
     }
 
@@ -540,30 +617,18 @@ public class EnemyTakeDamage : NetworkBehaviour
     }
 
     /// <summary>
-    /// 全クライアント端末上で死亡音と死亡エフェクトを再生するRPC
+    /// 全クライアント端末上で死亡音と死亡エフェクトを再生するRPC（演出のみのためUnreliableでReliableキュー圧迫を防止）
     /// </summary>
-    [ClientRpc]
+    [ClientRpc(Delivery = RpcDelivery.Unreliable)]
     protected void PlayDeathEffectsClientRpc(bool playMoneySound = true)
     {
-        if (_playTheSEManager != null)
-        {
-            _playTheSEManager.PlayEnemyDeathSound();
-            if (playMoneySound)
-            {
-                _playTheSEManager.PlayMoneyDropSound();
-            }
-        }
-
-        if (_deathObject != null)
-        {
-            Instantiate(_deathObject, transform.position, Quaternion.identity);
-        }
+        PlayDeathEffectsLocal(playMoneySound);
     }
 
     /// <summary>
-    /// 全クライアント端末上で轢殺音と死亡エフェクトを再生するRPC
+    /// 全クライアント端末上で轢殺音と死亡エフェクトを再生するRPC（演出のみのためUnreliableでReliableキュー圧迫を防止）
     /// </summary>
-    [ClientRpc]
+    [ClientRpc(Delivery = RpcDelivery.Unreliable)]
     protected void PlayRoadKillEffectClientRpc()
     {
         if (_playTheSEManager != null)

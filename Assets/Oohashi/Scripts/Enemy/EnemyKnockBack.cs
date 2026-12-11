@@ -35,6 +35,9 @@ public class EnemyKnockBack : NetworkBehaviour
     protected Vector2 _blowAwayDirection = default;
     //直近の攻撃者のClientId
     protected ulong _attackerClientId = default;
+    // RequestHitServerRpc 経由時にノックバック演出RPCへダメージ演出も統合するか
+    protected virtual bool CombinesDamageEffectsInKnockBackRpc => true;
+    private bool _includeDamageEffectsInNextRpc = false;
     #endregion
     #region 定数
     private readonly string WALLTAG = "Wall";
@@ -61,12 +64,17 @@ public class EnemyKnockBack : NetworkBehaviour
     {
         ulong senderId = rpcParams.Receive.SenderClientId;
         _attackerClientId = senderId;
-        SetDirectionAndForce(playerPos, chargeTime, state, isCrit, isUlt);
 
         EnemyTakeDamage takeDamage = GetComponent<EnemyTakeDamage>();
+        bool combineDamageEffects = CombinesDamageEffectsInKnockBackRpc && takeDamage != null && !takeDamage.IsDead;
+
+        _includeDamageEffectsInNextRpc = combineDamageEffects;
+        SetDirectionAndForce(playerPos, chargeTime, state, isCrit, isUlt);
+        _includeDamageEffectsInNextRpc = false;
+
         if (takeDamage != null)
         {
-            takeDamage.ApplyDamageFromServerHit(chargeTime, state, senderId);
+            takeDamage.ApplyDamageFromServerHit(chargeTime, state, senderId, suppressDamageEffectRpc: combineDamageEffects);
         }
     }
 
@@ -161,23 +169,29 @@ public class EnemyKnockBack : NetworkBehaviour
 
             if (IsServer)
             {
-                PlayKnockBackEffectsClientRpc(isCrit, isUlt, chargeTime, _attackerClientId);
+                PlayKnockBackEffectsClientRpc(isCrit, isUlt, chargeTime, _attackerClientId, _includeDamageEffectsInNextRpc);
             }
         //}
     }
 
     /// <summary>
-    /// 全クライアント端末上で敵の震え演出とダメージエフェクトを再生するRPC
+    /// 全クライアント端末上で敵の震え演出・ダメージエフェクトを再生するRPC（ダメージ演出を統合してRPC数を半減）
     /// </summary>
     [ClientRpc(Delivery = RpcDelivery.Unreliable)]
-    protected void PlayKnockBackEffectsClientRpc(bool isCrit, bool isUlt, float chargeTime, ulong attackerClientId)
+    protected void PlayKnockBackEffectsClientRpc(bool isCrit, bool isUlt, float chargeTime, ulong attackerClientId, bool playDamageEffects = false)
     {
-        if (IsServer) return; // サーバー（ホスト）側では SetDirectionAndForce 内で既に再生済み
+        if (IsServer) return; // サーバー（ホスト）側ではローカルで既に再生済み
 
         // クライアント側でも前進移動を即座に停止してノックバック追従に備える
         if (_enemyMove != null)
         {
             _enemyMove.OnKnockBackStarted();
+        }
+
+        // ダメージ演出（フラッシュ・アニメ・ノックバックモーション）は攻撃者本人を含め全クライアントで再生する
+        if (playDamageEffects && TryGetComponent<EnemyTakeDamage>(out var takeDamage))
+        {
+            takeDamage.PlayDamageEffectsLocal();
         }
 
         // 攻撃者本人は ShootRange.PlayLocalHitFeedback で再生済み(ウルトはローカル再生なしのため除外しない)
