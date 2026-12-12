@@ -31,6 +31,7 @@ public class LightweightEnemyHandle : MonoBehaviour
     internal Vector2 LastSentPosition { get; set; }
     internal bool ForceNextPosSend { get; set; }
     internal bool IsStateDirty { get; set; }
+    internal bool DeathReportedToClients { get; set; }
 
     // --- クライアント側 受信サーバー位置キャッシュ ---
     public Vector2 ServerPosition { get; private set; }
@@ -57,6 +58,7 @@ public class LightweightEnemyHandle : MonoBehaviour
         NextPosSendTime = initialNextPosSendTime;
         ForceNextPosSend = false;
         IsStateDirty = false;
+        DeathReportedToClients = false;
         _wasHighFreqMode = false;
 
         _enemyMove = GetComponent<EnemyMove>();
@@ -103,6 +105,12 @@ public class LightweightEnemyHandle : MonoBehaviour
     {
         if (EnemyId != 0)
         {
+            // サーバー側で ReportEnemyDeathServer を経由せず直接 Destroy された場合でも、
+            // クライアント側にゴースト敵が残らないよう消滅通知を確実に積む
+            if (!DeathReportedToClients && IsServerOrOffline)
+            {
+                EnemySyncManager.ReportEnemySilentDespawnServer(this);
+            }
             EnemySyncManager.UnregisterHandle(this);
             EnemyId = 0;
         }

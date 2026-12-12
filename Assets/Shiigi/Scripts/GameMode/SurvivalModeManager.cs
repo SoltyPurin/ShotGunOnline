@@ -1986,10 +1986,12 @@ public class SurvivalModeManager : MonoBehaviour
     {
         if (_pendingSoulCollects.Count == 0 && _pendingSoulSpawns.Count == 0) return;
 
-        float now = Time.unscaledTime;
-        float interval = IsWebSocketTransport() ? 0.08f : 0.04f;
-        if (now < _nextExpSoulFlushTime) return;
-        _nextExpSoulFlushTime = now + interval;
+        if (IsWebSocketTransport())
+        {
+            float now = Time.unscaledTime;
+            if (now < _nextExpSoulFlushTime) return;
+            _nextExpSoulFlushTime = now + 0.08f;
+        }
 
         var nm = NetworkManager.Singleton;
         if (nm == null || !nm.IsServer || nm.CustomMessagingManager == null)
@@ -2587,10 +2589,12 @@ public class SurvivalModeManager : MonoBehaviour
         int count = _pendingSkillVfx.Count;
         if (count == 0) return;
 
-        float now = Time.unscaledTime;
-        float interval = IsWebSocketTransport() ? 0.066f : 0.033f;
-        if (now < _nextSkillVfxFlushTime) return;
-        _nextSkillVfxFlushTime = now + interval;
+        if (IsWebSocketTransport())
+        {
+            float now = Time.unscaledTime;
+            if (now < _nextSkillVfxFlushTime) return;
+            _nextSkillVfxFlushTime = now + 0.066f;
+        }
 
         var nm = NetworkManager.Singleton;
         if (nm == null || !nm.IsServer || nm.CustomMessagingManager == null)

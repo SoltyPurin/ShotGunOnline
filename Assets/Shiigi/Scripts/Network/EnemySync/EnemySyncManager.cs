@@ -38,13 +38,14 @@ public class EnemySyncManager : MonoBehaviour
     private const float ChargeDequantizeScale = 0.001f;
 
     // 送信間隔（秒）
-    private const float UdpReliableBatchInterval = 0.025f; // 40Hz
+    // DTLS (UDP) 時は遅延ゼロ（毎フレーム集約・60Hz座標同期）、WSS (TCP) 時のみ帯域節約のため間引く
+    private const float UdpReliableBatchInterval = 0f;     // 毎フレーム即送信（遅延なし）
     private const float WssReliableBatchInterval = 0.05f;  // 20Hz（120FPS時の細かいReliable連発を1パケットへ集約）
-    private const float UdpPosTickInterval = 0.05f;        // 20Hz
+    private const float UdpPosTickInterval = 0.016f;       // 60Hz（DTLS TickRateと同等）
     private const float WssPosTickInterval = 0.08f;        // 12.5Hz（基準値：敵数・人数に応じて自動間引き）
-    private const float UdpNormalPosInterval = 0.125f;     // 8Hz
+    private const float UdpNormalPosInterval = 0.05f;      // 20Hz（DTLS時は高レスポンス）
     private const float WssNormalPosInterval = 0.25f;      // 4Hz
-    private const float WssEventFlushInterval = 0.04f;     // HitFx / Bullet の最小送信間隔（25Hz上限）
+    private const float WssEventFlushInterval = 0.04f;     // HitFx / Bullet の最小送信間隔（WSS時 25Hz上限）
 
     private const float HighFreqMoveThreshSqr = 0.02f * 0.02f;
     private const float NormalMoveThreshSqr = 0.04f * 0.04f;
@@ -84,6 +85,7 @@ public class EnemySyncManager : MonoBehaviour
         public ushort EnemyId;
         public byte StateByte;
         public ushort CurHp;
+        public ushort MaxHp;
         public byte SlowByte;
     }
 
@@ -327,6 +329,8 @@ public class EnemySyncManager : MonoBehaviour
         bool isBombExplosion = false)
     {
         if (handle == null || !handle.IsLightweightActive || !LightweightEnemyHandle.IsServerOrOffline) return;
+        if (handle.DeathReportedToClients) return;
+        handle.DeathReportedToClients = true;
 
         var inst = EnsureInstance();
         byte flags = 0;
@@ -358,6 +362,23 @@ public class EnemySyncManager : MonoBehaviour
     }
 
     /// <summary>
+    /// サーバー側：直接 Destroy された軽量敵がクライアントにゴーストとして残らないよう、演出なしの消滅通知を積む。
+    /// </summary>
+    internal static void ReportEnemySilentDespawnServer(LightweightEnemyHandle handle)
+    {
+        if (handle == null || !handle.IsLightweightActive || handle.DeathReportedToClients) return;
+        var nm = NetworkManager.Singleton;
+        if (nm == null || !nm.IsListening || !nm.IsServer || s_instance == null) return;
+
+        handle.DeathReportedToClients = true;
+        s_instance._pendingDeaths.Add(new PendingDeathEntry
+        {
+            EnemyId = handle.EnemyId,
+            Flags = 0
+        });
+    }
+
+    /// <summary>
     /// サーバー側：軽量敵の強制デスポーン（イベント終了・デバッグ消去等、演出なし）を通知する。
     /// </summary>
     public static void DespawnLightweightEnemyServer(GameObject enemy)
@@ -365,8 +386,9 @@ public class EnemySyncManager : MonoBehaviour
         if (enemy == null) return;
         if (enemy.TryGetComponent<LightweightEnemyHandle>(out var handle) && handle.IsLightweightActive)
         {
-            if (LightweightEnemyHandle.IsServerOrOffline)
+            if (LightweightEnemyHandle.IsServerOrOffline && !handle.DeathReportedToClients)
             {
+                handle.DeathReportedToClients = true;
                 var inst = EnsureInstance();
                 inst._pendingDeaths.Add(new PendingDeathEntry
                 {
@@ -605,6 +627,7 @@ public class EnemySyncManager : MonoBehaviour
 
             byte stateByte = handle.CachedEnemyMove != null ? (byte)handle.CachedEnemyMove.EnemyState : (byte)EnemyState.move;
             ushort curHp = td != null ? (ushort)Mathf.Clamp(Mathf.RoundToInt(td.CurrentHpValue), 0, ushort.MaxValue) : (ushort)0;
+            ushort maxHp = td != null ? (ushort)Mathf.Clamp(Mathf.RoundToInt(td.CurrentMaxHpValue), 1, ushort.MaxValue) : (ushort)1000;
             byte slowByte = handle.CachedEnemyMove != null
                 ? (byte)Mathf.Clamp(Mathf.RoundToInt(handle.CachedEnemyMove.SlowSpeedMultiplier * 100f), 0, 255)
                 : (byte)100;
@@ -614,6 +637,7 @@ public class EnemySyncManager : MonoBehaviour
                 EnemyId = handle.EnemyId,
                 StateByte = stateByte,
                 CurHp = curHp,
+                MaxHp = maxHp,
                 SlowByte = slowByte
             });
         }
@@ -647,7 +671,7 @@ public class EnemySyncManager : MonoBehaviour
             int dCount = Mathf.Min(MaxDeathsPerPacket, _pendingDeaths.Count - deathIdx);
             int bCount = Mathf.Min(32, _pendingBombStarts.Count - bombIdx);
 
-            int capacity = 12 + sCount * 9 + stCount * 6 + dCount * 3 + bCount * 2;
+            int capacity = 12 + sCount * 9 + stCount * 8 + dCount * 3 + bCount * 2;
             using var writer = new FastBufferWriter(capacity, Allocator.Temp);
 
             writer.WriteValueSafe((ushort)sCount);
@@ -668,6 +692,7 @@ public class EnemySyncManager : MonoBehaviour
                 writer.WriteValueSafe(e.EnemyId);
                 writer.WriteValueSafe(e.StateByte);
                 writer.WriteValueSafe(e.CurHp);
+                writer.WriteValueSafe(e.MaxHp);
                 writer.WriteValueSafe(e.SlowByte);
             }
 
@@ -924,10 +949,11 @@ public class EnemySyncManager : MonoBehaviour
         reader.ReadValueSafe(out ushort stCount);
         for (int i = 0; i < stCount; i++)
         {
-            if (!reader.TryBeginRead(6)) return;
+            if (!reader.TryBeginRead(8)) return;
             reader.ReadValueSafe(out ushort enemyId);
             reader.ReadValueSafe(out byte stateByte);
             reader.ReadValueSafe(out ushort curHp);
+            reader.ReadValueSafe(out ushort maxHp);
             reader.ReadValueSafe(out byte slowByte);
 
             if (s_handlesById.TryGetValue(enemyId, out var handle) && handle != null)
@@ -938,7 +964,7 @@ public class EnemySyncManager : MonoBehaviour
                 }
                 if (handle.CachedTakeDamage != null)
                 {
-                    handle.CachedTakeDamage.ApplyLightweightHpClient(curHp);
+                    handle.CachedTakeDamage.ApplyLightweightHpClient(curHp, maxHp);
                 }
             }
         }

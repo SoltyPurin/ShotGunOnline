@@ -63,7 +63,11 @@ public class EnemyTakeDamage : NetworkBehaviour
     {
         if (IsLightweightMode)
         {
-            _localEnemyHp = hp;
+            if (!Mathf.Approximately(_localEnemyHp, hp))
+            {
+                _localEnemyHp = hp;
+                LightweightHandle.MarkStateDirty();
+            }
         }
         else
         {
@@ -75,7 +79,11 @@ public class EnemyTakeDamage : NetworkBehaviour
     {
         if (IsLightweightMode)
         {
-            _localMaxHp = hp;
+            if (!Mathf.Approximately(_localMaxHp, hp))
+            {
+                _localMaxHp = hp;
+                LightweightHandle.MarkStateDirty();
+            }
         }
         else
         {
@@ -85,18 +93,26 @@ public class EnemyTakeDamage : NetworkBehaviour
 
     internal void InitializeLightweightClientHp(float maxHp)
     {
-        _localMaxHp = maxHp;
-        _localEnemyHp = maxHp;
+        _localMaxHp = Mathf.Max(1f, maxHp);
+        _localEnemyHp = _localMaxHp;
         if (_hpUI != null)
         {
-            _hpUI.Initialize(maxHp);
-            _hpUI.UpdateHP(maxHp);
+            _hpUI.Initialize(_localMaxHp);
+            _hpUI.UpdateHP(_localEnemyHp);
         }
     }
 
-    internal void ApplyLightweightHpClient(float curHp)
+    internal void ApplyLightweightHpClient(float curHp, float maxHp = 0f)
     {
-        if (curHp > _localMaxHp)
+        if (maxHp > 0f && !Mathf.Approximately(maxHp, _localMaxHp))
+        {
+            _localMaxHp = maxHp;
+            if (_hpUI != null)
+            {
+                _hpUI.Initialize(_localMaxHp);
+            }
+        }
+        else if (curHp > _localMaxHp)
         {
             _localMaxHp = curHp;
             if (_hpUI != null)
@@ -120,7 +136,16 @@ public class EnemyTakeDamage : NetworkBehaviour
         RecalculateScaledMaxHpServer(resetCurrentHp: true);
         if (_hpUI != null)
         {
-            _hpUI.Initialize(CurrentMaxHpValue);
+            if (IsLightweightMode && !HasServerAuthority)
+            {
+                // クライアント側軽量敵はサーバーから同期された MaxHP / HP を優先表示する
+                _hpUI.Initialize(_localMaxHp);
+                _hpUI.UpdateHP(_localEnemyHp);
+            }
+            else
+            {
+                _hpUI.Initialize(CurrentMaxHpValue);
+            }
         }
     }
 
