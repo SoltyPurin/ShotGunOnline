@@ -65,6 +65,25 @@ public class LobbyPartyHudEntryUI : MonoBehaviour
         }
     }
 
+    public void RefreshDirect(string playerName, int skinId, bool isReady)
+    {
+        ApplyPortraitSprite(skinId);
+
+        if (_playerNameText != null)
+        {
+            _playerNameText.text = string.IsNullOrWhiteSpace(playerName) ? "Player" : playerName;
+        }
+
+        if (isReady)
+        {
+            ApplyStatusVisual("準備完了", _readyColor);
+        }
+        else
+        {
+            ApplyStatusVisual("準備中", _waitingColor);
+        }
+    }
+
     private void ApplyPortraitSprite(int skinId)
     {
         if (_portraitImage == null) return;

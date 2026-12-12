@@ -119,11 +119,11 @@ public class DirectConnectionHandler
 
         if (!nm.StartServer())
         {
-            Debug.LogError($"[DirectConn] NetworkManager.StartServer() に失敗しました (listen={safeListen}:{port}, proto={(useWebSockets ? "WS" : "UDP")})。");
+            ServerConsoleLog.Error($"NetworkManager.StartServer() failed (listen={safeListen}:{port}, proto={(useWebSockets ? "WS" : "UDP")}).");
             return false;
         }
 
-        Debug.Log($"[DirectConn] Dedicated Server を起動しました ({safeListen}:{port}, Proto={(useWebSockets ? "WS/TCP" : "UDP")}, TickRate={nm.NetworkConfig.TickRate}Hz)。");
+        ServerConsoleLog.Info($"Dedicated Server bound on {safeListen}:{port} (proto={(useWebSockets ? "WS/TCP" : "UDP")}, {nm.NetworkConfig.TickRate}Hz)");
         return true;
     }
 

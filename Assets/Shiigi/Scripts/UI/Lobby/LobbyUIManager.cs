@@ -120,6 +120,7 @@ public class LobbyUIManager : MonoBehaviour
         LobbyViewBase.OnActiveViewStackChanged += RefreshHudVisuals;
         PlayerProfileStore.OnProfileChanged += HandlePlayerProfileChanged;
         PlayerSkinSync.OnLocalPlayerSkinChanged += HandleLocalPlayerSkinChanged;
+        DirectLobbyReadySync.OnReadyStateChanged += HandleDirectReadyStateChanged;
 
         if (_createRoomDialogUI != null) _createRoomDialogUI.gameObject.SetActive(false);
         if (_confirmDialogUI != null) _confirmDialogUI.gameObject.SetActive(false);
@@ -151,7 +152,15 @@ public class LobbyUIManager : MonoBehaviour
 
         _isMenuOpen = _startWithMenuOpen;
         _isHamburgerOpen = false;
-        TransitionTo(LobbyUIState.Discover, immediate: true);
+        if (DirectLobbyReadySync.IsDirectReadyActive)
+        {
+            TransitionTo(LobbyUIState.InRoom, immediate: true);
+            UpdateRoomUI();
+        }
+        else
+        {
+            TransitionTo(LobbyUIState.Discover, immediate: true);
+        }
     }
 
     private void OnDestroy()
@@ -196,6 +205,7 @@ public class LobbyUIManager : MonoBehaviour
         LobbyViewBase.OnActiveViewStackChanged -= RefreshHudVisuals;
         PlayerProfileStore.OnProfileChanged -= HandlePlayerProfileChanged;
         PlayerSkinSync.OnLocalPlayerSkinChanged -= HandleLocalPlayerSkinChanged;
+        DirectLobbyReadySync.OnReadyStateChanged -= HandleDirectReadyStateChanged;
     }
 
     private void Update()
@@ -288,7 +298,9 @@ public class LobbyUIManager : MonoBehaviour
                     HandleRefreshRoomListRequested();
                     return;
                 }
-                if (_currentState == LobbyUIState.InRoom && _sessionService?.CurrentSession != null && !_sessionService.CurrentSession.IsHost)
+                if (_currentState == LobbyUIState.InRoom &&
+                    ((_sessionService?.CurrentSession != null && !_sessionService.CurrentSession.IsHost) ||
+                     DirectLobbyReadySync.IsDirectReadyActive))
                 {
                     UISound.Play(UISoundType.Enter);
                     HandleToggleReadyRequested();
@@ -800,10 +812,35 @@ public class LobbyUIManager : MonoBehaviour
     {
         _isMenuOpen = false;
         _isHamburgerOpen = false;
+        if (DirectLobbyReadySync.IsDirectReadyActive)
+        {
+            TransitionTo(LobbyUIState.InRoom, immediate: true);
+            UpdateRoomUI();
+            return;
+        }
         if (_discoverUI != null) _discoverUI.SetVisible(false);
         if (_roomUI != null) _roomUI.SetVisibleInstant(false);
         SyncMovementInputBlock();
         RefreshHudVisuals();
+    }
+
+    private void HandleDirectReadyStateChanged()
+    {
+        if (this == null) return;
+
+        if (DirectLobbyReadySync.IsDirectReadyActive)
+        {
+            if (_currentState != LobbyUIState.InRoom && _currentState != LobbyUIState.Connecting)
+            {
+                TransitionTo(LobbyUIState.InRoom, immediate: !_isMenuOpen);
+            }
+            UpdateRoomUI();
+        }
+        else if (_currentState == LobbyUIState.InRoom && _sessionService?.CurrentSession == null)
+        {
+            TransitionTo(LobbyUIState.Discover, immediate: !_isMenuOpen);
+            RefreshHudVisuals();
+        }
     }
     private void HandleLeaveRoomRequested() => RunBusyOperationAsync(LeaveRoomCoreAsync).Forget();
     private void HandleToggleReadyRequested() => ToggleReadyStateAsync().Forget();
@@ -933,11 +970,13 @@ public class LobbyUIManager : MonoBehaviour
 
     private async UniTask LeaveRoomCoreAsync()
     {
-        if (_sessionService == null) return;
+        bool isDirectRoom = _sessionService?.CurrentSession == null && DirectLobbyReadySync.IsDirectReadyActive;
+        if (!isDirectRoom && _sessionService == null) return;
 
         if (_confirmDialogUI != null)
         {
-            bool confirmed = await _confirmDialogUI.ShowAsync("退出しますか？");
+            string confirmMsg = isDirectRoom ? "サーバーから退出しますか？" : "退出しますか？";
+            bool confirmed = await _confirmDialogUI.ShowAsync(confirmMsg);
             if (this == null) return;
 
             if (!confirmed)
@@ -945,6 +984,26 @@ public class LobbyUIManager : MonoBehaviour
                 FocusCurrentViewDefaultElementDelayed().Forget();
                 return;
             }
+        }
+
+        if (isDirectRoom)
+        {
+            TransitionTo(LobbyUIState.Connecting);
+            try
+            {
+                if (_sessionManager != null)
+                {
+                    await _sessionManager.DisconnectAndCleanupAsync();
+                }
+            }
+            finally
+            {
+                if (this != null)
+                {
+                    TransitionTo(LobbyUIState.Discover);
+                }
+            }
+            return;
         }
 
         bool leftSuccessfully = false;
@@ -974,9 +1033,22 @@ public class LobbyUIManager : MonoBehaviour
 
     private void UpdateRoomUI()
     {
-        if (_currentState == LobbyUIState.InRoom && _sessionService?.CurrentSession != null)
+        if (_currentState == LobbyUIState.InRoom)
         {
-            _roomUI?.Refresh(_sessionService.CurrentSession);
+            if (_sessionService?.CurrentSession != null)
+            {
+                _roomUI?.Refresh(_sessionService.CurrentSession);
+            }
+            else if (DirectLobbyReadySync.IsDirectReadyActive)
+            {
+                _roomUI?.RefreshDirect(
+                    DirectLobbyReadySync.RoomName,
+                    DirectLobbyReadySync.MaxPlayers,
+                    DirectLobbyReadySync.GameModeId,
+                    DirectLobbyReadySync.Members,
+                    DirectLobbyReadySync.IsLocalReady,
+                    DirectLobbyReadySync.CountdownSeconds);
+            }
         }
         RefreshHudVisuals();
     }
@@ -986,6 +1058,11 @@ public class LobbyUIManager : MonoBehaviour
         if (_isUpdatingReady || _isBusyOperation || _isStartingGame) return;
 
         var session = _sessionService?.CurrentSession;
+        if (session == null && DirectLobbyReadySync.IsDirectReadyActive)
+        {
+            DirectLobbyReadySync.ToggleLocalReadyClient();
+            return;
+        }
         if (session?.CurrentPlayer == null) return;
 
         _isUpdatingReady = true;

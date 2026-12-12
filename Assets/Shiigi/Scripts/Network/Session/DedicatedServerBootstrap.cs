@@ -42,12 +42,15 @@ public class DedicatedServerBootstrap : MonoBehaviour
     private static DedicatedServerBootstrap s_instance;
 
     private LaunchMode _launchMode = LaunchMode.None;
+    private string _serverName = "SuperShotGun Server";
+    private string _configPath = null;
     private string _address = DirectConnectionHandler.DefaultConnectAddress;
     private ushort _port = DirectConnectionHandler.DefaultPort;
     private bool _useWebSockets = false;
     private string _gameModeId = null;
     private string _targetSceneName = null;
     private string _lobbySceneName = DefaultLobbySceneName;
+    private int _maxPlayers = 8;
     private int _minPlayersToStart = 1;
     private bool _autoStartOnConnect = false;
     private float _readyCountdownSeconds = 3.0f;
@@ -79,8 +82,55 @@ public class DedicatedServerBootstrap : MonoBehaviour
 
     private void Start()
     {
-        ParseArguments(Environment.GetCommandLineArgs());
+        string[] args = Environment.GetCommandLineArgs();
+        if (_launchMode == LaunchMode.DedicatedServer)
+        {
+            ServerConsoleLog.InitializeForDedicatedServer();
+            string customConfigPath = FindArgumentValue(args, "-config");
+            LoadConfigFile(customConfigPath);
+        }
+        ParseArguments(args);
         RunBootstrapAsync().Forget();
+    }
+
+    private static string FindArgumentValue(string[] args, string flag)
+    {
+        if (args == null) return null;
+        for (int i = 0; i < args.Length - 1; i++)
+        {
+            if (string.Equals(args[i], flag, StringComparison.OrdinalIgnoreCase))
+            {
+                return args[i + 1];
+            }
+        }
+        return null;
+    }
+
+    private void LoadConfigFile(string customPath)
+    {
+        var cfg = DedicatedServerConfig.LoadOrCreate(customPath, out string resolvedPath, out bool createdNew);
+        _configPath = resolvedPath;
+        _serverName = cfg.ServerName;
+        _address = cfg.BindAddress;
+        _port = cfg.Port;
+        _useWebSockets = cfg.UseWebSockets;
+        _gameModeId = cfg.GameModeId;
+        _targetSceneName = string.IsNullOrWhiteSpace(cfg.TargetSceneName) ? null : cfg.TargetSceneName;
+        _lobbySceneName = string.IsNullOrWhiteSpace(cfg.LobbySceneName) ? DefaultLobbySceneName : cfg.LobbySceneName;
+        _maxPlayers = cfg.MaxPlayers;
+        _minPlayersToStart = cfg.MinPlayersToStart;
+        _readyCountdownSeconds = cfg.ReadyCountdownSeconds;
+        _autoStartOnConnect = cfg.AutoStartOnConnect;
+        _targetFps = cfg.TargetFps;
+
+        if (createdNew)
+        {
+            ServerConsoleLog.Info($"Generated default config: {resolvedPath}");
+        }
+        else
+        {
+            ServerConsoleLog.Info($"Loaded config: {resolvedPath}");
+        }
     }
 
     private void OnDestroy()
@@ -146,9 +196,12 @@ public class DedicatedServerBootstrap : MonoBehaviour
 
     private void ParseArguments(string[] args)
     {
-        _address = _launchMode == LaunchMode.DirectClient
-            ? DirectConnectionHandler.DefaultConnectAddress
-            : DirectConnectionHandler.DefaultListenAddress;
+        if (_launchMode != LaunchMode.DedicatedServer)
+        {
+            _address = _launchMode == LaunchMode.DirectClient
+                ? DirectConnectionHandler.DefaultConnectAddress
+                : DirectConnectionHandler.DefaultListenAddress;
+        }
 
         if (args == null) return;
 
@@ -214,6 +267,15 @@ public class DedicatedServerBootstrap : MonoBehaviour
             {
                 _lobbySceneName = next.Trim();
             }
+            else if (string.Equals(arg, "-name", StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(arg, "-server-name", StringComparison.OrdinalIgnoreCase))
+            {
+                _serverName = next.Trim();
+            }
+            else if (string.Equals(arg, "-max-players", StringComparison.OrdinalIgnoreCase) && int.TryParse(next, out int maxP))
+            {
+                _maxPlayers = Mathf.Clamp(maxP, 1, 16);
+            }
         }
     }
 
@@ -221,9 +283,11 @@ public class DedicatedServerBootstrap : MonoBehaviour
     {
         if (_launchMode == LaunchMode.DedicatedServer)
         {
+            ServerConsoleLog.InitializeForDedicatedServer();
             Application.targetFrameRate = _targetFps;
             Application.runInBackground = true;
             QualitySettings.vSyncCount = 0;
+            ServerConsoleLog.Info($"Starting Dedicated Server (port={_port}, proto={(_useWebSockets ? "WS/TCP" : "UDP")}, mode={_gameModeId ?? "Default"}, minPlayers={_minPlayersToStart})");
         }
 
         // NetworkManager / MultiplayerSessionManager が現在シーンに無い場合は待機シーン（ロビー）を読み込む
@@ -231,7 +295,7 @@ public class DedicatedServerBootstrap : MonoBehaviour
         {
             if (SceneManager.GetActiveScene().name != _lobbySceneName && Application.CanStreamedLevelBeLoaded(_lobbySceneName))
             {
-                Debug.Log($"[DedicatedBootstrap] NetworkManager 準備のためシーン '{_lobbySceneName}' を読み込みます。");
+                ServerConsoleLog.Info($"Loading lobby scene '{_lobbySceneName}'...");
                 SceneManager.LoadScene(_lobbySceneName);
                 await UniTask.DelayFrame(3);
             }
@@ -248,7 +312,7 @@ public class DedicatedServerBootstrap : MonoBehaviour
         IDirectConnectionService directService = MultiplayerSessionManager.Instance;
         if (directService == null)
         {
-            Debug.LogError("[DedicatedBootstrap] MultiplayerSessionManager.Instance が見つからないため起動を中断しました。");
+            ServerConsoleLog.Error("MultiplayerSessionManager.Instance not found. Server startup aborted.");
             return;
         }
 
@@ -264,13 +328,13 @@ public class DedicatedServerBootstrap : MonoBehaviour
                     if (!_autoStartOnConnect)
                     {
                         BeginReadyWaiting();
-                        Debug.Log($"[DedicatedBootstrap] 待機中: {_minPlayersToStart}人以上接続＆全員準備完了で {_readyCountdownSeconds:F0}秒後に自動開始 (Proto={(_useWebSockets ? "WS/TCP" : "UDP")}, Mode={_gameModeId ?? "Default"})");
+                        ServerConsoleLog.Info($"Listening on {_address}:{_port} ({(_useWebSockets ? "WS/TCP" : "UDP")}). Waiting for >= {_minPlayersToStart} player(s) to Ready (countdown {_readyCountdownSeconds:F0}s).");
                     }
                     else
                     {
-                        Debug.Log($"[DedicatedBootstrap] 待機中(即開始モード): {_minPlayersToStart}人接続で自動開始 (Proto={(_useWebSockets ? "WS/TCP" : "UDP")}, Mode={_gameModeId ?? "Default"})");
+                        ServerConsoleLog.Info($"Listening on {_address}:{_port} ({(_useWebSockets ? "WS/TCP" : "UDP")}). Auto-start when >= {_minPlayersToStart} player(s) join.");
                     }
-                    Debug.Log("[DedicatedBootstrap] コンソールコマンド有効: help / status / start [Survival|Standard] / lobby / kick <id> / stop");
+                    ServerConsoleLog.Info("Commands: help | status | start [Survival|Standard] | lobby | kick <id> | stop");
                 }
                 break;
 
@@ -285,7 +349,14 @@ public class DedicatedServerBootstrap : MonoBehaviour
 
         if (!started)
         {
-            Debug.LogError($"[DedicatedBootstrap] 自動起動に失敗しました (Mode={_launchMode}, Endpoint={_address}:{_port})。");
+            ServerConsoleLog.Error($"Failed to start (mode={_launchMode}, endpoint={_address}:{_port}). Port may already be in use.");
+            if (_launchMode == LaunchMode.DedicatedServer)
+            {
+                await UniTask.Delay(TimeSpan.FromSeconds(0.2f), ignoreTimeScale: true);
+#if !UNITY_EDITOR
+                Application.Quit(1);
+#endif
+            }
         }
     }
 
@@ -309,16 +380,22 @@ public class DedicatedServerBootstrap : MonoBehaviour
 
     private void BeginReadyWaiting()
     {
-        DirectLobbyReadySync.BeginServerReadyWaiting(_minPlayersToStart, _readyCountdownSeconds, () =>
-        {
-            if (_matchStarted || _isShuttingDown) return;
-            _matchStarted = true;
-            var msm = MultiplayerSessionManager.Instance;
-            if (msm != null)
+        DirectLobbyReadySync.BeginServerReadyWaiting(
+            _minPlayersToStart,
+            _readyCountdownSeconds,
+            () =>
             {
-                msm.StartDirectGameScene(_gameModeId, _targetSceneName);
-            }
-        });
+                if (_matchStarted || _isShuttingDown) return;
+                _matchStarted = true;
+                var msm = MultiplayerSessionManager.Instance;
+                if (msm != null)
+                {
+                    msm.StartDirectGameScene(_gameModeId, _targetSceneName);
+                }
+            },
+            gameModeId: _gameModeId,
+            maxPlayers: _maxPlayers,
+            roomName: string.IsNullOrWhiteSpace(_serverName) ? $"Dedicated Server ({_port})" : _serverName);
     }
 
     private void HandleClientConnected(ulong clientId)
@@ -329,7 +406,7 @@ public class DedicatedServerBootstrap : MonoBehaviour
         if (nm == null || !nm.IsServer) return;
 
         int connectedCount = nm.ConnectedClientsList.Count;
-        Debug.Log($"[DedicatedBootstrap] クライアント接続 (ClientId={clientId}, 現在={connectedCount}/{_minPlayersToStart}人)");
+        ServerConsoleLog.Info($"Player joined: ClientId={clientId} ({connectedCount} online)");
 
         if (_autoStartOnConnect && connectedCount >= _minPlayersToStart)
         {
@@ -355,15 +432,19 @@ public class DedicatedServerBootstrap : MonoBehaviour
             return;
         }
 
-        Debug.Log($"[DedicatedBootstrap] マッチを開始します (Mode={_gameModeId ?? "Default"}, Scene={_targetSceneName ?? "ModeDefault"})。");
+        ServerConsoleLog.Info($"Starting match (mode={_gameModeId ?? "Default"}, scene={_targetSceneName ?? "ModeDefault"})");
         msm.StartDirectGameScene(_gameModeId, _targetSceneName);
     }
 
     private void HandleClientDisconnected(ulong clientId)
     {
-        if (_launchMode != LaunchMode.DedicatedServer || !_matchStarted || _isResettingToLobby) return;
+        if (_launchMode != LaunchMode.DedicatedServer) return;
 
         var nm = NetworkManager.Singleton;
+        int remaining = nm != null ? Mathf.Max(0, nm.ConnectedClientsList.Count - 1) : 0;
+        ServerConsoleLog.Info($"Player left: ClientId={clientId} ({remaining} online)");
+
+        if (!_matchStarted || _isResettingToLobby) return;
         if (nm == null || !nm.IsServer) return;
 
         // 全クライアントが切断したら待機シーンへ戻し、サーバープロセスを再利用可能にする
@@ -386,7 +467,7 @@ public class DedicatedServerBootstrap : MonoBehaviour
                 SceneManager.GetActiveScene().name != _lobbySceneName &&
                 nm.SceneManager != null)
             {
-                Debug.Log($"[DedicatedBootstrap] 全クライアント退出のため待機シーン '{_lobbySceneName}' へ復帰します。");
+                ServerConsoleLog.Info($"All players disconnected. Returning to lobby '{_lobbySceneName}'.");
                 nm.SceneManager.LoadScene(_lobbySceneName, LoadSceneMode.Single);
             }
             if (!_autoStartOnConnect)
@@ -484,18 +565,35 @@ public class DedicatedServerBootstrap : MonoBehaviour
         {
             case "help":
             case "?":
-                Debug.Log(
-                    "[ServerCmd] 使用可能なコマンド:\n" +
-                    "  status                  : 接続人数・クライアント一覧・シーン・軽量敵数を表示\n" +
-                    "  start [Survival|Standard] : 指定モードで即座にマッチ開始\n" +
-                    "  lobby                   : 待機シーンへ復帰\n" +
-                    "  kick <clientId>         : 指定クライアントを切断\n" +
-                    "  stop / quit / exit      : 全クライアントへ切断通知して安全終了");
+                ServerConsoleLog.Info("Commands:");
+                ServerConsoleLog.Info("  status                    - Show port, scene, players, ready count, LwEnemy");
+                ServerConsoleLog.Info("  reload                    - Reload server.cfg (mode/countdown/name/min-players)");
+                ServerConsoleLog.Info("  start [Survival|Standard] - Start match immediately");
+                ServerConsoleLog.Info("  lobby                     - Return all players to lobby scene");
+                ServerConsoleLog.Info("  kick <clientId>           - Disconnect a player");
+                ServerConsoleLog.Info("  stop / quit / exit        - Gracefully shut down server");
                 break;
 
             case "status":
                 PrintServerStatus();
                 break;
+
+            case "reload":
+            {
+                ushort prevPort = _port;
+                bool prevWs = _useWebSockets;
+                LoadConfigFile(_configPath);
+                Application.targetFrameRate = _targetFps;
+                if (_port != prevPort || _useWebSockets != prevWs)
+                {
+                    ServerConsoleLog.Warn("Note: server-port and protocol changes require a server restart.");
+                }
+                if (!_matchStarted && !_autoStartOnConnect)
+                {
+                    BeginReadyWaiting();
+                }
+                break;
+            }
 
             case "start":
             {
@@ -503,12 +601,12 @@ public class DedicatedServerBootstrap : MonoBehaviour
                 var msm = MultiplayerSessionManager.Instance;
                 if (msm == null)
                 {
-                    Debug.LogWarning("[ServerCmd] MultiplayerSessionManager が見つかりません。");
+                    ServerConsoleLog.Warn("MultiplayerSessionManager not found.");
                     return;
                 }
                 _matchStarted = true;
                 DirectLobbyReadySync.StopServerReadyWaiting();
-                Debug.Log($"[ServerCmd] マッチを手動開始します (Mode={mode ?? "Default"})。");
+                ServerConsoleLog.Info($"Starting match manually (mode={mode ?? "Default"})");
                 msm.StartDirectGameScene(mode, _targetSceneName);
                 break;
             }
@@ -519,7 +617,7 @@ public class DedicatedServerBootstrap : MonoBehaviour
                 if (nm != null && nm.IsServer && nm.SceneManager != null && !string.IsNullOrEmpty(_lobbySceneName))
                 {
                     _matchStarted = false;
-                    Debug.Log($"[ServerCmd] 待機シーン '{_lobbySceneName}' へ遷移します。");
+                    ServerConsoleLog.Info($"Returning to lobby '{_lobbySceneName}'.");
                     nm.SceneManager.LoadScene(_lobbySceneName, LoadSceneMode.Single);
                     if (!_autoStartOnConnect)
                     {
@@ -533,23 +631,23 @@ public class DedicatedServerBootstrap : MonoBehaviour
             {
                 if (parts.Length < 2 || !ulong.TryParse(parts[1], out ulong targetId))
                 {
-                    Debug.LogWarning("[ServerCmd] 使い方: kick <clientId>");
+                    ServerConsoleLog.Warn("Usage: kick <clientId>");
                     return;
                 }
                 var nm = NetworkManager.Singleton;
                 if (nm == null || !nm.IsServer)
                 {
-                    Debug.LogWarning("[ServerCmd] サーバーが稼働していません。");
+                    ServerConsoleLog.Warn("Server is not running.");
                     return;
                 }
                 if (nm.ConnectedClients.ContainsKey(targetId))
                 {
                     nm.DisconnectClient(targetId, "Kicked by server admin.");
-                    Debug.Log($"[ServerCmd] ClientId={targetId} を切断しました。");
+                    ServerConsoleLog.Info($"Kicked ClientId={targetId}");
                 }
                 else
                 {
-                    Debug.LogWarning($"[ServerCmd] ClientId={targetId} は接続されていません。");
+                    ServerConsoleLog.Warn($"ClientId={targetId} is not connected.");
                 }
                 break;
             }
@@ -561,7 +659,7 @@ public class DedicatedServerBootstrap : MonoBehaviour
                 break;
 
             default:
-                Debug.LogWarning($"[ServerCmd] 不明なコマンド: '{rawCommand}' ('help' で一覧表示)");
+                ServerConsoleLog.Warn($"Unknown command: '{rawCommand}' (type 'help')");
                 break;
         }
     }
@@ -572,13 +670,13 @@ public class DedicatedServerBootstrap : MonoBehaviour
         string sceneName = SceneManager.GetActiveScene().name;
         if (nm == null || !nm.IsListening)
         {
-            Debug.Log($"[ServerCmd] Status: NotListening | Scene={sceneName}");
+            ServerConsoleLog.Info($"Status: NotListening | Scene={sceneName}");
             return;
         }
 
         var sb = new StringBuilder();
         var clients = nm.ConnectedClientsList;
-        sb.Append($"[ServerCmd] Status: Listening (:{_port}) | Scene={sceneName} | Clients={clients.Count} | Ready={DirectLobbyReadySync.GetServerReadySummary()} | LwEnemy={EnemySyncManager.ActiveLightweightEnemyCount}");
+        sb.Append($"Status: Listening (:{_port} {(_useWebSockets ? "WS" : "UDP")}) | Scene={sceneName} | Clients={clients.Count} | Ready={DirectLobbyReadySync.GetServerReadySummary()} | LwEnemy={EnemySyncManager.ActiveLightweightEnemyCount}");
         if (clients.Count > 0)
         {
             sb.Append(" | IDs=[");
@@ -589,7 +687,7 @@ public class DedicatedServerBootstrap : MonoBehaviour
             }
             sb.Append(']');
         }
-        Debug.Log(sb.ToString());
+        ServerConsoleLog.Info(sb.ToString());
     }
 
     private async UniTaskVoid GracefulShutdownAsync()
@@ -597,7 +695,7 @@ public class DedicatedServerBootstrap : MonoBehaviour
         if (_isShuttingDown) return;
         _isShuttingDown = true;
 
-        Debug.Log("[ServerCmd] 専用サーバーを安全に停止しています...");
+        ServerConsoleLog.Info("Stopping server...");
         StopConsoleReader();
         UnsubscribeServerEvents();
 
@@ -612,10 +710,10 @@ public class DedicatedServerBootstrap : MonoBehaviour
         }
         catch (Exception ex)
         {
-            Debug.LogWarning($"[ServerCmd] Shutdown 時の警告: {ex.Message}");
+            ServerConsoleLog.Warn($"Shutdown warning: {ex.Message}");
         }
 
-        Debug.Log("[ServerCmd] 終了します。");
+        ServerConsoleLog.Info("Server stopped.");
 #if UNITY_EDITOR
         UnityEditor.EditorApplication.isPlaying = false;
 #else

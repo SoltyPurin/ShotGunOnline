@@ -121,14 +121,31 @@ public sealed class LobbyHudPresenter : IDisposable
 
         if (_partyHudUI != null)
         {
-            bool showPartyHud =
+            bool canShowHud =
                 currentState == LobbyUIState.InRoom &&
-                currentSession != null &&
                 !isMenuOpen &&
                 !isHamburgerOpen &&
                 !isEditingPlayerName &&
                 !LobbyViewBase.IsModalOpen;
-            _partyHudUI.Refresh(showPartyHud, currentSession);
+
+            if (currentSession != null)
+            {
+                _partyHudUI.Refresh(canShowHud, currentSession);
+            }
+            else if (DirectLobbyReadySync.IsDirectReadyActive)
+            {
+                _partyHudUI.RefreshDirect(
+                    canShowHud,
+                    DirectLobbyReadySync.RoomName,
+                    DirectLobbyReadySync.MaxPlayers,
+                    DirectLobbyReadySync.Members,
+                    DirectLobbyReadySync.IsLocalReady,
+                    DirectLobbyReadySync.CountdownSeconds);
+            }
+            else
+            {
+                _partyHudUI.Refresh(false, null);
+            }
         }
     }
 
@@ -140,16 +157,24 @@ public sealed class LobbyHudPresenter : IDisposable
     {
         bool canShow = currentState != LobbyUIState.Connecting;
         bool canInteract = canShow && !LobbyViewBase.IsModalOpen && !isEditingPlayerName;
-        bool isInRoom = currentState == LobbyUIState.InRoom && currentSession != null;
+        bool isDirectRoom = currentState == LobbyUIState.InRoom && currentSession == null && DirectLobbyReadySync.IsDirectReadyActive;
+        bool isInRoom = currentState == LobbyUIState.InRoom && (currentSession != null || isDirectRoom);
+
+        int playerCount = currentSession != null
+            ? currentSession.Players.Count
+            : (isDirectRoom ? DirectLobbyReadySync.TotalCount : 0);
+        int maxPlayers = currentSession != null
+            ? currentSession.MaxPlayers
+            : (isDirectRoom ? DirectLobbyReadySync.MaxPlayers : 0);
 
         if (_hamburgerMenuUI != null)
         {
             _hamburgerMenuUI.SetInteractable(canInteract);
             _hamburgerMenuUI.RefreshState(
-                isOnline,
+                isOnline || isDirectRoom,
                 isInRoom,
-                currentSession != null ? currentSession.Players.Count : 0,
-                currentSession != null ? currentSession.MaxPlayers : 0,
+                playerCount,
+                maxPlayers,
                 isInRoom ? PlayerSkinSync.LocalPlayerSkinId : 0);
         }
 
@@ -175,25 +200,28 @@ public sealed class LobbyHudPresenter : IDisposable
         ISession session)
     {
         bool isAnyMenuOpen = isHamburgerOpen || isMenuOpen;
-        bool hasRoomCount = state == LobbyUIState.InRoom && session != null;
+        bool isDirectRoom = state == LobbyUIState.InRoom && session == null && DirectLobbyReadySync.IsDirectReadyActive;
+        bool hasRoomCount = state == LobbyUIState.InRoom && (session != null || isDirectRoom);
+        int count = session != null ? session.Players.Count : (isDirectRoom ? DirectLobbyReadySync.TotalCount : 0);
+        int max = session != null ? session.MaxPlayers : (isDirectRoom ? DirectLobbyReadySync.MaxPlayers : 0);
 
         if (hasCustomIcons)
         {
             if (isAnyMenuOpen) return "ステージへ戻る";
-            return hasRoomCount ? $"メニュー ({session.Players.Count}/{session.MaxPlayers})" : "メニュー";
+            return hasRoomCount ? $"メニュー ({count}/{max})" : "メニュー";
         }
 
         if (hasHamburgerMenu)
         {
             if (isAnyMenuOpen) return "× ステージへ戻る [Tab / Esc / Option]";
             return hasRoomCount
-                ? $"≡ メニュー ({session.Players.Count}/{session.MaxPlayers}) [Tab / Esc / Option]"
+                ? $"≡ メニュー ({count}/{max}) [Tab / Esc / Option]"
                 : "≡ メニュー [Tab / Esc / Option]";
         }
 
         if (isMenuOpen) return "× ステージへ戻る [Tab / Esc / Option]";
         return hasRoomCount
-            ? $"ルームメニュー ({session.Players.Count}/{session.MaxPlayers}) [Tab / Esc / Option]"
+            ? $"ルームメニュー ({count}/{max}) [Tab / Esc / Option]"
             : "マッチングメニューを開く [Tab / Esc / Option]";
     }
 
