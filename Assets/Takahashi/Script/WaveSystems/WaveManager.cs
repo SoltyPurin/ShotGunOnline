@@ -259,6 +259,11 @@ public class WaveManager : Unity.Netcode.NetworkBehaviour
 
         if (NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening && IsServer)
         {
+            // Dedicated Server (IsServer && !IsClient) では ClientRpc が自端末で実行されないため、サーバー側も直接次ステージをロードする
+            if (!IsClient)
+            {
+                LoadStageLocal(stageIndex);
+            }
             LoadStageClientRpc(stageIndex);
         }
         else
@@ -463,6 +468,10 @@ public class WaveManager : Unity.Netcode.NetworkBehaviour
             return;
         }
 
+        // Dedicated Server（IsServer && !IsClient）では ClientRpc がサーバー自身へ実行されないため、
+        // サーバー側で確実にウェーブ監視フラグを有効化する
+        _startWave = true;
+
         if (UsesStageSequence)
         {
             EnsureStageLoaded(index);
@@ -657,7 +666,10 @@ public class WaveManager : Unity.Netcode.NetworkBehaviour
             {
                 Destroy(eBullet);
             }
-            _uiManager.SetEnemyCounter(0);
+            if (_uiManager != null)
+            {
+                _uiManager.SetEnemyCounter(0);
+            }
             NextWave();
         }
     }
@@ -801,6 +813,15 @@ public class WaveManager : Unity.Netcode.NetworkBehaviour
         if (ScoreData._scoreData != null)
         {
             ScoreData._scoreData.AddDamageCount();
+        }
+        // Dedicated Server では ClientRpc が自端末で実行されないため、サーバー側タイマーにもペナルティを反映する
+        if (IsServer && !IsClient)
+        {
+            EnemyCountAndCreateTime timer = FindAnyObjectByType<EnemyCountAndCreateTime>();
+            if (timer != null)
+            {
+                timer.TakeDamage();
+            }
         }
         ApplyDamagePenaltyClientRpc();
     }
