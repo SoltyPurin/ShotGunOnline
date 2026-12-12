@@ -102,6 +102,14 @@ public class NetworkDebugOverlay : MonoBehaviour
     private float _nextDiagLogTime = 0f;
     private float _maxFrameDeltaMsSinceLastDiag = 0f;
 
+    // Direct / Dedicated デバッグ接続パネル状態（[F3] Full 画面内）
+    private bool _showDirectPanel = false;
+    private string _directIpInput = DirectConnectionHandler.DefaultConnectAddress;
+    private string _directPortInput = "7777";
+    private bool _directUseWebSockets = false;
+    private string _directStatusText = string.Empty;
+    private DirectConnectionHandler _fallbackDirectHandler;
+
     // GUI スタイルキャッシュ（動的生成テクスチャはOnDestroyで破棄）
     private GUIStyle _boxStyle;
     private GUIStyle _labelStyle;
@@ -825,8 +833,11 @@ public class NetworkDebugOverlay : MonoBehaviour
 
     private void DrawFullOverlay(NetworkManager netManager, bool isListening, bool isHost, bool isServer, bool isClient, ulong transportRtt, float appRtt, float loss, float? utpLossVal, float scale)
     {
-        float width = 300f * scale;
-        float height = isHost ? 260f * scale : 230f * scale;
+        float width = 310f * scale;
+        float baseHeight = isHost || isServer ? 275f : 245f;
+        float directHeight = _showDirectPanel ? 128f : 28f;
+        float readyHeight = DirectLobbyReadySync.IsDirectReadyActive ? 48f : 0f;
+        float height = (baseHeight + directHeight + readyHeight) * scale;
         var rect = CalculateRect(width, height);
 
         GUILayout.BeginArea(rect, _boxStyle);
@@ -853,6 +864,7 @@ public class NetworkDebugOverlay : MonoBehaviour
         if (!isListening)
         {
             GUILayout.Label("<color=#888888>NetworkManager is not listening.</color>", _labelStyle);
+            DrawDirectConnectionSection(netManager, isListening, isHost, isServer, scale);
             GUILayout.EndArea();
             return;
         }
@@ -874,9 +886,23 @@ public class NetworkDebugOverlay : MonoBehaviour
             {
                 GUILayout.Label($"  (UTP Transport Loss: {utpLossVal.Value:F1}%)", _labelStyle);
             }
+
+            if (DirectLobbyReadySync.IsDirectReadyActive)
+            {
+                GUILayout.Space(4 * scale);
+                string countdownStr = DirectLobbyReadySync.CountdownSeconds >= 0f
+                    ? $" | <color=#FFEB3B><b>開始まで {DirectLobbyReadySync.CountdownSeconds:F1}s</b></color>"
+                    : "";
+                GUILayout.Label($"Direct Ready: <b>{DirectLobbyReadySync.ReadyCount}/{DirectLobbyReadySync.TotalCount}</b>{countdownStr}", _labelStyle);
+                string readyBtnLabel = DirectLobbyReadySync.IsLocalReady ? "準備完了を解除" : "準備完了 (Ready)";
+                if (GUILayout.Button(readyBtnLabel, _buttonStyle, GUILayout.Height(20 * scale)))
+                {
+                    DirectLobbyReadySync.ToggleLocalReadyClient();
+                }
+            }
         }
-        // ホスト時のクライアント接続一覧
-        else if (isHost)
+        // ホスト / 専用サーバー時のクライアント接続一覧
+        else if (isHost || isServer)
         {
             GUILayout.Space(4 * scale);
             var clients = netManager.ConnectedClientsList;
@@ -886,7 +912,7 @@ public class NetworkDebugOverlay : MonoBehaviour
             for (int i = 0; i < clients.Count; i++)
             {
                 var client = clients[i];
-                if (client.ClientId == netManager.LocalClientId) continue; // ホスト自身はスキップ
+                if (isHost && client.ClientId == netManager.LocalClientId) continue; // ホスト自身はスキップ
 
                 ulong clientRtt = netManager.NetworkConfig?.NetworkTransport != null
                     ? netManager.NetworkConfig.NetworkTransport.GetCurrentRtt(client.ClientId)
@@ -913,7 +939,113 @@ public class NetworkDebugOverlay : MonoBehaviour
             }
         }
 
+        DrawDirectConnectionSection(netManager, isListening, isHost, isServer, scale);
+
         GUILayout.EndArea();
+    }
+
+    private void DrawDirectConnectionSection(NetworkManager netManager, bool isListening, bool isHost, bool isServer, float scale)
+    {
+        GUILayout.Space(4 * scale);
+        string toggleLabel = _showDirectPanel ? "▼ Direct / Dedicated" : "▶ Direct / Dedicated";
+        if (GUILayout.Button(toggleLabel, _buttonStyle, GUILayout.Height(18 * scale)))
+        {
+            _showDirectPanel = !_showDirectPanel;
+        }
+
+        if (!_showDirectPanel) return;
+
+        GUILayout.BeginHorizontal();
+        GUILayout.Label("IP:", _labelStyle, GUILayout.Width(20 * scale));
+        _directIpInput = GUILayout.TextField(_directIpInput, GUILayout.Width(112 * scale));
+        GUILayout.Label(":", _labelStyle, GUILayout.Width(8 * scale));
+        _directPortInput = GUILayout.TextField(_directPortInput, GUILayout.Width(50 * scale));
+        if (GUILayout.Button(_directUseWebSockets ? "WS" : "UDP", _buttonStyle, GUILayout.Width(42 * scale), GUILayout.Height(18 * scale)))
+        {
+            _directUseWebSockets = !_directUseWebSockets;
+        }
+        GUILayout.EndHorizontal();
+
+        if (!ushort.TryParse(_directPortInput, out ushort port) || port == 0)
+        {
+            port = DirectConnectionHandler.DefaultPort;
+        }
+
+        if (!isListening)
+        {
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("Direct Host", _buttonStyle, GUILayout.Height(20 * scale)))
+            {
+                StartDirectFromOverlayAsync(0, _directIpInput, port);
+            }
+            if (GUILayout.Button("Dedicated", _buttonStyle, GUILayout.Height(20 * scale)))
+            {
+                StartDirectFromOverlayAsync(1, _directIpInput, port);
+            }
+            if (GUILayout.Button("Direct Join", _buttonStyle, GUILayout.Height(20 * scale)))
+            {
+                StartDirectFromOverlayAsync(2, _directIpInput, port);
+            }
+            GUILayout.EndHorizontal();
+        }
+        else if (isHost || isServer)
+        {
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("Start Survival", _buttonStyle, GUILayout.Height(20 * scale)))
+            {
+                MultiplayerSessionManager.Instance?.StartDirectGameScene("Survival");
+            }
+            if (GUILayout.Button("Start Wave", _buttonStyle, GUILayout.Height(20 * scale)))
+            {
+                MultiplayerSessionManager.Instance?.StartDirectGameScene(GameModeCatalogSO.DefaultWaveModeId);
+            }
+            if (GUILayout.Button("Stop", _buttonStyle, GUILayout.Width(45 * scale), GUILayout.Height(20 * scale)))
+            {
+                MultiplayerSessionManager.CleanupOrShutdownStatic();
+                _directStatusText = "Stopped";
+            }
+            GUILayout.EndHorizontal();
+        }
+
+        if (!string.IsNullOrEmpty(_directStatusText))
+        {
+            GUILayout.Label($"<color=#AAAAAA>{_directStatusText}</color>", _labelStyle);
+        }
+    }
+
+    private async void StartDirectFromOverlayAsync(int mode, string ip, ushort port)
+    {
+        try
+        {
+            IDirectConnectionService service = MultiplayerSessionManager.Instance;
+            bool ok;
+            string proto = _directUseWebSockets ? "WS" : "UDP";
+            if (service != null)
+            {
+                _directStatusText = mode == 2 ? $"Joining {ip}:{port} ({proto})..." : $"Starting :{port} ({proto})...";
+                ok = mode == 0
+                    ? await service.StartDirectHostAsync(port, useWebSockets: _directUseWebSockets)
+                    : mode == 1
+                        ? await service.StartDedicatedServerAsync(port, useWebSockets: _directUseWebSockets)
+                        : await service.StartDirectClientAsync(ip, port, _directUseWebSockets);
+            }
+            else
+            {
+                _fallbackDirectHandler ??= new DirectConnectionHandler();
+                _directStatusText = mode == 2 ? $"Joining {ip}:{port} ({proto})..." : $"Starting :{port} ({proto})...";
+                ok = mode == 0
+                    ? await _fallbackDirectHandler.StartDirectHostAsync(port, useWebSockets: _directUseWebSockets)
+                    : mode == 1
+                        ? await _fallbackDirectHandler.StartDedicatedServerAsync(port, useWebSockets: _directUseWebSockets)
+                        : await _fallbackDirectHandler.StartDirectClientAsync(ip, port, _directUseWebSockets);
+            }
+
+            _directStatusText = ok ? $"Connected ({ip}:{port} {proto})" : "Connection failed";
+        }
+        catch (Exception ex)
+        {
+            _directStatusText = $"Err: {ex.Message}";
+        }
     }
 
     private Rect CalculateRect(float width, float height)

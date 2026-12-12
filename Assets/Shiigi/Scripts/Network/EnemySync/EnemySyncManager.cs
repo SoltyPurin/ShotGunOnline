@@ -728,9 +728,11 @@ public class EnemySyncManager : MonoBehaviour
     {
         if (nm == null || nm.ConnectedClientsIds == null) return 0;
         int count = 0;
+        bool isHost = nm.IsHost;
         foreach (ulong id in nm.ConnectedClientsIds)
         {
-            if (id != nm.LocalClientId) count++;
+            if (isHost && id == nm.LocalClientId) continue;
+            count++;
         }
         return count;
     }
@@ -1277,9 +1279,10 @@ public class EnemySyncManager : MonoBehaviour
     private static bool HasRemoteClient(NetworkManager nm)
     {
         var ids = nm.ConnectedClientsIds;
+        bool isHost = nm.IsHost;
         for (int i = 0; i < ids.Count; i++)
         {
-            if (ids[i] != nm.LocalClientId) return true;
+            if (!isHost || ids[i] != nm.LocalClientId) return true;
         }
         return false;
     }
@@ -1287,10 +1290,11 @@ public class EnemySyncManager : MonoBehaviour
     private static void SendToNonHostClients(NetworkManager nm, string msgName, FastBufferWriter writer, NetworkDelivery delivery)
     {
         var ids = nm.ConnectedClientsIds;
+        bool isHost = nm.IsHost;
         for (int i = 0; i < ids.Count; i++)
         {
             ulong clientId = ids[i];
-            if (clientId == nm.LocalClientId) continue;
+            if (isHost && clientId == nm.LocalClientId) continue;
             nm.CustomMessagingManager.SendNamedMessage(msgName, clientId, writer, delivery);
         }
     }

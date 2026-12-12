@@ -1271,7 +1271,7 @@ public class SurvivalModeManager : MonoBehaviour
     private void HandlePlayerLevelUpReachedServer(ulong clientId, int newLevel)
     {
         var nm = NetworkManager.Singleton;
-        bool isHostLocal = nm == null || !nm.IsListening || clientId == nm.LocalClientId;
+        bool isHostLocal = nm == null || !nm.IsListening || (nm.IsHost && clientId == nm.LocalClientId);
         if (isHostLocal)
         {
             EnqueueLevelUpChoiceLocally(newLevel);
@@ -1925,9 +1925,11 @@ public class SurvivalModeManager : MonoBehaviour
         int remoteCount = 0;
         if (nm != null && nm.ConnectedClientsIds != null)
         {
+            bool isHost = nm.IsHost;
             foreach (ulong id in nm.ConnectedClientsIds)
             {
-                if (id != nm.LocalClientId) remoteCount++;
+                if (isHost && id == nm.LocalClientId) continue;
+                remoteCount++;
             }
         }
         // 5〜8人プレイ時は全員ステータスReliable送信の帯域を抑えるため 4Hz へ緩和
@@ -2160,10 +2162,11 @@ public class SurvivalModeManager : MonoBehaviour
         NetworkDelivery delivery = NetworkDelivery.ReliableSequenced)
     {
         var clientIds = nm.ConnectedClientsIds;
+        bool isHost = nm.IsHost;
         for (int i = 0; i < clientIds.Count; i++)
         {
             ulong clientId = clientIds[i];
-            if (clientId == nm.LocalClientId) continue;
+            if (isHost && clientId == nm.LocalClientId) continue;
             nm.CustomMessagingManager.SendNamedMessage(msgName, clientId, writer, delivery);
         }
     }
@@ -2205,7 +2208,10 @@ public class SurvivalModeManager : MonoBehaviour
             {
                 BroadcastExpSoulCollect(removedOldestId, ulong.MaxValue);
             }
-            BroadcastExpSoulSpawn(soulId, dropPos, safeExp);
+            if (soulId > 0)
+            {
+                BroadcastExpSoulSpawn(soulId, dropPos, safeExp);
+            }
         }
     }
 
@@ -2241,7 +2247,7 @@ public class SurvivalModeManager : MonoBehaviour
     private void SendBonusUpgradeToPlayerServer(ulong targetClientId, int displayLevel, SurvivalUpgradeRarity minRarity)
     {
         var nm = NetworkManager.Singleton;
-        bool isHostLocal = nm == null || !nm.IsListening || targetClientId == nm.LocalClientId;
+        bool isHostLocal = nm == null || !nm.IsListening || (nm.IsHost && targetClientId == nm.LocalClientId);
         if (isHostLocal)
         {
             EnqueueLevelUpChoiceLocally(displayLevel, minRarity);
@@ -2653,8 +2659,8 @@ public class SurvivalModeManager : MonoBehaviour
         if (!IsServerAuthority || string.IsNullOrEmpty(skillId) || cooldownSeconds <= 0f) return;
 
         var nm = NetworkManager.Singleton;
-        ulong localId = nm != null ? nm.LocalClientId : 0;
-        if (clientId == localId)
+        bool isHostLocal = nm == null || !nm.IsListening || (nm.IsHost && clientId == nm.LocalClientId);
+        if (isHostLocal)
         {
             GetPlayerState(clientId)?.RecordLocalSkillCooldown(skillId, cooldownSeconds);
             return;

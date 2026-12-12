@@ -228,13 +228,18 @@ public class MP_GameManager : MonoBehaviour, IGameStateProvider
             _survivalModeManager = FindAnyObjectByType<SurvivalModeManager>();
         }
 
-        if (_survivalModeManager != null)
+        var nm = NetworkManager.Singleton;
+        bool isClientOrOffline = nm == null || !nm.IsListening || nm.IsClient;
+        if (isClientOrOffline)
         {
-            _survivalModeManager.OnGameplayStartClient();
-        }
-        else if (ScoreData._scoreData != null)
-        {
-            ScoreData._scoreData.SetZombiMode(false);
+            if (_survivalModeManager != null)
+            {
+                _survivalModeManager.OnGameplayStartClient();
+            }
+            else if (ScoreData._scoreData != null)
+            {
+                ScoreData._scoreData.SetZombiMode(false);
+            }
         }
 
         if (NetworkManager.Singleton != null && NetworkManager.Singleton.IsServer)

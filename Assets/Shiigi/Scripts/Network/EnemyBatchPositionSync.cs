@@ -242,10 +242,11 @@ public class EnemyBatchPositionSync : MonoBehaviour
     private void SendBatchPositionsFromServer(NetworkManager nm, bool isWebSocket, float now)
     {
         var clientIds = nm.ConnectedClientsIds;
+        bool isHost = nm.IsHost;
         bool hasRemoteClient = false;
         for (int i = 0; i < clientIds.Count; i++)
         {
-            if (clientIds[i] != nm.LocalClientId)
+            if (!isHost || clientIds[i] != nm.LocalClientId)
             {
                 hasRemoteClient = true;
                 break;
@@ -319,7 +320,7 @@ public class EnemyBatchPositionSync : MonoBehaviour
             for (int c = 0; c < clientIds.Count; c++)
             {
                 ulong clientId = clientIds[c];
-                if (clientId == nm.LocalClientId) continue;
+                if (isHost && clientId == nm.LocalClientId) continue;
                 nm.CustomMessagingManager.SendNamedMessage(
                     MsgEnemyBatchPos,
                     clientId,
