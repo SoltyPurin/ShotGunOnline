@@ -35,33 +35,46 @@ public class SurvivalExpSoulSystem
         int expValue,
         float lifetimeSeconds,
         Sprite customSprite,
-        out int removedOldestId)
+        out int removedOldestId,
+        bool allowProximityMerge = true)
     {
         removedOldestId = 0;
         int safeExp = Mathf.Max(1, expValue);
 
-        // 1. 半径 MergeRadius 以内に既存ソウルがあれば、新規生成せず経験値を合体させる（通信0バイト・描画数削減）
-        int nearestIdx = -1;
-        float nearestDistSqr = float.MaxValue;
-        for (int i = 0; i < _serverSouls.Count; i++)
+        if (allowProximityMerge)
         {
-            Vector2 diff = (Vector2)_serverSouls[i].Position - (Vector2)position;
-            float distSqr = diff.sqrMagnitude;
-            if (distSqr < nearestDistSqr)
+            // 1. 半径 MergeRadius 以内に既存ソウルがあれば、新規生成せず経験値を合体させる（通信0バイト・描画数削減）
+            int nearestIdx = -1;
+            float nearestDistSqr = float.MaxValue;
+            for (int i = 0; i < _serverSouls.Count; i++)
             {
-                nearestDistSqr = distSqr;
-                nearestIdx = i;
+                Vector2 diff = (Vector2)_serverSouls[i].Position - (Vector2)position;
+                float distSqr = diff.sqrMagnitude;
+                if (distSqr < nearestDistSqr)
+                {
+                    nearestDistSqr = distSqr;
+                    nearestIdx = i;
+                }
+            }
+
+            if (nearestIdx >= 0 && (nearestDistSqr <= MergeRadiusSqr || _serverSouls.Count >= MaxGroundSouls))
+            {
+                var merged = _serverSouls[nearestIdx];
+                merged.ExpValue += safeExp;
+                // 消滅直前のソウルにマージしてすぐ消えないよう寿命を軽く延長
+                merged.SpawnTime = Time.time;
+                _serverSouls[nearestIdx] = merged;
+                return 0;
             }
         }
-
-        if (nearestIdx >= 0 && (nearestDistSqr <= MergeRadiusSqr || _serverSouls.Count >= MaxGroundSouls))
+        else if (_serverSouls.Count >= MaxGroundSouls)
         {
-            var merged = _serverSouls[nearestIdx];
-            merged.ExpValue += safeExp;
-            // 消滅直前のソウルにマージしてすぐ消えないよう寿命を軽く延長
-            merged.SpawnTime = Time.time;
-            _serverSouls[nearestIdx] = merged;
-            return 0;
+            // トレジャー敵などのばら撒き演出では近接合体せず、上限到達時のみ最古のソウルを押し出して経験値を引き継ぐ
+            var oldest = _serverSouls[0];
+            removedOldestId = oldest.SoulId;
+            safeExp += oldest.ExpValue;
+            _serverSouls.RemoveAt(0);
+            RemoveLocalView(oldest.SoulId);
         }
 
         int soulId = _nextSoulId++;

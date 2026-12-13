@@ -152,6 +152,7 @@ public class BossStateManagement : EnemyMove
             if (_changeSecondForm != null)
             {
                 CancelAttack();
+                _changeSecondForm.ApplySecondFormOnDedicatedServer();
                 _changeSecondForm.ToBESecondFormClientRpc();
             }
             _currentState = BossState.Stop;

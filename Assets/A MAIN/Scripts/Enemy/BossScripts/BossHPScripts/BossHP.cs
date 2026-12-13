@@ -239,6 +239,15 @@ public class BossHP : EnemyTakeDamage
     private void SafeDespawnOrDestroy(GameObject target)
     {
         if (target == null) return;
+        if (target.TryGetComponent<LightweightEnemyHandle>(out var lwHandle) && lwHandle.IsLightweightActive)
+        {
+            if (IsServer)
+            {
+                EnemySyncManager.ReportEnemyDeathServer(lwHandle, playMoneySound: false, isRoadKill: false, isFall: false);
+            }
+            Destroy(target);
+            return;
+        }
         if (target.TryGetComponent<NetworkObject>(out var netObj) && netObj.IsSpawned)
         {
             if (IsServer)
@@ -373,6 +382,8 @@ public class BossHP : EnemyTakeDamage
             _stateManagement.SetBossState(BossStateManagement.BossState.Death);
             _stateManagement.enabled = false;
         }
+        if (_summonEnemy != null) _summonEnemy.enabled = false;
+        if (_bossEffects != null) _bossEffects.SetActive(false);
 
         DeactivateBossClientRpc();
         if (_collider != null) _collider.isTrigger = true;

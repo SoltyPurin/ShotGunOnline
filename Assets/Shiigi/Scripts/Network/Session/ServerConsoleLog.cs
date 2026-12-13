@@ -31,8 +31,9 @@ public static class ServerConsoleLog
             // コンソール未接続環境では無視
         }
 
-        // -logFile - 指定時は Debug.Log 自体が stdout へ出るため二重出力を避ける
-        _mirrorToStdout = !IsLogFileStdout();
+        // Dedicated Server ビルドでは引数なし・-logFile - ともに Debug.Log 自体がコンソールへ出力されるため、
+        // -logFile <ファイルパス> で Unity ログをファイルへ逃がしているときだけ Console.WriteLine へミラーする（二重表示防止）
+        _mirrorToStdout = IsLogFileRedirectedToFile();
     }
 
     public static void Info(string message)
@@ -81,17 +82,17 @@ public static class ServerConsoleLog
         }
     }
 
-    private static bool IsLogFileStdout()
+    private static bool IsLogFileRedirectedToFile()
     {
         try
         {
             string[] args = Environment.GetCommandLineArgs();
             for (int i = 0; i < args.Length - 1; i++)
             {
-                if (string.Equals(args[i], "-logFile", StringComparison.OrdinalIgnoreCase) &&
-                    args[i + 1] == "-")
+                if (string.Equals(args[i], "-logFile", StringComparison.OrdinalIgnoreCase))
                 {
-                    return true;
+                    string target = args[i + 1];
+                    return !string.IsNullOrWhiteSpace(target) && target != "-";
                 }
             }
         }

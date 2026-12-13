@@ -2203,7 +2203,8 @@ public class SurvivalModeManager : MonoBehaviour
                 safeExp,
                 _expSoulLifetimeSeconds,
                 _expSoulSprite,
-                out int removedOldestId);
+                out int removedOldestId,
+                allowProximityMerge: false);
             if (removedOldestId > 0)
             {
                 BroadcastExpSoulCollect(removedOldestId, ulong.MaxValue);
