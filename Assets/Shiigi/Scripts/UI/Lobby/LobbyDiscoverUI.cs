@@ -16,6 +16,7 @@ public class LobbyDiscoverUI : LobbyViewBase
     [Header("マッチング用ボタン")]
     [SerializeField] private Button _refreshButton;
     [SerializeField] private Button _createRoomButton;
+    [SerializeField] private Button _directConnectButton;
     [SerializeField] private Button _backButton;
 
     [Header("ルーム用コンテナ")]
@@ -36,6 +37,7 @@ public class LobbyDiscoverUI : LobbyViewBase
 
     public event Action OnRefreshRequested;
     public event Action OnCreateRoomRequested;
+    public event Action OnDirectConnectRequested;
     public event Action OnBackRequested;
     public event Action<ISessionInfo> OnJoinRoomRequested;
 
@@ -69,6 +71,11 @@ public class LobbyDiscoverUI : LobbyViewBase
         {
             _createRoomButton.onClick.AddListener(() => OnCreateRoomRequested?.Invoke());
             UIButtonSound.ConfigureButton(_createRoomButton, UIButtonType.Default);
+        }
+        if (_directConnectButton != null)
+        {
+            _directConnectButton.onClick.AddListener(() => OnDirectConnectRequested?.Invoke());
+            UIButtonSound.ConfigureButton(_directConnectButton, UIButtonType.SubAction);
         }
         if (_backButton != null)
         {
@@ -105,6 +112,7 @@ public class LobbyDiscoverUI : LobbyViewBase
     {
         if (_refreshButton != null) _refreshButton.gameObject.SetActive(active);
         if (_createRoomButton != null) _createRoomButton.gameObject.SetActive(active);
+        if (_directConnectButton != null) _directConnectButton.gameObject.SetActive(active);
     }
 
     public void SetMenuRootActive(bool active)
@@ -212,6 +220,7 @@ public class LobbyDiscoverUI : LobbyViewBase
     {
         if (_refreshButton != null) _refreshButton.interactable = interactable;
         if (_createRoomButton != null) _createRoomButton.interactable = interactable;
+        if (_directConnectButton != null) _directConnectButton.interactable = interactable;
         if (_backButton != null) _backButton.interactable = interactable;
         if (interactable)
         {
@@ -225,6 +234,7 @@ public class LobbyDiscoverUI : LobbyViewBase
         if (_roomMenuRoot != null && target.IsChildOf(_roomMenuRoot.transform)) return true;
         if (_refreshButton != null && target.IsChildOf(_refreshButton.transform)) return true;
         if (_createRoomButton != null && target.IsChildOf(_createRoomButton.transform)) return true;
+        if (_directConnectButton != null && target.IsChildOf(_directConnectButton.transform)) return true;
         return false;
     }
 
@@ -301,7 +311,20 @@ public class LobbyDiscoverUI : LobbyViewBase
                 selectOnUp = rows.Count > 0 ? rows[rows.Count - 1][Mathf.Min(1, rows[rows.Count - 1].Count - 1)] : _refreshButton,
                 selectOnDown = rows.Count > 0 ? rows[0][Mathf.Min(1, rows[0].Count - 1)] : _refreshButton,
                 selectOnLeft = _refreshButton,
-                selectOnRight = _refreshButton
+                selectOnRight = _directConnectButton != null ? _directConnectButton : _refreshButton
+            };
+        }
+
+        if (_directConnectButton != null)
+        {
+            Button fallbackNeighbor = _createRoomButton != null ? _createRoomButton : _refreshButton;
+            _directConnectButton.navigation = new Navigation
+            {
+                mode = Navigation.Mode.Explicit,
+                selectOnUp = rows.Count > 0 ? rows[rows.Count - 1][rows[rows.Count - 1].Count - 1] : fallbackNeighbor,
+                selectOnDown = rows.Count > 0 ? rows[0][rows[0].Count - 1] : fallbackNeighbor,
+                selectOnLeft = fallbackNeighbor,
+                selectOnRight = _refreshButton != null ? _refreshButton : fallbackNeighbor
             };
         }
     }

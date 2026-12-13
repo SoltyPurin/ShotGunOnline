@@ -147,8 +147,8 @@ public class EnemyMirrorBullet : EnemyShotBullet
             return;
         }
 
-        NetworkObject parentNetObj = collision.GetComponentInParent<NetworkObject>();
-        GameObject hitObject = parentNetObj != null ? parentNetObj.gameObject : collision.gameObject;
+        GameObject hitObject = LightweightEnemyHandle.ResolveRootObject(collision);
+        if (hitObject == null) return;
 
         if (hitObject.CompareTag(STONETAGNAME))
         {

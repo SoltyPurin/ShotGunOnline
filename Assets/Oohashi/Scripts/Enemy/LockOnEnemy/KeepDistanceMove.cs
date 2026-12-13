@@ -100,7 +100,7 @@ public class KeepDistanceMove : EnemyMove
                     _stoppingTime = 0.0f;
 
                     // ネットワークマルチプレイ時はサーバーのみが弾を生成・スポーンする（クライアント側では生成しない）
-                    if (NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening && !IsServer)
+                    if (NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening && !HasServerAuthority)
                     {
                         break;
                     }
@@ -109,32 +109,43 @@ public class KeepDistanceMove : EnemyMove
                     {
                         FindPlayer();
                     }
-                    if (_playerObject == null) break;
+                    if (_playerObject == null || _bulletObject == null) break;
 
-                    //銃弾を生成
-                    GameObject bullet = Instantiate(_bulletObject, transform.position, Quaternion.identity);
-                    //GameObjectからスクリプトを取得
-                    EnemyShotBullet scriptOfBullet = bullet.GetComponent<EnemyShotBullet>();
                     //方向を計算
                     _direction = (_playerObject.transform.position - transform.position).normalized;
-                    //銃弾に方向を渡す（ターゲットとなるプレイヤーを渡す）
-                    scriptOfBullet.DirectionSetting(_playerObject, _direction);
-                    //ネットワークのコンポーネントを取得
-                    NetworkObject nBullet = bullet.GetComponent<NetworkObject>();
-                    //ネットワーク上にスポーンさせる
-                    if (nBullet != null)
+
+                    if (EnemySyncManager.CanUseLightweightBulletSync(_bulletObject))
                     {
-                        if (NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening)
+                        EnemySyncManager.SpawnLightweightBulletServer(_bulletObject, transform.position, _playerObject, _direction);
+                    }
+                    else
+                    {
+                        //銃弾を生成
+                        GameObject bullet = Instantiate(_bulletObject, transform.position, Quaternion.identity);
+                        //GameObjectからスクリプトを取得
+                        EnemyShotBullet scriptOfBullet = bullet.GetComponent<EnemyShotBullet>();
+                        //銃弾に方向を渡す（ターゲットとなるプレイヤーを渡す）
+                        if (scriptOfBullet != null)
                         {
-                            if (IsServer)
+                            scriptOfBullet.DirectionSetting(_playerObject, _direction);
+                        }
+                        //ネットワークのコンポーネントを取得
+                        NetworkObject nBullet = bullet.GetComponent<NetworkObject>();
+                        //ネットワーク上にスポーンさせる
+                        if (nBullet != null)
+                        {
+                            if (NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening)
                             {
-                                nBullet.Spawn();
+                                if (HasServerAuthority)
+                                {
+                                    nBullet.Spawn();
+                                }
                             }
                         }
                     }
 
-                    //音を再生（マルチプレイ時は全クライアントへ同期、オフライン時はローカル再生）
-                    if (NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening && IsServer)
+                    //音を再生（軽量モード時はホストローカル再生のみ、NGOモード時は全クライアントへ同期）
+                    if (!IsLightweightMode && NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening && IsServer)
                     {
                         PlayShotSoundClientRpc();
                     }

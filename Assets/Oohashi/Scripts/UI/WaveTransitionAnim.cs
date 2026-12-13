@@ -81,9 +81,9 @@ public class WaveTransitionAnim : NetworkBehaviour
     [ClientRpc]
     private void DeActiveBallsClientRpc()
     {
-        _mapObj.SetActive(false);
-        _blackImage.SetActive(false);
-        _blackLine.SetActive(false);
+        if (_blackImage != null) _blackImage.SetActive(false);
+        if (_mapObj != null) _mapObj.SetActive(false);
+        if (_blackLine != null) _blackLine.SetActive(false);
     }
 
     private void TransitionAnim(int newIndex)
@@ -120,6 +120,15 @@ public class WaveTransitionAnim : NetworkBehaviour
         _isTransitionRunning = true;
 
         yield return new WaitForSeconds(0.5f);
+
+        // Dedicated Server (IsServer && !IsClient) では PlayAnimationClientRpc が自端末で実行されないため、
+        // サーバー側の状態フラグをここで確実に更新しておく（未更新だと DeActiveBallsClientRpc が呼ばれず画面が真っ暗のままになる）
+        if (IsServer && !IsClient)
+        {
+            _isTransitionRunning = false;
+            _runningRoutine = null;
+            _checkOnce = false;
+        }
 
         PlayAnimationClientRpc(curIndex);
 

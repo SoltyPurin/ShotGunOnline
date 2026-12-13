@@ -35,6 +35,98 @@ public class EnemyTakeDamage : NetworkBehaviour
         get { return _maxHP; }
     }
 
+    private LightweightEnemyHandle _lightweightHandle;
+    private bool _lightweightHandleChecked;
+    private float _localEnemyHp = 1000.0f;
+    private float _localMaxHp = 1000.0f;
+
+    protected LightweightEnemyHandle LightweightHandle
+    {
+        get
+        {
+            if (!_lightweightHandleChecked)
+            {
+                _lightweightHandleChecked = true;
+                _lightweightHandle = GetComponent<LightweightEnemyHandle>();
+            }
+            return _lightweightHandle;
+        }
+    }
+
+    public bool IsLightweightMode => LightweightHandle != null && LightweightHandle.IsLightweightActive;
+    protected bool HasServerAuthority => IsLightweightMode ? LightweightEnemyHandle.IsServerOrOffline : IsServer;
+
+    public float CurrentHpValue => IsLightweightMode ? _localEnemyHp : _enemyHP.Value;
+    public float CurrentMaxHpValue => IsLightweightMode ? _localMaxHp : _maxHP.Value;
+
+    protected void SetCurrentHpServer(float hp)
+    {
+        if (IsLightweightMode)
+        {
+            if (!Mathf.Approximately(_localEnemyHp, hp))
+            {
+                _localEnemyHp = hp;
+                LightweightHandle.MarkStateDirty();
+            }
+        }
+        else
+        {
+            _enemyHP.Value = hp;
+        }
+    }
+
+    protected void SetMaxHpServer(float hp)
+    {
+        if (IsLightweightMode)
+        {
+            if (!Mathf.Approximately(_localMaxHp, hp))
+            {
+                _localMaxHp = hp;
+                LightweightHandle.MarkStateDirty();
+            }
+        }
+        else
+        {
+            _maxHP.Value = hp;
+        }
+    }
+
+    internal void InitializeLightweightClientHp(float maxHp)
+    {
+        _localMaxHp = Mathf.Max(1f, maxHp);
+        _localEnemyHp = _localMaxHp;
+        if (_hpUI != null)
+        {
+            _hpUI.Initialize(_localMaxHp);
+            _hpUI.UpdateHP(_localEnemyHp);
+        }
+    }
+
+    internal void ApplyLightweightHpClient(float curHp, float maxHp = 0f)
+    {
+        if (maxHp > 0f && !Mathf.Approximately(maxHp, _localMaxHp))
+        {
+            _localMaxHp = maxHp;
+            if (_hpUI != null)
+            {
+                _hpUI.Initialize(_localMaxHp);
+            }
+        }
+        else if (curHp > _localMaxHp)
+        {
+            _localMaxHp = curHp;
+            if (_hpUI != null)
+            {
+                _hpUI.Initialize(_localMaxHp);
+            }
+        }
+        _localEnemyHp = curHp;
+        if (_hpUI != null)
+        {
+            _hpUI.UpdateHP(curHp);
+        }
+    }
+
     /// <summary>
     /// 最大HPと現在HPをまとめて設定し同期する
     /// </summary>
@@ -44,15 +136,24 @@ public class EnemyTakeDamage : NetworkBehaviour
         RecalculateScaledMaxHpServer(resetCurrentHp: true);
         if (_hpUI != null)
         {
-            _hpUI.Initialize(_maxHP.Value);
+            if (IsLightweightMode && !HasServerAuthority)
+            {
+                // クライアント側軽量敵はサーバーから同期された MaxHP / HP を優先表示する
+                _hpUI.Initialize(_localMaxHp);
+                _hpUI.UpdateHP(_localEnemyHp);
+            }
+            else
+            {
+                _hpUI.Initialize(CurrentMaxHpValue);
+            }
         }
     }
 
     private void RecalculateScaledMaxHpServer(bool resetCurrentHp)
     {
-        if (!IsServer) return;
+        if (!HasServerAuthority) return;
 
-        float baseHp = _unscaledBaseHp > 0 ? _unscaledBaseHp : Mathf.Max(1f, _maxHP.Value);
+        float baseHp = _unscaledBaseHp > 0 ? _unscaledBaseHp : Mathf.Max(1f, CurrentMaxHpValue);
         // サバイバルモードでは SurvivalModeManager / SurvivalWaveConfig の人数別スケーリングを一元適用する
         float modifyHPValue = 1f;
         if (SurvivalModeManager.Instance == null && NetworkManager.Singleton != null)
@@ -62,10 +163,10 @@ public class EnemyTakeDamage : NetworkBehaviour
         }
 
         float scaledHp = Mathf.Max(1f, baseHp * modifyHPValue * _survivalHpMultiplier);
-        _maxHP.Value = scaledHp;
+        SetMaxHpServer(scaledHp);
         if (resetCurrentHp)
         {
-            _enemyHP.Value = scaledHp;
+            SetCurrentHpServer(scaledHp);
         }
     }
 
@@ -112,7 +213,7 @@ public class EnemyTakeDamage : NetworkBehaviour
 
     protected virtual void Update()
     {
-        if (!IsServer || _isDead) return;
+        if (!HasServerAuthority || _isDead) return;
         SurvivalModeManager survival = SurvivalModeManager.Instance;
         if (survival == null || survival.ArenaLocator == null) return;
         if (_enemyMove != null && _enemyMove.EnemyState == EnemyState.fall) return;
@@ -139,16 +240,54 @@ public class EnemyTakeDamage : NetworkBehaviour
     private int _unscaledBaseHp = 0;
     private float _survivalHpMultiplier = 1f;
 
+    // 範囲スキル等で数十体を同一フレームに撃破した際の死亡演出RPCバースト上限
+    private const int MaxDeathEffectRpcPerFrame = 6;
+    private static int s_lastDeathRpcFrame = -1;
+    private static int s_deathRpcCountThisFrame = 0;
+
+    private bool TryConsumeDeathRpcBudget()
+    {
+        int frame = Time.frameCount;
+        if (frame != s_lastDeathRpcFrame)
+        {
+            s_lastDeathRpcFrame = frame;
+            s_deathRpcCountThisFrame = 0;
+        }
+        if (s_deathRpcCountThisFrame >= MaxDeathEffectRpcPerFrame)
+        {
+            return false;
+        }
+        s_deathRpcCountThisFrame++;
+        return true;
+    }
+
+    public void PlayDeathEffectsLocal(bool playMoneySound)
+    {
+        if (_playTheSEManager != null)
+        {
+            _playTheSEManager.PlayEnemyDeathSound();
+            if (playMoneySound)
+            {
+                _playTheSEManager.PlayMoneyDropSound();
+            }
+        }
+
+        if (_deathObject != null)
+        {
+            Instantiate(_deathObject, transform.position, Quaternion.identity);
+        }
+    }
+
     public void ApplySurvivalWaveScaling(float hpMultiplier)
     {
         _survivalHpMultiplier = Mathf.Max(0.25f, hpMultiplier);
-        if (IsServer)
+        if (HasServerAuthority)
         {
             RecalculateScaledMaxHpServer(resetCurrentHp: true);
             if (_hpUI != null)
             {
-                _hpUI.Initialize(_maxHP.Value);
-                _hpUI.UpdateHP(_enemyHP.Value);
+                _hpUI.Initialize(CurrentMaxHpValue);
+                _hpUI.UpdateHP(CurrentHpValue);
             }
         }
     }
@@ -174,11 +313,15 @@ public class EnemyTakeDamage : NetworkBehaviour
         SetTakeDamege(chargeTime, state);
     }
 
-    public void ApplyDamageFromServerHit(float chargeTime, PlayerState state, ulong senderClientId)
+    private bool _suppressNextDamageEffectRpc = false;
+
+    public void ApplyDamageFromServerHit(float chargeTime, PlayerState state, ulong senderClientId, bool suppressDamageEffectRpc = false)
     {
-        if (!IsServer) return;
+        if (!HasServerAuthority) return;
         ResolveAttacker(senderClientId);
+        _suppressNextDamageEffectRpc = suppressDamageEffectRpc;
         SetTakeDamege(chargeTime, state);
+        _suppressNextDamageEffectRpc = false;
     }
 
     [Rpc(SendTo.Server)]
@@ -243,8 +386,7 @@ public class EnemyTakeDamage : NetworkBehaviour
         }
     }
 
-    [ClientRpc(Delivery = RpcDelivery.Unreliable)]
-    private void PlayDamageEffectsClientRpc()
+    public void PlayDamageEffectsLocal()
     {
         if (_damageAnimator != null)
         {
@@ -261,6 +403,12 @@ public class EnemyTakeDamage : NetworkBehaviour
         {
             animManager.ForceKnockBack();
         }
+    }
+
+    [ClientRpc(Delivery = RpcDelivery.Unreliable)]
+    private void PlayDamageEffectsClientRpc()
+    {
+        PlayDamageEffectsLocal();
     }
 
     public override void OnNetworkSpawn()
@@ -311,20 +459,34 @@ public class EnemyTakeDamage : NetworkBehaviour
     /// </summary>
     public virtual void ApplySurvivalSkillDamageServer(float rawDamage, ulong attackerClientId)
     {
-        if (!IsServer || _isDead || rawDamage <= 0f) return;
+        if (!HasServerAuthority || _isDead || rawDamage <= 0f) return;
 
         ResolveAttacker(attackerClientId);
-        PlayDamageEffectsClientRpc();
 
         int dmg = Mathf.Max(1, Mathf.RoundToInt(rawDamage));
-        _enemyHP.Value = _enemyHP.Value - dmg;
-        if (_hpUI != null) _hpUI.UpdateHP(_enemyHP.Value);
+        float nextHp = CurrentHpValue - dmg;
         if (_playTheSEManager != null) _playTheSEManager.PlayEnemyDamageSound();
 
-        if (_enemyHP.Value <= 0)
+        if (nextHp <= 0)
         {
             _isDead = true;
+            SetCurrentHpServer(0);
+            // 即死時は直後に Despawn されるため、Reliable NetworkVariable(_enemyHP)更新とダメージ演出RPCを省略する
+            if (_hpUI != null) _hpUI.UpdateHP(0);
             StartCoroutine(DeathProtocol(1.0f));
+        }
+        else
+        {
+            SetCurrentHpServer(nextHp);
+            if (_hpUI != null) _hpUI.UpdateHP(nextHp);
+            if (IsLightweightMode)
+            {
+                PlayDamageEffectsLocal();
+            }
+            else
+            {
+                PlayDamageEffectsClientRpc();
+            }
         }
     }
 
@@ -333,9 +495,17 @@ public class EnemyTakeDamage : NetworkBehaviour
     /// </summary>
     public virtual void SetTakeDamege(float chargeTime, PlayerState state)
     {
-        if (IsServer && !_isDead)
+        if (HasServerAuthority && !_isDead)
         {
-            PlayDamageEffectsClientRpc();
+            if (_suppressNextDamageEffectRpc || IsLightweightMode)
+            {
+                // クライアント側演出は EnemyKnockBack / EnemySyncManager に統合済みのためホスト側のみローカル再生
+                PlayDamageEffectsLocal();
+            }
+            else
+            {
+                PlayDamageEffectsClientRpc();
+            }
             if (_enemyMove != null)
             {
                 _enemyMove.EnemyState = EnemyState.knockback;
@@ -344,7 +514,7 @@ public class EnemyTakeDamage : NetworkBehaviour
             if (state == PlayerState.Ultimate)
             {
                 _isDead = true;
-                _enemyHP.Value = 0;
+                SetCurrentHpServer(0);
                 if (_hpUI != null) _hpUI.UpdateHP(0);
                 float delayInSeconds = 1.0f;
                 float fakeCharge = delayInSeconds * _deathTimeMultiplier;
@@ -358,11 +528,12 @@ public class EnemyTakeDamage : NetworkBehaviour
                 {
                     damage *= SurvivalModeManager.Instance.GetPlayerAttackMultiplier(_lastAttackerPlayer);
                 }
-                _enemyHP.Value = (_enemyHP.Value - (int)damage);
-                if (_hpUI != null) _hpUI.UpdateHP(_enemyHP.Value);
+                float nextHp = CurrentHpValue - (int)damage;
+                SetCurrentHpServer(nextHp);
+                if (_hpUI != null) _hpUI.UpdateHP(nextHp);
                 if (_playTheSEManager != null) _playTheSEManager.PlayEnemyDamageSound();
 
-                if (_enemyHP.Value <= 0)
+                if (nextHp <= 0)
                 {
                     _isDead = true;
                     StartCoroutine(DeathProtocol(chargeTime));
@@ -376,14 +547,15 @@ public class EnemyTakeDamage : NetworkBehaviour
     /// </summary>
     public virtual void SetMirrorDamage(float chargeTime)
     {
-        if (IsServer && !_isDead)
+        if (HasServerAuthority && !_isDead)
         {
             float damage = chargeTime * _damageMultiplier;
             damage = Mathf.Max(damage, _minDamage);
-            _enemyHP.Value = (_enemyHP.Value - (int)damage);
-            if (_hpUI != null) _hpUI.UpdateHP(_enemyHP.Value);
+            float nextHp = CurrentHpValue - (int)damage;
+            SetCurrentHpServer(nextHp);
+            if (_hpUI != null) _hpUI.UpdateHP(nextHp);
             if (_playTheSEManager != null) _playTheSEManager.PlayEnemyDamageSound();
-            if (_enemyHP.Value <= 0)
+            if (nextHp <= 0)
             {
                 _isDead = true;
                 StartCoroutine(DeathProtocol(chargeTime));
@@ -396,12 +568,12 @@ public class EnemyTakeDamage : NetworkBehaviour
     /// </summary>
     public virtual void FallDamage()
     {
-        if (IsServer)
+        if (HasServerAuthority)
         {
             if (_isDead) return;
             _isDead = true;
             if (_enemyMove != null) _enemyMove.EnemyState = EnemyState.fall;
-            _enemyHP.Value = 0;
+            SetCurrentHpServer(0);
             if (gameObject.activeInHierarchy)
             {
                 if (_playTheSEManager != null) _playTheSEManager.PlayDropSound();
@@ -415,7 +587,7 @@ public class EnemyTakeDamage : NetworkBehaviour
     /// </summary>
     private IEnumerator FallDeathProtocol()
     {
-        if (IsServer)
+        if (HasServerAuthority)
         {
             if (!gameObject.scene.isLoaded) yield break;
             _isDead = true;
@@ -448,16 +620,33 @@ public class EnemyTakeDamage : NetworkBehaviour
                 SurvivalModeManager.Instance.SpawnExpSoulServer(safeDropPos, _enemyType);
             }
 
-            PlayDeathEffectsClientRpc(!isSurvivalMode && _shouldDropCoin);
+            bool playMoneySound = !isSurvivalMode && _shouldDropCoin;
+            if (IsLightweightMode)
+            {
+                PlayDeathEffectsLocal(playMoneySound);
+            }
+            else if (TryConsumeDeathRpcBudget())
+            {
+                PlayDeathEffectsClientRpc(playMoneySound);
+            }
+            else
+            {
+                PlayDeathEffectsLocal(playMoneySound);
+            }
 
             if (!isSurvivalMode && _shouldDropCoin && _playerCoinDrop != null)
             {
                 _playerCoinDrop.CoinDrop(1, false, GetTargetPlayer());
             }
 
-            if (NetworkObject != null && NetworkObject.IsSpawned)
+            if (IsLightweightMode)
             {
-                NetworkObject.Despawn(true);
+                EnemySyncManager.ReportEnemyDeathServer(LightweightHandle, playMoneySound, isRoadKill: false, isFall: true);
+                Destroy(gameObject);
+            }
+            else if (NetworkObject != null && NetworkObject.IsSpawned)
+            {
+                EnemyBatchPositionSync.EnqueueDespawn(NetworkObject);
             }
         }
     }
@@ -467,7 +656,7 @@ public class EnemyTakeDamage : NetworkBehaviour
     /// </summary>
     public virtual IEnumerator DeathProtocol(float chargeTime)
     {
-        if (!IsServer) yield break;
+        if (!HasServerAuthority) yield break;
         if (!gameObject.scene.isLoaded) yield break;
         _isDead = true;
 
@@ -502,14 +691,31 @@ public class EnemyTakeDamage : NetworkBehaviour
             SurvivalModeManager.Instance.SpawnExpSoulServer(safeDropPos, _enemyType);
         }
 
-        PlayDeathEffectsClientRpc(!isSurvivalMode && _shouldDropCoin);
+        bool playMoneySound = !isSurvivalMode && _shouldDropCoin;
+        if (IsLightweightMode)
+        {
+            PlayDeathEffectsLocal(playMoneySound);
+        }
+        else if (TryConsumeDeathRpcBudget())
+        {
+            PlayDeathEffectsClientRpc(playMoneySound);
+        }
+        else
+        {
+            PlayDeathEffectsLocal(playMoneySound);
+        }
 
         float timeLeftUntilDeath = chargeTime / _deathTimeMultiplier;
         yield return new WaitForSeconds(timeLeftUntilDeath);
 
-        if (NetworkObject != null && NetworkObject.IsSpawned)
+        if (IsLightweightMode)
         {
-            NetworkObject.Despawn(true);
+            EnemySyncManager.ReportEnemyDeathServer(LightweightHandle, playMoneySound, isRoadKill: false, isFall: false);
+            Destroy(gameObject);
+        }
+        else if (NetworkObject != null && NetworkObject.IsSpawned)
+        {
+            EnemyBatchPositionSync.EnqueueDespawn(NetworkObject);
         }
     }
 
@@ -518,21 +724,33 @@ public class EnemyTakeDamage : NetworkBehaviour
     /// </summary>
     public virtual void ContactStoneMethod()
     {
-        if (IsServer)
+        if (HasServerAuthority)
         {
             if (!gameObject.scene.isLoaded) return;
 
             _isDead = true;
-            _enemyHP.Value = 0;
+            SetCurrentHpServer(0);
 
-            PlayRoadKillEffectClientRpc();
+            if (IsLightweightMode)
+            {
+                PlayRoadKillEffectLocal();
+            }
+            else
+            {
+                PlayRoadKillEffectClientRpc();
+            }
 
             if (SurvivalModeManager.Instance == null && _shouldDropCoin && _playerCoinDrop != null)
             {
                 _playerCoinDrop.CoinDrop(1, false, GetTargetPlayer());
             }
 
-            if (NetworkObject != null && NetworkObject.IsSpawned)
+            if (IsLightweightMode)
+            {
+                EnemySyncManager.ReportEnemyDeathServer(LightweightHandle, playMoneySound: false, isRoadKill: true, isFall: false);
+                Destroy(gameObject);
+            }
+            else if (NetworkObject != null && NetworkObject.IsSpawned)
             {
                 NetworkObject.Despawn(true);
             }
@@ -540,31 +758,15 @@ public class EnemyTakeDamage : NetworkBehaviour
     }
 
     /// <summary>
-    /// 全クライアント端末上で死亡音と死亡エフェクトを再生するRPC
+    /// 全クライアント端末上で死亡音と死亡エフェクトを再生するRPC（演出のみのためUnreliableでReliableキュー圧迫を防止）
     /// </summary>
-    [ClientRpc]
+    [ClientRpc(Delivery = RpcDelivery.Unreliable)]
     protected void PlayDeathEffectsClientRpc(bool playMoneySound = true)
     {
-        if (_playTheSEManager != null)
-        {
-            _playTheSEManager.PlayEnemyDeathSound();
-            if (playMoneySound)
-            {
-                _playTheSEManager.PlayMoneyDropSound();
-            }
-        }
-
-        if (_deathObject != null)
-        {
-            Instantiate(_deathObject, transform.position, Quaternion.identity);
-        }
+        PlayDeathEffectsLocal(playMoneySound);
     }
 
-    /// <summary>
-    /// 全クライアント端末上で轢殺音と死亡エフェクトを再生するRPC
-    /// </summary>
-    [ClientRpc]
-    protected void PlayRoadKillEffectClientRpc()
+    public void PlayRoadKillEffectLocal()
     {
         if (_playTheSEManager != null)
         {
@@ -578,16 +780,26 @@ public class EnemyTakeDamage : NetworkBehaviour
     }
 
     /// <summary>
+    /// 全クライアント端末上で轢殺音と死亡エフェクトを再生するRPC（演出のみのためUnreliableでReliableキュー圧迫を防止）
+    /// </summary>
+    [ClientRpc(Delivery = RpcDelivery.Unreliable)]
+    protected void PlayRoadKillEffectClientRpc()
+    {
+        PlayRoadKillEffectLocal();
+    }
+
+    /// <summary>
     /// 爆発のダメージ
     /// </summary>
     public virtual void SetExplosionDamgage(float chargeTime)
     {
-        if (IsServer && !_isDead)
+        if (HasServerAuthority && !_isDead)
         {
             float damage = chargeTime * _explosionMultiplier;
-            _enemyHP.Value = (_enemyHP.Value - (int)damage);
-            if (_hpUI != null) _hpUI.UpdateHP(_enemyHP.Value);
-            if (_enemyHP.Value <= 0)
+            float nextHp = CurrentHpValue - (int)damage;
+            SetCurrentHpServer(nextHp);
+            if (_hpUI != null) _hpUI.UpdateHP(nextHp);
+            if (nextHp <= 0)
             {
                 if (_lastAttackerPlayer == null)
                 {

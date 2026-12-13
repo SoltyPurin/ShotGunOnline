@@ -1,12 +1,12 @@
 using Unity.Netcode;
 using UnityEngine;
 /// <summary>
-/// �{�X�̑��`�ԕψڎ��̃X�e�[�^�X�A�b�v�̃��\�b�h
+/// ボスの第二形態変移時のステータスアップのメソッド
 /// </summary>
 public class SecondFormStart : NetworkBehaviour
 {
-    #region[�ϐ���]
-    //---GameObject,Script,Animator��---------------------------------
+    #region[変数名]
+    //---GameObject,Script,Animator等---------------------------------
     [SerializeField]
     private GameObject _secondEffect = default;
     [SerializeField]
@@ -20,9 +20,9 @@ public class SecondFormStart : NetworkBehaviour
     [SerializeField]
     private BossAnimeManager _animeManager = default;
 
-    //---int,float�Ȃǂ̐��l---------------------------------
+    //---int,floatなどの数値---------------------------------
     private Color _secondColor = new Color(1, 0.47f, 0.47f);
-    [SerializeField,Header("���i�K�ɂȂ������ɉ��Z����l")]
+    [SerializeField,Header("第二段階になった時に加算する値")]
     private float _secondSpeed = 15.0f;
 
     #endregion
@@ -31,18 +31,30 @@ public class SecondFormStart : NetworkBehaviour
     {
         _bossSprite.enabled = true;
     }
+    /// <summary>
+    /// サーバー側（Dedicated Server を含む）で第二形態の移動速度アップ等を確実に適用する。
+    /// </summary>
+    public void ApplySecondFormOnDedicatedServer()
+    {
+        if (IsServer && !IsClient)
+        {
+            if (_animeManager != null) _animeManager.ResetAllTriggers();
+            if (_agent != null) _agent.SpeedUp(_secondSpeed);
+        }
+    }
+
     [ClientRpc]
     public void ToBESecondFormClientRpc()
     {
-        _bossSprite.color = _secondColor;
+        if (_bossSprite != null) _bossSprite.color = _secondColor;
         //_bossHP._isInvincible = true;
-        _animeManager.ResetAllTriggers();
+        if (_animeManager != null) _animeManager.ResetAllTriggers();
         //_stateManagement.enabled = false;
         if(_secondEffect != null)
         {
             _secondEffect.SetActive(true);
         }
-        _agent.SpeedUp(_secondSpeed);
+        if (_agent != null) _agent.SpeedUp(_secondSpeed);
 
     }
 }

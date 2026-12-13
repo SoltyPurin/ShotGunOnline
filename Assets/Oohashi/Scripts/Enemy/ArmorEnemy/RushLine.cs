@@ -43,15 +43,26 @@ public class RushLine : MonoBehaviour
         //最初にメッシュを生成する
         _innerMesh = new Mesh();
 
-        _meshFilter.mesh = _innerMesh;
+        if (_meshFilter != null)
+        {
+            _meshFilter.mesh = _innerMesh;
+        }
 
-        _rushLineObj.SetActive(false);
+        if (_rushLineObj != null)
+        {
+            _rushLineObj.SetActive(false);
+        }
     }
     /// <summary>
     /// 突撃範囲を表示する
     /// </summary>
     private void FixedUpdate()
     {
+        if (_armorMove == null || _meshRenderer == null || _meshFilter == null)
+        {
+            return;
+        }
+
         // 落下中・死亡中はそもそも表示しない
         if (_armorMove.EnemyState == EnemyState.fall || _armorMove.IsFallingOrDead)
         {
@@ -66,20 +77,26 @@ public class RushLine : MonoBehaviour
         {
             _meshRenderer.enabled = true;
         }
-            float range = _armorMove.MoveSpeed * _armorMove.RushTime;
+        float range = _armorMove.MoveSpeed * _armorMove.RushTime;
 
         switch (_armorMove.InitState)
         {
             case ArmorState.Stop:
                 transform.localPosition = Vector3.zero;
-                _rushLineObj.transform.localPosition = Vector3.zero;
+                if (_rushLineObj != null)
+                {
+                    _rushLineObj.transform.localPosition = Vector3.zero;
+                    _rushLineObj.SetActive(false);
+                }
                 _meshRenderer.enabled = false;
-                _rushLineObj.SetActive(false);
                 break;
 
             case ArmorState.Rotate:
 
-                _rushLineObj.SetActive(true);
+                if (_rushLineObj != null)
+                {
+                    _rushLineObj.SetActive(true);
+                }
 
                 //_rushLineObj.transform.rotation = _armorRotation.RotateDirection;
 

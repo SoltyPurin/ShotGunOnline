@@ -23,7 +23,7 @@ public class BombTakeDamage : EnemyTakeDamage
 
     private void RecordSurvivalKillOnce()
     {
-        if (!IsServer || _survivalKillRecorded || SurvivalModeManager.Instance == null) return;
+        if (!HasServerAuthority || _survivalKillRecorded || SurvivalModeManager.Instance == null) return;
         _survivalKillRecorded = true;
         GameObject attacker = _lastAttackerPlayer != null ? _lastAttackerPlayer : GetTargetPlayer();
         Vector3 safeDropPos = GetSafeExpDropPositionServer();
@@ -37,11 +37,12 @@ public class BombTakeDamage : EnemyTakeDamage
     /// <param name="chargeTime">チャージ時間</param>
     public override void SetExplosionDamgage(float chargeTime)
     {
-        if (!IsServer || _hasExploted) return;
+        if (!HasServerAuthority || _hasExploted) return;
         float damage = chargeTime * _explosionMultiplier;
-        _enemyHP.Value = (_enemyHP.Value - (int)damage);
-        if (_hpUI != null) _hpUI.UpdateHP(_enemyHP.Value);
-        if (_enemyHP.Value <= 0)
+        float nextHp = CurrentHpValue - (int)damage;
+        SetCurrentHpServer(nextHp);
+        if (_hpUI != null) _hpUI.UpdateHP(nextHp);
+        if (nextHp <= 0)
         {
             _isDead = true;
             _hasExploted = true;
@@ -61,7 +62,7 @@ public class BombTakeDamage : EnemyTakeDamage
     /// <returns></returns>
     public override IEnumerator DeathProtocol(float chargeTime)
     {
-        if (!IsServer) yield break;
+        if (!HasServerAuthority) yield break;
         if (!gameObject.scene.isLoaded) yield break;
 
         _isDead = true;
@@ -78,7 +79,14 @@ public class BombTakeDamage : EnemyTakeDamage
             }
         }
 
-        PlayDeathEffectsClientRpc(_shouldDropCoin);
+        if (IsLightweightMode)
+        {
+            PlayDeathEffectsLocal(_shouldDropCoin);
+        }
+        else
+        {
+            PlayDeathEffectsClientRpc(_shouldDropCoin);
+        }
 
         yield return new WaitForSeconds(timeLeftUntilDeath);
 
@@ -103,9 +111,14 @@ public class BombTakeDamage : EnemyTakeDamage
     /// </summary>
     public void NormalDeath()
     {
-        if (!IsServer) return;
+        if (!HasServerAuthority) return;
 
-        if (NetworkObject != null && NetworkObject.IsSpawned)
+        if (IsLightweightMode)
+        {
+            EnemySyncManager.ReportEnemyDeathServer(LightweightHandle, playMoneySound: false, isRoadKill: false, isFall: false, isBombExplosion: true);
+            Destroy(this.gameObject);
+        }
+        else if (NetworkObject != null && NetworkObject.IsSpawned)
         {
             NetworkObject.Despawn(true);
         }

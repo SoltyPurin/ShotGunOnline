@@ -72,6 +72,31 @@ public class LobbyPlayerEntryUI : MonoBehaviour
         }
     }
 
+    public void SetupDirect(string playerName, int skinId, bool isReady)
+    {
+        ApplyPortraitSprite(skinId);
+
+        if (_roleTagText != null)
+        {
+            _roleTagText.text = "MEMBER // 参加メンバー";
+            _roleTagText.color = MemberRoleColor;
+        }
+
+        if (_playerNameText != null)
+        {
+            _playerNameText.text = string.IsNullOrWhiteSpace(playerName) ? "Player" : playerName;
+        }
+
+        if (isReady)
+        {
+            ApplyStatusVisual("準備完了", _readyColor);
+        }
+        else
+        {
+            ApplyStatusVisual("準備中", _waitingColor);
+        }
+    }
+
     private void ApplyPortraitSprite(int skinId)
     {
         if (_portraitImage == null) return;

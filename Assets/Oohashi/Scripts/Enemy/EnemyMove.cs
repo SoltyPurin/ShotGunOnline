@@ -29,11 +29,47 @@ public class EnemyMove : Unity.Netcode.NetworkBehaviour
 
     protected bool _cantMove = false;
 
+    private LightweightEnemyHandle _lightweightHandle;
+    protected LightweightEnemyHandle LightweightHandle
+    {
+        get
+        {
+            if (_lightweightHandle == null)
+            {
+                _lightweightHandle = GetComponent<LightweightEnemyHandle>();
+            }
+            return _lightweightHandle;
+        }
+    }
+
+    public bool IsLightweightMode => LightweightHandle != null && LightweightHandle.IsLightweightActive;
+    protected bool HasServerAuthority => IsLightweightMode ? LightweightEnemyHandle.IsServerOrOffline : IsServer;
+
+    private EnemyState _localEnemyState = EnemyState.move;
+
     public EnemyState EnemyState
     {
-        get => _enemyState.Value;
+        get => IsLightweightMode ? _localEnemyState : _enemyState.Value;
         set
         {
+            if (IsLightweightMode)
+            {
+                if (LightweightEnemyHandle.IsServerOrOffline)
+                {
+                    if (_localEnemyState != value)
+                    {
+                        _localEnemyState = value;
+                        LightweightHandle.MarkStateDirty();
+                    }
+                }
+                else
+                {
+                    // クライアント側の EnemySpawnAnim 等によるローカル遷移も許容（サーバーからの状態同期で随時上書き）
+                    _localEnemyState = value;
+                }
+                return;
+            }
+
             if (IsServer)
             {
                 _enemyState.Value = value;
@@ -56,14 +92,14 @@ public class EnemyMove : Unity.Netcode.NetworkBehaviour
     private float _localSlowSpeedMultiplier = 1f;
     private float _slowEndTime = 0f;
 
-    public float SlowSpeedMultiplier => IsSpawned ? _slowSpeedMultiplier.Value : _localSlowSpeedMultiplier;
+    public float SlowSpeedMultiplier => IsLightweightMode ? _localSlowSpeedMultiplier : (IsSpawned ? _slowSpeedMultiplier.Value : _localSlowSpeedMultiplier);
 
     /// <summary>
     /// サーバー側から敵にスロウ（移動速度倍率低下）を付与する
     /// </summary>
     public void ApplySlowServer(float speedMultiplier, float durationSeconds)
     {
-        if (!IsServer || durationSeconds <= 0f) return;
+        if (!HasServerAuthority || durationSeconds <= 0f) return;
         float clampedMul = Mathf.Clamp(speedMultiplier, 0.15f, 1f);
         if (clampedMul >= 0.999f) return;
 
@@ -71,7 +107,11 @@ public class EnemyMove : Unity.Netcode.NetworkBehaviour
         float nextMul = _slowEndTime > Time.time ? Mathf.Min(currentMul, clampedMul) : clampedMul;
         _slowEndTime = Mathf.Max(_slowEndTime, Time.time + durationSeconds);
         _localSlowSpeedMultiplier = nextMul;
-        if (IsSpawned)
+        if (IsLightweightMode)
+        {
+            LightweightHandle.MarkStateDirty();
+        }
+        else if (IsSpawned)
         {
             _slowSpeedMultiplier.Value = nextMul;
         }
@@ -79,16 +119,26 @@ public class EnemyMove : Unity.Netcode.NetworkBehaviour
 
     protected void UpdateSlowStatusServer()
     {
-        if (!IsServer) return;
+        if (!HasServerAuthority) return;
         if (_slowEndTime > 0f && Time.time >= _slowEndTime)
         {
             _slowEndTime = 0f;
             _localSlowSpeedMultiplier = 1f;
-            if (IsSpawned)
+            if (IsLightweightMode)
+            {
+                LightweightHandle.MarkStateDirty();
+            }
+            else if (IsSpawned)
             {
                 _slowSpeedMultiplier.Value = 1f;
             }
         }
+    }
+
+    internal void ApplyLightweightStateClient(EnemyState state, float slowMultiplier)
+    {
+        _localEnemyState = state;
+        _localSlowSpeedMultiplier = Mathf.Clamp(slowMultiplier, 0.15f, 1f);
     }
 
     protected Vector2 _direction = default;
@@ -142,20 +192,28 @@ public class EnemyMove : Unity.Netcode.NetworkBehaviour
     {
         _agent = GetComponent<NavMesh2DAgent>();
         _rigidBody = GetComponent<Rigidbody2D>();
+        _lightweightHandle = GetComponent<LightweightEnemyHandle>();
 
         _enemyNetworkTransform = GetComponent<EnemyNetworkTransform>();
-        // ローカルシミュレーションは、EnemyNetworkTransformが付いている場合のみ有効
-        _localSimulationActive = !IsServer && _localSimulation && _enemyNetworkTransform != null;
+        bool isLightweightClient = IsLightweightMode && !HasServerAuthority;
+
+        // ローカルシミュレーションは、軽量クライアントまたは EnemyNetworkTransform が付いているクライアントで有効
+        _localSimulationActive = isLightweightClient
+            ? _localSimulation
+            : (!IsServer && _localSimulation && _enemyNetworkTransform != null);
 
         if (_localSimulationActive)
         {
-            _enemyNetworkTransform.LocalSimulation = true;
+            if (_enemyNetworkTransform != null)
+            {
+                _enemyNetworkTransform.LocalSimulation = true;
+            }
             if (_agent != null)
             {
                 _agent.LocalSimulation = true;
             }
         }
-        else if (!IsServer && _agent != null)
+        else if (!HasServerAuthority && _agent != null)
         {
             _agent.enabled = false;
         }
@@ -166,7 +224,7 @@ public class EnemyMove : Unity.Netcode.NetworkBehaviour
     /// </summary>
     public void OnKnockBackStarted()
     {
-        if (IsServer) return;
+        if (HasServerAuthority) return;
         _isClientKnockbackPending = true;
         _clientKnockbackTimer = CLIENT_KNOCKBACK_TIMEOUT;
         if (_rigidBody != null)
@@ -180,7 +238,7 @@ public class EnemyMove : Unity.Netcode.NetworkBehaviour
     /// </summary>
     public void OnKnockBackPredicted(Vector2 blowDirection, float initialForce, float deceleration)
     {
-        if (IsServer) return;
+        if (HasServerAuthority) return;
         OnKnockBackStarted();
         _hasKnockbackPrediction = true;
         _predictionElapsed = 0f;
@@ -196,9 +254,9 @@ public class EnemyMove : Unity.Netcode.NetworkBehaviour
 
     public void RoadKill()
     {
-        if (IsServer)
+        if (HasServerAuthority)
         {
-            _enemyState.Value = EnemyState.roadKill;
+            EnemyState = EnemyState.roadKill;
         }
     }
 
@@ -225,30 +283,83 @@ public class EnemyMove : Unity.Netcode.NetworkBehaviour
         return true;
     }
 
-    protected void FindPlayer()
+    private static readonly List<GameObject> s_cachedTargetablePlayers = new List<GameObject>(8);
+    private static int s_cachedPlayersFrame = -1;
+
+    /// <summary>
+    /// 現在のフレームで追跡可能なプレイヤー一覧をキャッシュ付きで取得する（毎フレーム最大1回のみ更新・0アロケーション）。
+    /// 500体の敵が一斉に FindGameObjectsWithTag を呼ぶことによる CPU スパイクと GC を防止する。
+    /// </summary>
+    public static IReadOnlyList<GameObject> GetCachedTargetablePlayers()
     {
-        GameObject[] players = GameObject.FindGameObjectsWithTag(PLAYERTAGNAME);
-        if (players == null || players.Length == 0)
+        int frame = Time.frameCount;
+        if (s_cachedPlayersFrame == frame)
         {
-            ClearTarget();
-            return;
+            return s_cachedTargetablePlayers;
         }
 
-        GameObject nearestPlayer = null;
-        float minDistance = float.MaxValue;
-        Vector2 curPos = transform.position;
+        s_cachedPlayersFrame = frame;
+        s_cachedTargetablePlayers.Clear();
 
-        foreach (GameObject p in players)
+        var survivalAgents = SurvivalPlayerAgent.ActiveAgents;
+        if (survivalAgents != null && survivalAgents.Count > 0)
         {
-            if (!IsTargetablePlayer(p)) continue;
-            float dist = Vector2.Distance(curPos, p.transform.position);
-            if (dist < minDistance)
+            for (int i = 0; i < survivalAgents.Count; i++)
             {
-                minDistance = dist;
-                nearestPlayer = p;
+                var agent = survivalAgents[i];
+                if (agent == null || !agent.gameObject.activeInHierarchy) continue;
+                var st = agent.State;
+                if (st != null && st.IsIncapacitated) continue;
+                if (agent.TryGetComponent<PlayerStateManager>(out var psm) && psm.PlayerState == PlayerState.Fall) continue;
+                s_cachedTargetablePlayers.Add(agent.gameObject);
+            }
+            return s_cachedTargetablePlayers;
+        }
+
+        GameObject[] players = GameObject.FindGameObjectsWithTag("Player");
+        if (players != null)
+        {
+            for (int i = 0; i < players.Length; i++)
+            {
+                if (IsTargetablePlayer(players[i]))
+                {
+                    s_cachedTargetablePlayers.Add(players[i]);
+                }
             }
         }
+        return s_cachedTargetablePlayers;
+    }
 
+    /// <summary>
+    /// キャッシュ済みプレイヤー一覧から最寄りの追跡可能プレイヤーを返す（Sqrt・GCなし）。
+    /// </summary>
+    public static GameObject FindNearestTargetablePlayer(Vector2 fromPos)
+    {
+        var players = GetCachedTargetablePlayers();
+        int count = players.Count;
+        if (count == 0) return null;
+        if (count == 1) return players[0];
+
+        GameObject nearest = null;
+        float minDistSqr = float.MaxValue;
+        for (int i = 0; i < count; i++)
+        {
+            GameObject p = players[i];
+            if (p == null) continue;
+            Vector2 diff = (Vector2)p.transform.position - fromPos;
+            float distSqr = diff.sqrMagnitude;
+            if (distSqr < minDistSqr)
+            {
+                minDistSqr = distSqr;
+                nearest = p;
+            }
+        }
+        return nearest;
+    }
+
+    protected void FindPlayer()
+    {
+        GameObject nearestPlayer = FindNearestTargetablePlayer(transform.position);
         if (nearestPlayer != null)
         {
             if (_playerObject != nearestPlayer && _agent != null)
@@ -284,23 +395,26 @@ public class EnemyMove : Unity.Netcode.NetworkBehaviour
     /// </summary>
     private void ClientSimulate()
     {
-        Vector2 serverPos = _enemyNetworkTransform.ServerPosition;
+        Vector2 serverPos = IsLightweightMode
+            ? LightweightHandle.ServerPosition
+            : (_enemyNetworkTransform != null ? _enemyNetworkTransform.ServerPosition : (Vector2)transform.position);
         Vector3 curPos = transform.position;
+        EnemyState currentState = EnemyState;
 
         // クライアント側の先行ノックバックタイマー更新
         if (_isClientKnockbackPending)
         {
             _clientKnockbackTimer -= Time.fixedDeltaTime;
             // サーバーから正式にknockbackステートが届いたか、タイムアウトしたら先行フラグを解除
-            if (_enemyState.Value == EnemyState.knockback || _clientKnockbackTimer <= 0f)
+            if (currentState == EnemyState.knockback || _clientKnockbackTimer <= 0f)
             {
                 _isClientKnockbackPending = false;
                 _hasKnockbackPrediction = false;
             }
         }
 
-        bool isKnockback = _enemyState.Value == EnemyState.knockback || _isClientKnockbackPending;
-        bool serverControlled = _enemyState.Value != EnemyState.move || _isFloating || isKnockback;
+        bool isKnockback = currentState == EnemyState.knockback || _isClientKnockbackPending;
+        bool serverControlled = currentState != EnemyState.move || _isFloating || isKnockback;
 
         if (serverControlled)
         {
@@ -379,20 +493,29 @@ public class EnemyMove : Unity.Netcode.NetworkBehaviour
 
     public virtual void FixedUpdate()
     {
-        if (!IsServer)
+        if (!HasServerAuthority)
         {
             if (_localSimulationActive)
             {
                 ClientSimulate();
+            }
+            else if (IsLightweightMode && LightweightHandle.HasServerPosition)
+            {
+                // ローカルシミュレーション無効の軽量敵はサーバー位置へ滑らかに追従
+                Vector3 curPos = transform.position;
+                float t = 1f - Mathf.Exp(-20f * Time.fixedDeltaTime);
+                Vector2 next = Vector2.Lerp(curPos, LightweightHandle.ServerPosition, t);
+                transform.position = new Vector3(next.x, next.y, curPos.z);
             }
             return;
         }
 
         UpdateSlowStatusServer();
 
-        _cantMove = _enemyState.Value == EnemyState.knockback || 
-                    _enemyState.Value == EnemyState.fall || 
-                    _enemyState.Value == EnemyState.Wait;
+        EnemyState curState = EnemyState;
+        _cantMove = curState == EnemyState.knockback ||
+                    curState == EnemyState.fall ||
+                    curState == EnemyState.Wait;
 
         if (_cantMove)
         {

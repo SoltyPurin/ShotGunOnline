@@ -97,6 +97,7 @@ public class ShootRange : MonoBehaviour
     private SceneTransitionManager _sceneTransitionManager = default;
     private readonly HashSet<PlayerKnockBack> _hitPlayers = new HashSet<PlayerKnockBack>();
     private readonly HashSet<GameObject> _hitTargets = new HashSet<GameObject>();
+    private readonly List<ushort> _lightweightHitIds = new List<ushort>(32);
 
 
     #endregion
@@ -195,6 +196,7 @@ public class ShootRange : MonoBehaviour
         Collider2D[] hits = Physics2D.OverlapBoxAll(center, size, angle);
         _hitPlayers.Clear();
         _hitTargets.Clear();
+        _lightweightHitIds.Clear();
         _isHit = false;
         HasHitEnemy = false;
         LastHitEnemyPosition = Vector3.zero;
@@ -272,19 +274,27 @@ public class ShootRange : MonoBehaviour
                 }
             }
         }
+
+        if (_lightweightHitIds.Count > 0)
+        {
+            PlayerState curState = _stateManager != null ? _stateManager.PlayerState : PlayerState.Normal;
+            EnemySyncManager.SendShotgunHitBatch(
+                (Vector2)transform.position,
+                chargeTime,
+                curState,
+                isCritical,
+                curState == PlayerState.Ultimate,
+                _lightweightHitIds);
+            _lightweightHitIds.Clear();
+        }
+
         _canCharge = true;
         _didSwingStart = false;
     }
 
     private static GameObject ResolveHitTargetObject(Collider2D hit)
     {
-        if (hit == null) return null;
-        var netObj = hit.GetComponentInParent<NetworkObject>();
-        if (netObj != null)
-        {
-            return netObj.gameObject;
-        }
-        return hit.gameObject;
+        return LightweightEnemyHandle.ResolveRootObject(hit);
     }
 
     /// <summary>
@@ -338,6 +348,16 @@ public class ShootRange : MonoBehaviour
     private bool IsTargetValid(GameObject hitObject, EnemyTakeDamage takeDamage = null)
     {
         if (hitObject == null) return false;
+
+        // 軽量同期モードの雑魚敵は NetworkObject.Spawn() を呼ばないため IsLightweightActive で有効判定
+        if (hitObject.TryGetComponent<LightweightEnemyHandle>(out var lwHandle) && lwHandle.IsLightweightActive)
+        {
+            if (takeDamage == null)
+            {
+                takeDamage = hitObject.GetComponent<EnemyTakeDamage>();
+            }
+            return takeDamage == null || !takeDamage.IsDead;
+        }
 
         // ネットワークオブジェクトがすでに Despawn 済み、または破棄中の場合はRPC送信しない
         if (hitObject.TryGetComponent<NetworkObject>(out var netObj) && !netObj.IsSpawned)
@@ -444,6 +464,15 @@ public class ShootRange : MonoBehaviour
         if (!IsTargetValid(hitObject, takeDamage)) return;
 
         PlayerState curState = _stateManager != null ? _stateManager.PlayerState : PlayerState.Normal;
+
+        // 軽量同期モードの雑魚敵は 1 回の射撃で当たった全 EnemyId をまとめて 1 パケットで送信する
+        if (hitObject.TryGetComponent<LightweightEnemyHandle>(out var lwHandle) && lwHandle.IsLightweightActive)
+        {
+            _lightweightHitIds.Add(lwHandle.EnemyId);
+            PlayLocalHitFeedback(hitObject, chargeTime, curState, isSpecial);
+            return;
+        }
+
         EnemyKnockBack knockback = hitObject.GetComponent<EnemyKnockBack>();
         if (knockback != null)
         {

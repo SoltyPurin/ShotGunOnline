@@ -93,7 +93,7 @@ public class NetworkSceneTransitionHandler : IDisposable
     /// </summary>
     public void StartMultiplayGame(NetworkManager networkManager, string targetSceneName = null, string gameModeId = null)
     {
-        if (networkManager != null && networkManager.IsHost && !_isTransitioning)
+        if (networkManager != null && networkManager.IsServer && !_isTransitioning)
         {
             _isTransitioning = true;
             _activeTargetSceneName = string.IsNullOrWhiteSpace(targetSceneName) ? _defaultGameSceneName : targetSceneName.Trim();
@@ -124,7 +124,7 @@ public class NetworkSceneTransitionHandler : IDisposable
                 for (int i = 0; i < clientIds.Count; i++)
                 {
                     ulong clientId = clientIds[i];
-                    if (clientId == networkManager.LocalClientId) continue;
+                    if (networkManager.IsHost && clientId == networkManager.LocalClientId) continue;
 
                     networkManager.CustomMessagingManager.SendNamedMessage(
                         GameStartingMessageName,
@@ -172,7 +172,7 @@ public class NetworkSceneTransitionHandler : IDisposable
                 }
             }
 
-            if (networkManager != null && networkManager.IsHost && networkManager.SceneManager != null)
+            if (networkManager != null && networkManager.IsServer && networkManager.SceneManager != null)
             {
                 FreezeWatchdogLogger.Checkpoint($"NetworkSceneTransitionHandler: LoadScene({targetSceneName}) 実行");
                 Debug.Log($"[MSM] LoadScene({targetSceneName}) を実行します");
