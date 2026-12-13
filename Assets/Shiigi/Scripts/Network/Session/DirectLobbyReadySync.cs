@@ -307,10 +307,11 @@ public class DirectLobbyReadySync : MonoBehaviour
 
     private static ServerMemberState CreateDefaultMemberState(ulong clientId)
     {
+        ulong effectiveSlot = clientId > 0 ? clientId - 1UL : 0UL;
         return new ServerMemberState
         {
             PlayerName = $"Player #{clientId}",
-            SkinId = (int)(clientId % 8UL),
+            SkinId = (int)(effectiveSlot % 8UL),
             IsReady = false
         };
     }
