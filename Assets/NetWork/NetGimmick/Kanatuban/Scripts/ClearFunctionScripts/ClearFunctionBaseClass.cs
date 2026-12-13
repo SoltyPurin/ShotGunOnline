@@ -1,17 +1,34 @@
+using System.Collections;
 using Unity.Netcode;
 using UnityEngine;
-using System.Collections;
+using WebSocketSharp;
+
+[System.Serializable]
+public struct ClearFunctionInformation
+{
+    public bool isClearedVanish;
+    public string password;
+}
 
 public class ClearFunctionBaseClass : NetworkBehaviour
 {
-    [Header("このオブジェクトは絶対にPlateParentオブジェクトの子オブジェクトにしてください")]
-    [Header("絶対にこのオブジェクトにNetworkObjectクラスをアタッチしないでください")]
-    [Header("もしNetworkObjectをアタッチしてしまったら絶対に削除してください")]
-    [Space(10)]
-    [SerializeField] private bool _dummy;
 
+    [SerializeField, Header("同期する番号")]
+    private int _syncNumber = 1;
+    public int SyncNumber
+    {
+        get { return _syncNumber; }
+    }
     [SerializeField, Header("踏まれた後何秒で消えるか")]
     private float _deactiveTime = 3;
+
+    [SerializeField, Header("作動オブジェクトの設定")]
+    private ClearFunctionInformation _information = default;
+    public ClearFunctionInformation Information
+    {
+        get { return _information; }
+    }
+
 
     private float _saveTheDeactiveTime = 0;
 
@@ -19,55 +36,89 @@ public class ClearFunctionBaseClass : NetworkBehaviour
 
     private NetworkVariable<bool> _isStepOn = new NetworkVariable<bool>();
 
-
-    [SerializeField, Header("クリアしたら消えるオブジェクト？")]
-    private bool _isClearedVanishObj = false;
-
-    [SerializeField,Header("出てきたら床になるオブジェクト？")]
-    private bool _isFloorObject = false;
-
-    [SerializeField, Header("(感圧板と同期させて動かしたい場合)同期する感圧板")]
-    private DetectOnPlayer _pressurePlate = default;
-
-    [SerializeField, Header("(キャンドルと同期させて動かしたい場合)同期するキャンドル")]
-    private CandleTakeFire _candle = default;
-
     private SpriteRenderer _sprite = default;
     private BoxCollider2D _collider = default;
+
+    private DetectOnPlayer _syncPlate = default;
+    private CandleTakeFire _syncCandle = default;
 
     public override void OnNetworkSpawn()
     {
         base.OnNetworkSpawn();
-        //感圧板と同期させるオブジェクトの場合は公開してあるboolを購読する
-        if (_pressurePlate != null)
+
+    }
+
+    /// <summary>
+    /// 同期するオブジェクトの初期登録を行う、同期するオブジェクトが無くても呼ぶこと
+    /// </summary>
+    public void Initialize()
+    {
+        //パスワードが入力されてなければリターン
+        if(string.IsNullOrEmpty(_information.password))
         {
-            _pressurePlate.OnPlayerOnPlate += SyncGimmickFunction;
+            return;
+        }
+        //初期化時にパスワードが同じオブジェクトを登録する
+        DetectOnPlayer[] pressurePlates = FindObjectsByType<DetectOnPlayer>();
+        foreach(DetectOnPlayer detectOnPlayer in pressurePlates)
+        {
+            if(detectOnPlayer.Password == _information.password)
+            {
+                _syncPlate = detectOnPlayer;
+                _syncPlate.OnPlayerOnPlate += SyncGimmickFunctionClientRpc;
+                break;
+            }
         }
 
         //キャンドルと同期させるオブジェクトの場合も同じく
-        if(_candle != null)
+        CandleTakeFire[] candles = FindObjectsByType<CandleTakeFire>();
+        foreach(CandleTakeFire candle in candles)
         {
-            _candle.IsCandleTakeFire += SyncGimmickFunction;
+            if(candle.PassWord == _information.password)
+            {
+                _syncCandle = candle;
+                _syncCandle.IsCandleTakeFire += SyncGimmickFunctionClientRpc;
+                break;
+            }
         }
 
+        if(_syncPlate != null)
+        {
+            Debug.Log("初期化時に登録されたオブジェクトは" + _syncPlate.name);
+        }
     }
 
     public override void OnNetworkDespawn()
     {
         base.OnNetworkDespawn();
-        if (_pressurePlate != null)
+        //if (_information.pressurePlate != null)
+        //{
+        //    _information.pressurePlate.OnPlayerOnPlate -= SyncGimmickFunctionClientRpc;
+        //}
+        //if (_information.candle != null)
+        //{
+        //    _information.candle.IsCandleTakeFire -= SyncGimmickFunctionClientRpc;
+        //}
+        if(_syncPlate != null)
         {
-            _pressurePlate.OnPlayerOnPlate -= SyncGimmickFunction;
+            _syncPlate.OnPlayerOnPlate -= SyncGimmickFunctionClientRpc;
         }
-
-        if (_candle != null)
+        if( _syncCandle != null)
         {
-            _candle.IsCandleTakeFire -= SyncGimmickFunction;
+            _syncCandle.IsCandleTakeFire -= SyncGimmickFunctionClientRpc;
         }
-
         StopDeactiveCoroutine();
         if (_sprite != null) _sprite.enabled = false;
         if (_collider != null) _collider.enabled = false;
+    }
+
+    /// <summary>
+    /// コピー元の情報を受け取ってコピー
+    /// </summary>
+    /// <param name="info"></param>
+    public void SetInformation(ClearFunctionInformation info)
+    {
+        _information = info;
     }
 
     private void OnDisable()
@@ -85,13 +136,21 @@ public class ClearFunctionBaseClass : NetworkBehaviour
             _deactiveCoroutine = null;
         }
     }
+    /// <summary>
+    /// Waveでクローンされた際、オリジナルが持ってた同期番号をセットする
+    /// </summary>
+    /// <param name="number">同期番号</param>
+    public void SetNumber(int number)
+    {
+        _syncNumber = number;
+    }
 
     private void Awake()
     {
         _sprite = GetComponent<SpriteRenderer>();
         _collider = GetComponent<BoxCollider2D>();
 
-        if (!_isClearedVanishObj)
+        if (!_information.isClearedVanish)
         {
             _sprite.enabled = false;
             _collider.enabled = false;
@@ -105,10 +164,11 @@ public class ClearFunctionBaseClass : NetworkBehaviour
     /// </summary>
     public virtual void Function()
     {
+        Debug.Log("作動は呼んだ");
         // サーバーから全クライアント端末へ実行を呼びかける
         if (IsServer)
         {
-            FunctionClientRpc();
+            FunctionClientRpc(_information.isClearedVanish);
         }
     }
 
@@ -116,27 +176,23 @@ public class ClearFunctionBaseClass : NetworkBehaviour
     /// 全端末（ホスト・クライアント）で一斉に消去/出現処理を実行する ClientRpc
     /// </summary>
     [ClientRpc]
-    private void FunctionClientRpc()
+    private void FunctionClientRpc(bool isClearedVanish)
     {
-        ExecuteFunction();
+        ExecuteFunction(isClearedVanish);
     }
 
-    private void ExecuteFunction()
+    private void ExecuteFunction(bool isClearedVanish)
     {
-        // クリアした時に消えるオブジェクトだったらスプライトとコライダーを無効化
-        if (_isClearedVanishObj)
+        Debug.Log("作動");
+        //// クリアした時に消えるオブジェクトだったらスプライトとコライダーを無効化
+        if (isClearedVanish)
         {
             _sprite.enabled = false;
             _collider.enabled = false;
         }
-        // そうでなければ出現
+        //// そうでなければ出現
         else
         {
-            if (_isFloorObject)
-            {
-                _collider.isTrigger = true;
-            }
-
             _sprite.enabled = true;
             _collider.enabled = true;
         }
@@ -145,7 +201,8 @@ public class ClearFunctionBaseClass : NetworkBehaviour
     /// 特定の感圧板が押された時等に作動するメソッド
     /// </summary>
     /// <param name="isPress"></param>
-    public virtual void SyncGimmickFunction(bool isPress)
+    [ClientRpc]
+    public virtual void SyncGimmickFunctionClientRpc(bool isPress)
     {
         if (!enabled || !IsSpawned) return;
 
@@ -156,7 +213,7 @@ public class ClearFunctionBaseClass : NetworkBehaviour
             StopDeactiveCoroutine();
 
             // オブジェクトを表示
-            if (!_isClearedVanishObj)
+            if (!_information.isClearedVanish)
             {
                 _sprite.enabled = true;
                 _collider.enabled = true;
@@ -227,47 +284,5 @@ public class ClearFunctionBaseClass : NetworkBehaviour
         if (_collider != null) _collider.enabled = false;
 
         _deactiveCoroutine = null;
-    }
-    [ClientRpc]
-    private void SyncGimmickFunctionClientRpc(bool isPress)
-    {
-        //押された時
-        if (isPress)
-        {
-            if (_isClearedVanishObj)
-            {
-                _sprite.enabled = false;
-                _collider.enabled = false;
-            }
-            else
-            {
-                if (_isFloorObject)
-                {
-                    _collider.isTrigger = true;
-                }
-                _sprite.enabled = true;
-                _collider.enabled = true;
-            }
-        }
-        //離したとき
-        else
-        {
-            if (_isClearedVanishObj)
-            {
-                if (_isFloorObject)
-                {
-                    _collider.isTrigger = true;
-                }
-
-                _sprite.enabled = true;
-                _collider.enabled = true;
-            }
-            else
-            {
-                _sprite.enabled = false;
-                _collider.enabled = false;
-            }
-
-        }
     }
 }

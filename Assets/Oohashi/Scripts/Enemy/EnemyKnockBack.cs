@@ -35,6 +35,25 @@ public class EnemyKnockBack : NetworkBehaviour
     protected Vector2 _blowAwayDirection = default;
     //直近の攻撃者のClientId
     protected ulong _attackerClientId = default;
+    // RequestHitServerRpc 経由時にノックバック演出RPCへダメージ演出も統合するか
+    protected virtual bool CombinesDamageEffectsInKnockBackRpc => true;
+    private bool _includeDamageEffectsInNextRpc = false;
+
+    private LightweightEnemyHandle _lightweightHandle;
+    protected LightweightEnemyHandle LightweightHandle
+    {
+        get
+        {
+            if (_lightweightHandle == null)
+            {
+                _lightweightHandle = GetComponent<LightweightEnemyHandle>();
+            }
+            return _lightweightHandle;
+        }
+    }
+
+    protected bool IsLightweightMode => LightweightHandle != null && LightweightHandle.IsLightweightActive;
+    protected bool HasServerAuthority => IsLightweightMode ? LightweightEnemyHandle.IsServerOrOffline : IsServer;
     #endregion
     #region 定数
     private readonly string WALLTAG = "Wall";
@@ -61,12 +80,17 @@ public class EnemyKnockBack : NetworkBehaviour
     {
         ulong senderId = rpcParams.Receive.SenderClientId;
         _attackerClientId = senderId;
-        SetDirectionAndForce(playerPos, chargeTime, state, isCrit, isUlt);
 
         EnemyTakeDamage takeDamage = GetComponent<EnemyTakeDamage>();
+        bool combineDamageEffects = CombinesDamageEffectsInKnockBackRpc && takeDamage != null && !takeDamage.IsDead;
+
+        _includeDamageEffectsInNextRpc = combineDamageEffects;
+        SetDirectionAndForce(playerPos, chargeTime, state, isCrit, isUlt);
+        _includeDamageEffectsInNextRpc = false;
+
         if (takeDamage != null)
         {
-            takeDamage.ApplyDamageFromServerHit(chargeTime, state, senderId);
+            takeDamage.ApplyDamageFromServerHit(chargeTime, state, senderId, suppressDamageEffectRpc: combineDamageEffects);
         }
     }
 
@@ -75,19 +99,48 @@ public class EnemyKnockBack : NetworkBehaviour
         SetDirectionAndForce(playerPos, chargeTime, isCrit, isUlt);
     }
 
+    protected float ResolveSurvivalKnockbackMultiplier(bool isLocalPrediction)
+    {
+        if (SurvivalModeManager.Instance == null) return 1f;
+        return isLocalPrediction
+            ? SurvivalModeManager.Instance.GetLocalPlayerKnockbackMultiplier()
+            : SurvivalModeManager.Instance.GetPlayerKnockbackMultiplier(_attackerClientId);
+    }
+
+    /// <summary>
+    /// EnemySyncManager のバッチ命中メッセージ経由でサーバー側にノックバック＋ダメージを適用する
+    /// </summary>
+    public void ApplyServerHitFromBatch(Vector2 playerPos, float chargeTime, PlayerState state, bool isCrit, bool isUlt, ulong senderClientId)
+    {
+        if (!HasServerAuthority) return;
+        _attackerClientId = senderClientId;
+
+        EnemyTakeDamage takeDamage = GetComponent<EnemyTakeDamage>();
+        bool combineDamageEffects = CombinesDamageEffectsInKnockBackRpc && takeDamage != null && !takeDamage.IsDead;
+
+        _includeDamageEffectsInNextRpc = combineDamageEffects;
+        SetDirectionAndForce(playerPos, chargeTime, state, isCrit, isUlt);
+        _includeDamageEffectsInNextRpc = false;
+
+        if (takeDamage != null)
+        {
+            takeDamage.ApplyDamageFromServerHit(chargeTime, state, senderClientId, suppressDamageEffectRpc: combineDamageEffects);
+        }
+    }
+
     /// <summary>
     /// クライアント側で命中瞬間にノックバック速度またはヒットストップ静止をローカル予測する
     /// </summary>
     public virtual void PredictLocalKnockBack(Vector2 playerPos, float chargeTime, PlayerState state, bool isCrit, bool isUlt)
     {
-        if (IsServer || _enemyMove == null) return;
+        if (HasServerAuthority || _enemyMove == null) return;
 
         Vector2 blowDir = ((playerPos - (Vector2)transform.position) * -1f).normalized;
         float predictedForce = 0f;
         if (!isCrit && !isUlt)
         {
             float powVal = Mathf.Pow(chargeTime, _forceMultiplier);
-            predictedForce = Mathf.Lerp(_minForce, powVal, 0.5f);
+            predictedForce = Mathf.Lerp(_minForce, powVal, 0.5f) * ResolveSurvivalKnockbackMultiplier(true);
         }
 
         _enemyMove.OnKnockBackPredicted(blowDir, predictedForce, _decelerationValue);
@@ -112,7 +165,7 @@ public class EnemyKnockBack : NetworkBehaviour
             //長距離飛ぶわけではないけど沢山飛ぶわけではない
             //3つプレイヤーに気づかせることでプレイヤーは面白いと感じる
             //最後まで気づかれないのは絶対ダメ
-            _force = Mathf.Lerp(_minForce, _powValue, 0.5f);
+            _force = Mathf.Lerp(_minForce, _powValue, 0.5f) * ResolveSurvivalKnockbackMultiplier(false);
 
             // 通常ショット時も含め、ノックバック開始時は即座にステートを knockback に変更する
             if (_enemyMove != null)
@@ -151,20 +204,33 @@ public class EnemyKnockBack : NetworkBehaviour
                 damageEffect.PlayAnim();
             }
 
-            if (IsServer)
+            if (IsLightweightMode)
             {
-                PlayKnockBackEffectsClientRpc(isCrit, isUlt, chargeTime, _attackerClientId);
+                if (HasServerAuthority)
+                {
+                    EnemySyncManager.ReportEnemyHitFxServer(LightweightHandle, isCrit, isUlt, chargeTime, _attackerClientId, _includeDamageEffectsInNextRpc);
+                }
+            }
+            else if (IsServer)
+            {
+                PlayKnockBackEffectsClientRpc(isCrit, isUlt, chargeTime, _attackerClientId, _includeDamageEffectsInNextRpc);
             }
         //}
     }
 
     /// <summary>
-    /// 全クライアント端末上で敵の震え演出とダメージエフェクトを再生するRPC
+    /// 全クライアント端末上で敵の震え演出・ダメージエフェクトを再生するRPC（ダメージ演出を統合してRPC数を半減）
     /// </summary>
     [ClientRpc(Delivery = RpcDelivery.Unreliable)]
-    protected void PlayKnockBackEffectsClientRpc(bool isCrit, bool isUlt, float chargeTime, ulong attackerClientId)
+    protected void PlayKnockBackEffectsClientRpc(bool isCrit, bool isUlt, float chargeTime, ulong attackerClientId, bool playDamageEffects = false)
     {
-        if (IsServer) return; // サーバー（ホスト）側では SetDirectionAndForce 内で既に再生済み
+        if (IsServer) return; // サーバー（ホスト）側ではローカルで既に再生済み
+        ApplyLightweightKnockBackFxClient(isCrit, isUlt, chargeTime, attackerClientId, playDamageEffects);
+    }
+
+    internal void ApplyLightweightKnockBackFxClient(bool isCrit, bool isUlt, float chargeTime, ulong attackerClientId, bool playDamageEffects)
+    {
+        if (HasServerAuthority) return;
 
         // クライアント側でも前進移動を即座に停止してノックバック追従に備える
         if (_enemyMove != null)
@@ -172,8 +238,15 @@ public class EnemyKnockBack : NetworkBehaviour
             _enemyMove.OnKnockBackStarted();
         }
 
+        // ダメージ演出（フラッシュ・アニメ・ノックバックモーション）は攻撃者本人を含め全クライアントで再生する
+        if (playDamageEffects && TryGetComponent<EnemyTakeDamage>(out var takeDamage))
+        {
+            takeDamage.PlayDamageEffectsLocal();
+        }
+
         // 攻撃者本人は ShootRange.PlayLocalHitFeedback で再生済み(ウルトはローカル再生なしのため除外しない)
-        if (!isUlt && NetworkManager.LocalClientId == attackerClientId) return;
+        ulong localClientId = NetworkManager.Singleton != null ? NetworkManager.Singleton.LocalClientId : 0;
+        if (!isUlt && localClientId == attackerClientId) return;
 
         if (_trenble != null)
         {
@@ -199,7 +272,7 @@ public class EnemyKnockBack : NetworkBehaviour
     }
     public IEnumerator HitStop(float force, float waitTime)
     {
-        if (IsServer)
+        if (HasServerAuthority)
         {
             yield return new WaitForSecondsRealtime(waitTime);
             _force = force;
@@ -214,7 +287,7 @@ public class EnemyKnockBack : NetworkBehaviour
 
     private void FixedUpdate()
     {
-        if (IsServer)
+        if (HasServerAuthority)
         {
             //ノックバック中だったら処理しない
             if (!_canKnockBack)

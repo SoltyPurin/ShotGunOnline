@@ -2,23 +2,46 @@ using UnityEngine;
 
 public class ShotGunDirection : MonoBehaviour
 {
-    [SerializeField, Header("ƒVƒ‡ƒbƒgƒKƒ“‚ÌƒXƒvƒ‰ƒCƒg")]
+    [SerializeField, Header("ã‚·ãƒ§ãƒƒãƒˆã‚¬ãƒ³ã®ã‚¹ãƒ—ãƒ©ã‚¤ãƒˆ")]
     private GameObject _shotGun = default;
 
-    [SerializeField, Header("æ“¾Œn")]
+    [SerializeField, Header("å–å¾—ç³»")]
     private PlayerAiming _playerAiming = default;
 
     private SpriteRenderer _shotgunMesh = default;
 
-    [SerializeField, Header("ƒvƒŒƒCƒ„[‚ÌƒXƒvƒ‰ƒCƒg")]
+    [SerializeField, Header("ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼ã®ã‚¹ãƒ—ãƒ©ã‚¤ãƒˆ")]
     private SpriteRenderer _playerSprite = default;
 
     private int _playerSpriteOrderInLayer = default;
 
     private void Start()
     {
-        _shotgunMesh = _shotGun.GetComponent<SpriteRenderer>();
-        _playerSpriteOrderInLayer = _playerSprite.sortingOrder;
+        CacheShotgunRenderer();
+        if (_playerSprite != null)
+        {
+            _playerSpriteOrderInLayer = _playerSprite.sortingOrder;
+        }
+    }
+
+    private void CacheShotgunRenderer()
+    {
+        if (_shotgunMesh == null && _shotGun != null)
+        {
+            _shotgunMesh = _shotGun.GetComponent<SpriteRenderer>();
+        }
+    }
+
+    /// <summary>
+    /// ãƒ€ã‚¦ãƒ³ä¸­ã‚„æ­»äº¡ä¸­ã«ã‚·ãƒ§ãƒƒãƒˆã‚¬ãƒ³ã®è¡¨ç¤ºã‚’åˆ‡ã‚Šæ›¿ãˆã‚‹ã€‚
+    /// </summary>
+    public void SetShotGunVisible(bool visible)
+    {
+        CacheShotgunRenderer();
+        if (_shotgunMesh != null)
+        {
+            _shotgunMesh.enabled = visible;
+        }
     }
 
     private void FixedUpdate()
@@ -28,12 +51,12 @@ public class ShotGunDirection : MonoBehaviour
 
         if (verticalDirection > 0)
         {
-            //ãŒü‚«
+            //ä¸Šå‘ã
             _shotgunMesh.sortingOrder = _playerSpriteOrderInLayer - 1;
         }
         else
         {
-            //‰ºŒü‚«
+            //ä¸‹å‘ã
             _shotgunMesh.sortingOrder = _playerSpriteOrderInLayer + 1;
         }
 

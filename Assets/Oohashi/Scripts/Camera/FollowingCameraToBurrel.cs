@@ -7,6 +7,7 @@ public class FollowingCameraToBurrel : MonoBehaviour
     [SerializeField] private GameObject _burrel = default;
     [SerializeField] private GameObject _player = default;
     private GameObject _boss = default;
+    private BossStateManagement _cachedBossStateMgmt = default;
     private GameObject _midiumBoss = default;
     [SerializeField] private float _followSpeed = 2;
     [SerializeField] private float _bossFollowSpeed = 20.0f;
@@ -177,34 +178,31 @@ public class FollowingCameraToBurrel : MonoBehaviour
             if (_boss == null)
             {
                 _boss = GameObject.FindGameObjectWithTag("Boss") ?? GameObject.FindGameObjectWithTag("BossSprite");
+                _cachedBossStateMgmt = null;
             }
 
             // ボスが存在しない（既に倒されて破棄された）場合、ボス追従を解除して通常カメラに戻す
             if (_boss == null)
             {
                 _isBossWave = false;
+                _cachedBossStateMgmt = null;
                 return;
             }
 
             // ボスのステートを確認（死亡ステートなら追従を解除して通常カメラに戻す）
-            var bossStateMgmt = _boss.GetComponent<BossStateManagement>() ?? _boss.GetComponentInParent<BossStateManagement>();
-            if (bossStateMgmt != null && bossStateMgmt.CurrentState == BossStateManagement.BossState.Death)
+            if (_cachedBossStateMgmt == null)
+            {
+                _cachedBossStateMgmt = _boss.GetComponent<BossStateManagement>() ?? _boss.GetComponentInParent<BossStateManagement>();
+            }
+            if (_cachedBossStateMgmt != null && _cachedBossStateMgmt.CurrentState == BossStateManagement.BossState.Death)
             {
                 _isBossWave = false;
                 _boss = null;
+                _cachedBossStateMgmt = null;
                 return;
             }
 
-            // ボスとプレイヤーの中心点を探す
-            Vector3 targetPosition = (_player.transform.position + _boss.transform.position) / 2f;
-            targetPosition.z = transform.position.z;
-
-            transform.position = Vector3.Lerp(transform.position, targetPosition, _bossFollowSpeed * Time.deltaTime);
-
-            // ボスとプレイヤーとの距離に応じてカメラの描画の大きさを変える
-            float distance = Vector3.Distance(_player.transform.position, _boss.transform.position);
-            float targetSize = Mathf.Clamp(distance * _zoomFactor, _minSize, _maxSize);
-            _camera.orthographicSize = Mathf.Lerp(_camera.orthographicSize, targetSize, Time.deltaTime * _zoomSpeed);
+            UpdateBossSharedCameraTarget(_boss.transform.position);
         }
         else if (_isMidiumBoss)
         {
@@ -218,16 +216,7 @@ public class FollowingCameraToBurrel : MonoBehaviour
                 _isMidiumBoss = false;
                 return;
             }
-            //ボスとプレイヤーの中心点を探す
-            Vector3 targetPosition = (_player.transform.position + _midiumBoss.transform.position) / 2f;
-            targetPosition.z = transform.position.z;
-
-            transform.position = Vector3.Lerp(transform.position, targetPosition, _bossFollowSpeed * Time.deltaTime);
-
-            //ボスとプレイヤーとの距離に応じてカメラの描画の大きさを変える
-            float distance = Vector3.Distance(_player.transform.position, _midiumBoss.transform.position);
-            float targetSize = Mathf.Clamp(distance * _zoomFactor, _minSize, _maxSize);
-            _camera.orthographicSize = Mathf.Lerp(_camera.orthographicSize, targetSize, Time.deltaTime * _zoomSpeed);
+            UpdateBossSharedCameraTarget(_midiumBoss.transform.position);
         }
         else
         {
@@ -239,6 +228,32 @@ public class FollowingCameraToBurrel : MonoBehaviour
             {
                 _camera.orthographicSize = Mathf.Lerp(_camera.orthographicSize, _minSize, Time.deltaTime * _zoomSpeed);
             }
+        }
+    }
+
+    /// <summary>
+    /// ボス／中ボスとプレイヤーの中間点を追従する（ステージ外へ飛んでもカメラが暗闇へ外れないよう距離・異常値をクランプ）
+    /// </summary>
+    private void UpdateBossSharedCameraTarget(Vector3 bossPos)
+    {
+        if (float.IsNaN(bossPos.x) || float.IsNaN(bossPos.y) || float.IsInfinity(bossPos.x) || float.IsInfinity(bossPos.y))
+        {
+            bossPos = _player.transform.position;
+        }
+
+        Vector3 toBoss = bossPos - _player.transform.position;
+        toBoss.z = 0f;
+        float distance = toBoss.magnitude;
+        Vector3 clampedHalfOffset = Vector3.ClampMagnitude(toBoss * 0.5f, 9.5f);
+        Vector3 targetPosition = _player.transform.position + clampedHalfOffset;
+        targetPosition.z = transform.position.z;
+
+        transform.position = Vector3.Lerp(transform.position, targetPosition, _bossFollowSpeed * Time.deltaTime);
+
+        if (_camera != null)
+        {
+            float targetSize = Mathf.Clamp(Mathf.Min(distance, 24f) * _zoomFactor, _minSize, _maxSize);
+            _camera.orthographicSize = Mathf.Lerp(_camera.orthographicSize, targetSize, Time.deltaTime * _zoomSpeed);
         }
     }
 

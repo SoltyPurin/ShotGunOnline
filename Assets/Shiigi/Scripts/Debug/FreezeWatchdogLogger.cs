@@ -8,12 +8,71 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 
 /// <summary>
-/// Unity Editor / Standalone のフリーズ状況をリアルタイムでテキストファイルに強制記録する診断クラス。
-/// 自動起動し、メインスレッド停止（フリーズ）を別スレッドで検知してtxtに出力します。
-/// Update 内での文字列生成を排除し、通常フレームのGCアロケーションをゼロに抑えています。
+/// メインスレッドのフリーズを別スレッドで検知し、ログをテキスト出力する診断コンポーネント。
 /// </summary>
 public class FreezeWatchdogLogger : MonoBehaviour
 {
+    /// <summary>
+    /// コードの各重要ポイントで通過チェックポイントを記録できるメソッド（本番ビルド・監視無効時は何もしない）
+    /// </summary>
+    public static void Checkpoint(string tag)
+    {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        if (!_isRunning) return;
+        _lastCheckpoint = tag;
+        LogDirect($"[Checkpoint] {tag}");
+#endif
+    }
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR
+    private const string EditorEnabledPrefKey = "ShotGunOnline_FreezeWatchdog_Enabled";
+    private const string ToggleMenuPath = "Tools/Debug/Freeze Watchdog 監視を有効化";
+
+    public static bool IsEditorMonitoringEnabled
+    {
+        get => UnityEditor.EditorPrefs.GetBool(EditorEnabledPrefKey, false);
+        set => UnityEditor.EditorPrefs.SetBool(EditorEnabledPrefKey, value);
+    }
+
+    [UnityEditor.MenuItem(ToggleMenuPath)]
+    private static void ToggleEditorMonitoring()
+    {
+        bool next = !IsEditorMonitoringEnabled;
+        IsEditorMonitoringEnabled = next;
+        UnityEditor.Menu.SetChecked(ToggleMenuPath, next);
+
+        if (Application.isPlaying)
+        {
+            if (next)
+            {
+                Initialize();
+            }
+            else
+            {
+                ShutdownWatchdog();
+                if (_instance != null)
+                {
+                    Destroy(_instance.gameObject);
+                    _instance = null;
+                }
+                Debug.Log("[FreezeWatchdog] エディタ監視を無効化しました。");
+            }
+        }
+        else
+        {
+            Debug.Log($"[FreezeWatchdog] エディタ監視を {(next ? "有効" : "無効")} に設定しました（次回プレイ時から反映）。");
+        }
+    }
+
+    [UnityEditor.MenuItem(ToggleMenuPath, true)]
+    private static bool ToggleEditorMonitoringValidate()
+    {
+        UnityEditor.Menu.SetChecked(ToggleMenuPath, IsEditorMonitoringEnabled);
+        return true;
+    }
+#endif
+
     private static FreezeWatchdogLogger _instance;
     private static string _realtimeLogPath;
     private static string _freezeDumpPath;
@@ -43,17 +102,28 @@ public class FreezeWatchdogLogger : MonoBehaviour
     private static volatile bool _netIsClient;
     private static volatile int _netConnectedCount;
 
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStaticState()
+    {
+        ShutdownWatchdog();
+        _instance = null;
+    }
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     private static void Initialize()
     {
-#if !(UNITY_EDITOR || DEVELOPMENT_BUILD)
-        return;
-#else
+#if UNITY_EDITOR
+        if (!IsEditorMonitoringEnabled) return;
+#endif
         if (_instance != null) return;
 
-        string projectRoot = Directory.GetCurrentDirectory();
-        _realtimeLogPath = Path.Combine(projectRoot, "EditorRealtimeLog.txt");
-        _freezeDumpPath = Path.Combine(projectRoot, "FreezeDump.txt");
+#if UNITY_EDITOR
+        string logDir = Directory.GetCurrentDirectory();
+#else
+        string logDir = Application.persistentDataPath;
+#endif
+        _realtimeLogPath = Path.Combine(logDir, "EditorRealtimeLog.txt");
+        _freezeDumpPath = Path.Combine(logDir, "FreezeDump.txt");
 
         try
         {
@@ -70,8 +140,11 @@ public class FreezeWatchdogLogger : MonoBehaviour
             Debug.LogError($"[FreezeWatchdog] ログファイル作成失敗: {ex.Message}");
         }
 
+        _freezeDumped = false;
         _currentSceneName = SceneManager.GetActiveScene().name;
+        SceneManager.activeSceneChanged -= OnActiveSceneChanged;
         SceneManager.activeSceneChanged += OnActiveSceneChanged;
+        Application.logMessageReceivedThreaded -= OnLogReceived;
         Application.logMessageReceivedThreaded += OnLogReceived;
 
         GameObject go = new GameObject("[FreezeWatchdogLogger]");
@@ -88,7 +161,6 @@ public class FreezeWatchdogLogger : MonoBehaviour
         _watchdogThread.Start();
 
         Debug.Log($"[FreezeWatchdog] 監視開始: ログ出力先 => {_realtimeLogPath}");
-#endif
     }
 
     private static void OnActiveSceneChanged(Scene previous, Scene next)
@@ -114,7 +186,7 @@ public class FreezeWatchdogLogger : MonoBehaviour
                 try
                 {
                     _logWriter.WriteLine(entry);
-                    if (type == LogType.Exception || type == LogType.Error || !string.IsNullOrEmpty(stackTrace))
+                    if ((type == LogType.Exception || type == LogType.Error) && !string.IsNullOrEmpty(stackTrace))
                     {
                         _logWriter.WriteLine(stackTrace);
                     }
@@ -127,24 +199,20 @@ public class FreezeWatchdogLogger : MonoBehaviour
         }
     }
 
-    /// <summary>
-    /// コードの各重要ポイントで通過チェックポイントを記録できるメソッド
-    /// </summary>
-    public static void Checkpoint(string tag)
-    {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-        _lastCheckpoint = tag;
-        LogDirect($"[Checkpoint] {tag}");
-#endif
-    }
-
     private static void LogDirect(string message)
     {
         string timestamp = DateTime.Now.ToString("HH:mm:ss.fff");
         string line = $"[{timestamp}][TRACE] {message}";
         lock (_fileLock)
         {
-            _logWriter?.WriteLine(line);
+            try
+            {
+                _logWriter?.WriteLine(line);
+            }
+            catch
+            {
+                // ストリーム破棄・I/O例外時は無視
+            }
         }
     }
 
@@ -192,6 +260,7 @@ public class FreezeWatchdogLogger : MonoBehaviour
         while (_isRunning)
         {
             Thread.Sleep(200);
+            if (!_isRunning) break;
 
             long lastTicks = Interlocked.Read(ref _lastHeartbeatTicks);
             double elapsedSeconds = (DateTime.UtcNow.Ticks - lastTicks) / (double)TimeSpan.TicksPerSecond;
@@ -261,8 +330,24 @@ public class FreezeWatchdogLogger : MonoBehaviour
         SceneManager.activeSceneChanged -= OnActiveSceneChanged;
         Application.logMessageReceivedThreaded -= OnLogReceived;
 
+        var thread = _watchdogThread;
+        _watchdogThread = null;
+        if (thread != null && thread.IsAlive && thread != Thread.CurrentThread)
+        {
+            try
+            {
+                thread.Join(500);
+            }
+            catch
+            {
+                // スレッド終了待機例外は無視
+            }
+        }
+
         lock (_fileLock)
         {
+            _recentLogs.Clear();
+            _freezeDumped = false;
             if (_logWriter != null)
             {
                 try
@@ -295,4 +380,5 @@ public class FreezeWatchdogLogger : MonoBehaviour
     {
         ShutdownWatchdog();
     }
+#endif
 }

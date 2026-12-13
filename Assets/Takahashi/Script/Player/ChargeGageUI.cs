@@ -35,6 +35,17 @@ public class ChargeGageUI : MonoBehaviour
 
     private Vector3 _pos;
     private Vector3 _minusPos;
+    private bool _isHiddenByStatus = false;
+
+    public void SetHidden(bool hidden)
+    {
+        _isHiddenByStatus = hidden;
+        if (hidden)
+        {
+            if (_gageObj != null && _gageObj.activeSelf) _gageObj.SetActive(false);
+            if (_ultGage != null && _ultGage.activeSelf) _ultGage.SetActive(false);
+        }
+    }
 
     private void Start()
     {
@@ -52,7 +63,7 @@ public class ChargeGageUI : MonoBehaviour
 
     private void FixedUpdate()
     {
-        if (_inputPlayerShot != null && _inputPlayerShot.IsSpawned && !_inputPlayerShot.IsOwner)
+        if (_isHiddenByStatus || (_inputPlayerShot != null && _inputPlayerShot.IsSpawned && !_inputPlayerShot.IsOwner))
         {
             if (_gageObj != null && _gageObj.activeSelf) _gageObj.SetActive(false);
             if (_ultGage != null && _ultGage.activeSelf) _ultGage.SetActive(false);

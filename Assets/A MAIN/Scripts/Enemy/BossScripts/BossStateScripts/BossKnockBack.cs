@@ -1,11 +1,13 @@
 using UnityEngine;
 
 /// <summary>
-/// �{�X�̂̂�������Ǘ����郁�\�b�h
+/// ボスののけ反りを管理するメソッド
 /// </summary>
 public class BossKnockBack : EnemyKnockBack
 {
-    [SerializeField, Header("�{�X�̌��݂̃X�e�[�g���擾���邽�߂̃X�N���v�g")]
+    protected override bool CombinesDamageEffectsInKnockBackRpc => false;
+
+    [SerializeField, Header("ボスの現在のステートを取得するためのスクリプト")]
     private BossStateManagement _stateManagement = default;
     
     public override void SetDirectionAndForce(Vector2 playerPos, float chargeTime,bool isCrit,bool isUlt)
@@ -20,17 +22,17 @@ public class BossKnockBack : EnemyKnockBack
             
         if (cantKnockBack)
         {
-            return; //�W�����v���Ƃ��������琁����΂��̏��������Ȃ�
+            return; //ジャンプ中とかだったら吹き飛ばしの処理をしない
         }
         _blowAwayDirection = ((playerPos - (Vector2)this.transform.position) * -1).normalized;
-        //�`���[�W���Ԃ̏�����߂�
+        //チャージ時間の乗を求める
         _powValue = Mathf.Pow(chargeTime, 5f);
-        //�Œ�3����powValue�܂ł̊ԂŐ��`�␳���s���A�`���[�W�l���Ƃ̐�����΂����Ȃ߂炩��
-        _force = Mathf.Lerp(3, _powValue, 0.5f);
-        //�G�̃m�b�N�o�b�N�͏����ő��ŏu�ԓI�ɍō����x�����R�ɕ����Č�������݂����ȃV�X�e���ɂ���
-        //��������Ԃ킯�ł͂Ȃ����Ǒ�R��Ԃ킯�ł͂Ȃ�
-        //3�v���C���[�ɋC�Â����邱�ƂŃv���C���[�͖ʔ����Ɗ�����
-        //�Ō�܂ŋC�Â���Ȃ��̂͐�΃_��
+        //最低3からpowValueまでの間で線形補正を行い、チャージ値ごとの吹き飛ばしをなめらかに
+        _force = Mathf.Clamp(Mathf.Lerp(3, _powValue, 0.5f),0,40);
+        //敵のノックバックは初速最速で瞬間的に最高速度から抵抗に負けて減速するみたいなシステムにする
+        //長距離飛ぶわけではないけど沢山飛ぶわけではない
+        //3つプレイヤーに気づかせることでプレイヤーは面白いと感じる
+        //最後まで気づかれないのは絶対ダメ
         _canKnockBack = true;
     }
 }

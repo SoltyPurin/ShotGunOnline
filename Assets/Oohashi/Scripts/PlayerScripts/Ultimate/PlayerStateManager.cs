@@ -96,4 +96,5 @@ public class PlayerStateManager : NetworkBehaviour
     {
         ApplyState(PlayerState.Movie);
     }
+
 }

@@ -4,8 +4,9 @@ using UnityEngine;
 
 public class DirectionArrow : MonoBehaviour
 {
-    [SerializeField, Header("ƒvƒŒƒCƒ„[‚ÌƒIƒuƒWƒFƒNƒg")]
+    [SerializeField, Header("ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼ã®ã‚ªãƒ–ã‚¸ã‚§ã‚¯ãƒˆ")]
     private GameObject _player = default;
+    private RectTransform _rectTransform;
     private Vector3 _direction = default;
     private Vector3 _enemyPosition = default;
     public Vector3 EnemyPosition
@@ -13,46 +14,55 @@ public class DirectionArrow : MonoBehaviour
         get { return _enemyPosition; }
     }
 
+    private void Awake()
+    {
+        _rectTransform = GetComponent<RectTransform>();
+    }
 
     private void FixedUpdate()
     {
-        _direction = (FindNearEnemy("Enemy","MediumArmor") - _player.transform.position).normalized;
-        _enemyPosition = (FindNearEnemy("Enemy", "MediumArmor"));
-        float atanDirection = Mathf.Atan2(_direction.y, _direction.x) * Mathf.Rad2Deg;
+        if (_player == null) return;
+
+        _enemyPosition = FindNearEnemy("Enemy", "MediumArmor");
+        _direction = (_enemyPosition - _player.transform.position).normalized;
         float angle = Mathf.Atan2(_direction.y, _direction.x) * Mathf.Rad2Deg;
-        //angle -= 90;
-        GetComponent<RectTransform>().rotation = Quaternion.Euler(0, 0, angle);
+        if (_rectTransform != null)
+        {
+            _rectTransform.rotation = Quaternion.Euler(0, 0, angle);
+        }
     }
 
     /// <summary>
-    /// ˆê”Ô‹ß‚¢“G‚ğ’T‚·
+    /// ä¸€ç•ªè¿‘ã„æ•µã‚’æ¢ã™
     /// </summary>
-    /// <param name="tagName">’ÊíƒGƒlƒ~[‚Ìƒ^ƒO‚Ì–¼‘O</param>
-    /// <param name="armor">‚‚¿‚Ìƒ^ƒO‚Ì–¼‘O</param>
-    /// <returns>ˆê”Ô‹ß‚¢“G‚ÌˆÊ’u</returns>
-    private Vector3 FindNearEnemy(string tagName,string armor)
+    /// <param name="tagName">é€šå¸¸ã‚¨ãƒãƒŸãƒ¼ã®ã‚¿ã‚°ã®åå‰</param>
+    /// <param name="armor">ç›¾æŒã¡ã®ã‚¿ã‚°ã®åå‰</param>
+    /// <returns>ä¸€ç•ªè¿‘ã„æ•µã®ä½ç½®</returns>
+    private Vector3 FindNearEnemy(string tagName, string armor)
     {
-        List<GameObject> enemyList = new List<GameObject>();
-        enemyList.AddRange(GameObject.FindGameObjectsWithTag(tagName));
-        enemyList.AddRange(GameObject.FindGameObjectsWithTag(armor));
+        Vector3 playerPos = _player.transform.position;
         GameObject nearest = null;
-        float minDistance = float.MaxValue;
-        foreach (GameObject enemy in enemyList)
+        float minSqrDistance = float.MaxValue;
+
+        FindNearestWithTag(tagName, playerPos, ref nearest, ref minSqrDistance);
+        FindNearestWithTag(armor, playerPos, ref nearest, ref minSqrDistance);
+
+        return nearest != null ? nearest.transform.position : Vector3.zero;
+    }
+
+    private static void FindNearestWithTag(string tag, Vector3 origin, ref GameObject nearest, ref float minSqrDistance)
+    {
+        GameObject[] candidates = GameObject.FindGameObjectsWithTag(tag);
+        for (int i = 0; i < candidates.Length; i++)
         {
-            float dist = Vector3.Distance(_player.transform.position, enemy.transform.position);
-            if (dist < minDistance)
+            GameObject enemy = candidates[i];
+            if (enemy == null) continue;
+            float sqrDist = (origin - enemy.transform.position).sqrMagnitude;
+            if (sqrDist < minSqrDistance)
             {
-                minDistance = dist;
+                minSqrDistance = sqrDist;
                 nearest = enemy;
             }
-        }
-        if (nearest != null)
-        {
-            return nearest.transform.position;
-        }
-        else
-        {
-            return Vector3.zero;
         }
     }
 }

@@ -18,67 +18,71 @@ public class EnemyLookToPlayer : MonoBehaviour
     private BossMachPunch _machPunch = default;
 
     private Vector2 _leftRotation = new Vector3(0, 180f, 0);
+    private bool _isBoss = false;
+    private int _facingDir = 0; // -1 = Left, +1 = Right, 0 = Unset
+    private float _lookTimer = 0f;
+    private const float LookUpdateInterval = 0.12f;
 
     public virtual void Start()
     {
-        _player = GameObject.FindWithTag(PLAYER);
+        _isBoss = this.gameObject.CompareTag("Boss");
+        _lookTimer = Random.Range(0f, LookUpdateInterval);
+        _player = EnemyMove.FindNearestTargetablePlayer(transform.position);
     }
 
     private void FixedUpdate()
     {
-        if (this.gameObject.CompareTag("Boss"))
+        if (_isBoss)
         {
             BossLook();
         }
         else
         {
+            _lookTimer += Time.fixedDeltaTime;
+            if (_lookTimer < LookUpdateInterval) return;
+            _lookTimer = 0f;
             EnemyLook();
         }
     }
 
     public void EnemyLook()
     {
-        _player = FindNearestPlayer();
+        _player = EnemyMove.FindNearestTargetablePlayer(transform.position);
         if (_player == null) return;
 
         float direction = (_player.transform.position.x - this.transform.position.x);
-        if (direction > 0)
+        if (direction > 0f)
         {
-            TurnRight();
+            if (_facingDir != 1)
+            {
+                _facingDir = 1;
+                TurnRight();
+            }
         }
         else
         {
-            TurnLeft();
+            if (_facingDir != -1)
+            {
+                _facingDir = -1;
+                TurnLeft();
+            }
         }
     }
 
     private GameObject FindNearestPlayer()
     {
-        GameObject[] players = GameObject.FindGameObjectsWithTag(PLAYER);
-        GameObject nearestPlayer = null;
-        float minDistance = float.MaxValue;
-        foreach (GameObject p in players)
-        {
-            if (p == null) continue;
-            float dist = Vector2.Distance(transform.position, p.transform.position);
-            if (dist < minDistance)
-            {
-                minDistance = dist;
-                nearestPlayer = p;
-            }
-        }
-        return nearestPlayer;
+        return EnemyMove.FindNearestTargetablePlayer(transform.position);
     }
 
     public void BossLook()
     {
-        if (_player == null || !_player.activeInHierarchy)
-        {
-            _player = FindNearestPlayer();
-            if (_player == null) return;
-        }
-
         if (_stateManagement == null) return;
+
+        // サーバー側で追跡中のターゲットがあれば優先し、なければ最寄りの有効プレイヤーを向く
+        _player = EnemyMove.IsTargetablePlayer(_stateManagement.Player)
+            ? _stateManagement.Player
+            : FindNearestPlayer();
+        if (_player == null) return;
 
         bool jumpAttack = _stateManagement._currentState == BossStateManagement.BossState.JumpAtack;
         bool cooldown = _stateManagement._currentState == BossStateManagement.BossState.Cooldown;

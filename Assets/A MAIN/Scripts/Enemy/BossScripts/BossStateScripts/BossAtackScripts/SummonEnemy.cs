@@ -89,6 +89,14 @@ public class SummonEnemy : NetworkBehaviour
     {
         if (prefab == null) return;
 
+        if (EnemySyncManager.CanUseLightweightEnemySync(prefab))
+        {
+            if (EnemySyncManager.SpawnLightweightEnemyServer(prefab, pos, Quaternion.identity) != null)
+            {
+                return;
+            }
+        }
+
         GameObject enemy = Instantiate(prefab, pos, Quaternion.identity);
         NetworkObject nEnemy = enemy.GetComponent<NetworkObject>();
 

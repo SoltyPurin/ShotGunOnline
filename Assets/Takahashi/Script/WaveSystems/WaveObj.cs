@@ -1,16 +1,16 @@
 using UnityEngine;
 using Unity.Netcode;
 /// <summary>
-/// ƒEƒF[ƒu“à‚É“oê‚·‚é“G‚ÉŒp³‚³‚¹‚éƒXƒNƒŠƒvƒg
+/// ã‚¦ã‚§ãƒ¼ãƒ–å†…ã«ç™»å ´ã™ã‚‹æ•µã«ç¶™æ‰¿ã•ã›ã‚‹ã‚¹ã‚¯ãƒªãƒ—ãƒˆ
 /// </summary>
 public class WaveObj : NetworkBehaviour
 {
-    [SerializeField, Header("æ“¾")]
+    [SerializeField, Header("å–å¾—")]
     private EnemySpawnAnim _enemySpawnAnim;
     /// <summary>
-    /// ƒIƒuƒWƒFƒNƒg‚Ì¶‘¶”»’è—pƒƒ\ƒbƒh
+    /// ã‚ªãƒ–ã‚¸ã‚§ã‚¯ãƒˆã®ç”Ÿå­˜åˆ¤å®šç”¨ãƒ¡ã‚½ãƒƒãƒ‰
     /// </summary>
-    /// <returns>¶‚«‚Ä‚é‚È‚çtrue,€‚ñ‚Å‚é‚È‚çfalse</returns>
+    /// <returns>ç”Ÿãã¦ã‚‹ãªã‚‰true,æ­»ã‚“ã§ã‚‹ãªã‚‰false</returns>
     public bool IsEnd()
     {       
         if (gameObject)
@@ -26,13 +26,28 @@ public class WaveObj : NetworkBehaviour
     }
     public void PopAnim()
     {
-        if(_enemySpawnAnim != null)
+        if (_enemySpawnAnim == null)
+        {
+            _enemySpawnAnim = GetComponent<EnemySpawnAnim>();
+        }
+        if (_enemySpawnAnim != null)
         {
             _enemySpawnAnim.StartAnimClientRpc();
         }
-        else
+    }
+
+    /// <summary>
+    /// è»½é‡åŒæœŸãƒ¢ãƒ¼ãƒ‰ç”¨ï¼šRPCã‚’ä½¿ã‚ãšãƒ­ãƒ¼ã‚«ãƒ«ã§ã‚¹ãƒãƒ¼ãƒ³ã‚¢ãƒ‹ãƒ¡ãƒ¼ã‚·ãƒ§ãƒ³ã‚’é–‹å§‹ã™ã‚‹ã€‚
+    /// </summary>
+    public void PopAnimLocal()
+    {
+        if (_enemySpawnAnim == null)
         {
             _enemySpawnAnim = GetComponent<EnemySpawnAnim>();
+        }
+        if (_enemySpawnAnim != null)
+        {
+            _enemySpawnAnim.StartAnimLocal();
         }
     }
 }

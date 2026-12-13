@@ -1,0 +1,27 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: acb02340531031a4990062fc164b7bbe, type: 3}
+  m_Name: GameModeCatalog
+  m_EditorClassIdentifier: Assembly-CSharp::GameModeCatalogSO
+  _modes:
+  - _modeId: wave
+    _modeKind: 0
+    _displayName: "\u901A\u5E38\u30E2\u30FC\u30C9"
+    _description: "\u6B21\u3005\u3068\u51FA\u73FE\u3059\u308B\u6575\u30A6\u30A7\u30FC\u30D6\u3092\u5354\u529B\u3057\u3066\u6483\u7834\u3057\u3001\u30DC\u30B9\u6483\u7834\u3092\u76EE\u6307\u3059\u30E2\u30FC\u30C9\u3002"
+    _sceneName: MP_GameScene
+    _accentColor: {r: 0.361, g: 0.918, b: 0.8, a: 1}
+  - _modeId: survival
+    _modeKind: 1
+    _displayName: "\u30B5\u30D0\u30A4\u30D0\u30EB\u30E2\u30FC\u30C9"
+    _description: "\u5168\u54E1\u306E\u4F53\u529B\u304C0\u306B\u306A\u308B\u307E\u3067\u8FEB\u308A\u304F\u308B\u6575\u306E\u7FA4\u308C\u3092\u751F\u304D\u6B8B\u308B\u30E2\u30FC\u30C9\u3002"
+    _sceneName: MP_SurvivalMode
+    _accentColor: {r: 0.95, g: 0.44, b: 0.36, a: 1}

@@ -1,0 +1,30 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a1010000000040008000000000000035, type: 3}
+  m_Name: Upgrade_SoulStorm
+  m_EditorClassIdentifier: Assembly-CSharp::SoulStormUpgradeSO
+  _id: soul_storm
+  _title: "ソウルストーム"
+  _tag: "SOUL / SPD"
+  _description: "ソウルかいしゅうはんい +35%・とると 2びょう いどうアップ"
+  _accentColor: {r: 0.36, g: 0.92, b: 1, a: 1}
+  _rarity: 0
+  _weight: 14
+  _scaleWeightByRarity: 0
+  _maxStacks: 3
+  _enabled: 1
+  _exclusiveGroupId: 
+  _requiredUpgrades: []
+  _collectRadiusBonusAdd: 0.35
+  _baseSpeedBuffBonus: 0.2
+  _speedBuffPerExtraStack: 0.05
+  _speedBuffDurationSeconds: 2.2

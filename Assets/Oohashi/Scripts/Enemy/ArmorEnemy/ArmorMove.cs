@@ -1,4 +1,5 @@
 using System.Collections;
+using Unity.Netcode;
 using UnityEngine;
 
 public enum ArmorState
@@ -7,131 +8,357 @@ public enum ArmorState
     Rush,
     Rotate,
     Back,
-    Reservoir
+    Reservoir,
+    Fall,
+    Dead
 }
 public class ArmorMove : EnemyMove
 {
-    [SerializeField, Header("•ûŒü•ÏŠ·‚·‚éƒXƒNƒŠƒvƒg")]
+    [SerializeField, Header("æ–¹å‘å¤‰æ›ã™ã‚‹ã‚¹ã‚¯ãƒªãƒ—ãƒˆ")]
     private ArmorRotation _armorRotation = default;
-    //‚‚¿‚ÌŒ»İ‚ÌƒXƒe[ƒg
+    //ç›¾æŒã¡ã®ç¾åœ¨ã®ã‚¹ãƒ†ãƒ¼ãƒˆ
     private ArmorState _initState = ArmorState.Stop;
     public ArmorState InitState
     {
-        get { return _initState; }
+        get { return IsSpawned ? _syncedArmorState.Value : _initState; }
     }
-    [SerializeField, Header("“ËiŒã‚ÌŒãŒ„")] 
+
+    private NetworkVariable<ArmorState> _syncedArmorState = new NetworkVariable<ArmorState>(
+        ArmorState.Stop,
+        NetworkVariableReadPermission.Everyone,
+        NetworkVariableWritePermission.Server
+    );
+
+    private NetworkVariable<Vector2> _syncedDirection = new NetworkVariable<Vector2>(
+        Vector2.down,
+        NetworkVariableReadPermission.Everyone,
+        NetworkVariableWritePermission.Server
+    );
+
+    // å›è»¢ä¸­ã®æ–¹å‘åŒæœŸã®é–“å¼•ãè¨­å®šï¼ˆæ¯FixedUpdateé€ä¿¡ã‚’é˜²æ­¢ï¼‰
+    private const float DIRECTION_SYNC_DOT_THRESHOLD = 0.998f; // ç´„3.6åº¦ä»¥ä¸Šã®å¤‰åŒ–æ™‚ã®ã¿åŒæœŸ
+    private const float DIRECTION_SYNC_INTERVAL = 0.08f;       // æœ€å¤§ã§ã‚‚ç´„12.5Hzã§åŒæœŸ
+    private float _nextDirectionSyncTime = 0f;
+
+    private ArmorState _clientPrevState = ArmorState.Stop;
+    [SerializeField, Header("çªé€²å¾Œã®å¾Œéš™")] 
     private float _recoveryTime = 5;
     public float RecoveryTime
     {
         get { return _recoveryTime; }
     }
-    [SerializeField, Header("“Ëi‚·‚éŠÔ")]
+    [SerializeField, Header("çªé€²ã™ã‚‹æ™‚é–“")]
     private float _rushTime = 2;
     public float RushTime
     {
         get { return _rushTime; }
     }
-    [SerializeField, Header("“ËŒ‚‚·‚é‚Ü‚Å‚Ì‘Ò‹@ŠÔ")]
+    [SerializeField, Header("çªæ’ƒã™ã‚‹ã¾ã§ã®å¾…æ©Ÿæ™‚é–“")]
     private float _waitLimitTime = 5;
     public float WaitLimitTime
     {
         get { return _waitLimitTime; }
     }
-    //“ËŒ‚‚ÌŒo‰ßŠÔ
+    //çªæ’ƒã®çµŒéæ™‚é–“
     private float _initRushTime = 0;
-    //‰ñ“]‚ÌŒo‰ßŠÔ
+    //å›è»¢ã®çµŒéæ™‚é–“
     private float _initWaitTime = 0;
     public float InitWaitTime
     {
         get { return _initWaitTime; }
     }
-    //ŒãŒ„‚ÌŒo‰ßŠÔ
+    //å¾Œéš™ã®çµŒéæ™‚é–“
     private float _initStopTime = 0;
     public float StopTime
     {
         get { return _initStopTime; }
     }
 
-    [SerializeField, Header("Œã‘Ş‚·‚é‘¬“x")]
+    [SerializeField, Header("å¾Œé€€ã™ã‚‹é€Ÿåº¦")]
     private float _backSpeed = 100;
 
-    //Œã‘Ş‘¬“x‚ğ•Û‘¶‚·‚é•Ï”
+    //å¾Œé€€é€Ÿåº¦ã‚’ä¿å­˜ã™ã‚‹å¤‰æ•°
     private float _originBackSpeed = 0;
 
-    [SerializeField, Header("Œã‘Ş‚ÌŒ¸Z’l")]
+    [SerializeField, Header("å¾Œé€€ã®æ¸›ç®—å€¤")]
     private float _decSpeed = 20;
 
-    [SerializeField, Header("Œã‘Ş‚·‚é•b”")]
+    [SerializeField, Header("å¾Œé€€ã™ã‚‹ç§’æ•°")]
     private float _backTime = 0.5f;
 
-    [SerializeField, Header("Œã‘ŞŒã‚Ì—­‚ß")]
+    [SerializeField, Header("å¾Œé€€å¾Œã®æºœã‚")]
     private float _reservoirTime = 0.5f;
 
     private SEManager _seManager = default;
 
 
 
-    //Œã‘ŞŠJn‚µ‚Ä‚Ç‚ê‚­‚ç‚¢Œo‰ß‚µ‚½‚©
+    //å¾Œé€€é–‹å§‹ã—ã¦ã©ã‚Œãã‚‰ã„çµŒéã—ãŸã‹
     private float _initBackTime = 0;
+
+    // æºœã‚ã‚³ãƒ«ãƒ¼ãƒãƒ³å‚ç…§ï¼ˆè½ä¸‹ãƒ»æ­»äº¡ãƒ»ä¸­æ–­æ™‚ã«ç¢ºå®Ÿã«åœæ­¢ã™ã‚‹ãŸã‚ï¼‰
+    private Coroutine _reservoirCoroutine = null;
+
+    public bool IsFallingOrDead => InitState == ArmorState.Fall || InitState == ArmorState.Dead;
+
+    private void Awake()
+    {
+        // æ¨™æº– NetworkTransform ã®ä¸è¦ãªè»¸ï¼ˆZãƒ»å›è»¢ãƒ»ã‚¹ã‚±ãƒ¼ãƒ«ï¼‰åŒæœŸã‚’ã‚«ãƒƒãƒˆã—ã€HalfFloat + Unreliable ã§å¸¯åŸŸã‚’ç¯€ç´„ã™ã‚‹
+        if (TryGetComponent<Unity.Netcode.Components.NetworkTransform>(out var netTransform))
+        {
+            netTransform.UseUnreliableDeltas = true;
+            netTransform.UseHalfFloatPrecision = true;
+            netTransform.SyncPositionX = true;
+            netTransform.SyncPositionY = true;
+            netTransform.SyncPositionZ = false;
+            netTransform.SyncRotAngleX = false;
+            netTransform.SyncRotAngleY = false;
+            netTransform.SyncRotAngleZ = false;
+            netTransform.SyncScaleX = false;
+            netTransform.SyncScaleY = false;
+            netTransform.SyncScaleZ = false;
+            netTransform.PositionThreshold = 0.03f;
+        }
+    }
 
     public override void Start()
     {
         base.Start();
-        _playerObject = GameObject.FindWithTag(PLAYERTAGNAME);
+        FindPlayer();
         GameObject seManagerObject = GameObject.FindWithTag("SEManager");
-        _seManager = seManagerObject.GetComponent<SEManager>();
+        if (seManagerObject != null)
+        {
+            _seManager = seManagerObject.GetComponent<SEManager>();
+        }
         _originBackSpeed = _backSpeed;
     }
+
+    private void CancelReservoirCoroutine()
+    {
+        if (_reservoirCoroutine != null)
+        {
+            StopCoroutine(_reservoirCoroutine);
+            _reservoirCoroutine = null;
+        }
+    }
+
+    private void ResetActionTimers()
+    {
+        _initStopTime = 0f;
+        _initWaitTime = 0f;
+        _initBackTime = 0f;
+        _initRushTime = 0f;
+        _backSpeed = _originBackSpeed;
+    }
+
+    /// <summary>
+    /// ã™ã¹ã¦ã®ã‚¹ãƒ†ãƒ¼ãƒˆé·ç§»ã‚’ã“ã“ã‚’é€šã™ã“ã¨ã§ã€ã‚¿ã‚¤ãƒãƒ¼ãƒ»ã‚³ãƒ«ãƒ¼ãƒãƒ³ãƒ»åŒæœŸå¤‰æ•°ã®ä¸æ•´åˆã‚’é˜²ã
+    /// </summary>
+    private void EnterState(ArmorState nextState)
+    {
+        if (_initState == ArmorState.Dead && nextState != ArmorState.Dead)
+        {
+            return;
+        }
+
+        if (_initState == ArmorState.Reservoir && nextState != ArmorState.Reservoir)
+        {
+            CancelReservoirCoroutine();
+        }
+
+        _initState = nextState;
+        if (IsServer && IsSpawned)
+        {
+            _syncedArmorState.Value = nextState;
+        }
+
+        switch (nextState)
+        {
+            case ArmorState.Stop:
+                CancelReservoirCoroutine();
+                ResetActionTimers();
+                break;
+
+            case ArmorState.Rotate:
+                _initWaitTime = 0f;
+                _nextDirectionSyncTime = 0f;
+                break;
+
+            case ArmorState.Back:
+                _initBackTime = 0f;
+                _backSpeed = _originBackSpeed;
+                // çªé€²æ–¹å‘ãŒç¢ºå®šã™ã‚‹ç¬é–“ã«æœ€çµ‚æ–¹å‘ã‚’ç¢ºå®Ÿã«åŒæœŸã™ã‚‹
+                if (IsServer && IsSpawned && _direction.sqrMagnitude > 0.0001f)
+                {
+                    _syncedDirection.Value = _direction;
+                }
+                if (_seManager != null)
+                {
+                    _seManager.ShieldBackSE();
+                }
+                break;
+
+            case ArmorState.Reservoir:
+                CancelReservoirCoroutine();
+                _initBackTime = 0f;
+                _backSpeed = _originBackSpeed;
+                if (gameObject.activeInHierarchy)
+                {
+                    _reservoirCoroutine = StartCoroutine(Reservoir());
+                }
+                break;
+
+            case ArmorState.Rush:
+                _initRushTime = 0f;
+                break;
+
+            case ArmorState.Fall:
+                CancelReservoirCoroutine();
+                ResetActionTimers();
+                _cantMove = true;
+                if (IsServer)
+                {
+                    _enemyState.Value = EnemyState.fall;
+                }
+                break;
+
+            case ArmorState.Dead:
+                CancelReservoirCoroutine();
+                ResetActionTimers();
+                _cantMove = true;
+                break;
+        }
+    }
+
+    /// <summary>
+    /// è½ä¸‹é–‹å§‹æ™‚ã«å‘¼ã³å‡ºã—ã€é€²è¡Œä¸­ã®çªé€²ãƒ»æºœã‚ãƒ»å¾Œé€€ã‚’å³åº§ã«å®Œå…¨ä¸­æ–­ã™ã‚‹
+    /// </summary>
+    public void EnterFallState()
+    {
+        if (!IsServer) return;
+        if (_initState == ArmorState.Dead) return;
+        EnterState(ArmorState.Fall);
+    }
+
+    /// <summary>
+    /// è½ä¸‹ã‹ã‚‰ã®ã‚¹ãƒ†ãƒ¼ã‚¸å¾©å¸°å®Œäº†æ™‚ã«å‘¼ã³å‡ºã—ã€å¿…ãšå®‰å…¨ãªå¾…æ©Ÿ(Stop)çŠ¶æ…‹ã‹ã‚‰å†é–‹ã™ã‚‹
+    /// </summary>
+    public void OnReturnFromFall()
+    {
+        if (!IsServer) return;
+        if (_initState == ArmorState.Dead) return;
+
+        Rigidbody2D rb = GetComponent<Rigidbody2D>();
+        if (rb != null)
+        {
+            rb.linearVelocity = Vector2.zero;
+            rb.angularVelocity = 0f;
+        }
+
+        _cantMove = false;
+        _enemyState.Value = EnemyState.move;
+        EnterState(ArmorState.Stop);
+    }
+
+    /// <summary>
+    /// æ­»äº¡æ™‚ã«å‘¼ã³å‡ºã—ã€ä»¥é™ã®è¡Œå‹•ãƒ»ã‚¹ãƒ†ãƒ¼ãƒˆé·ç§»ã‚’å®Œå…¨ã«åœæ­¢ã™ã‚‹
+    /// </summary>
+    public void EnterDeadState()
+    {
+        if (!IsServer) return;
+        EnterState(ArmorState.Dead);
+    }
+
     public override void FixedUpdate()
     {
+        // ã‚¯ãƒ©ã‚¤ã‚¢ãƒ³ãƒˆå´ï¼šç§»å‹•è‡ªä½“ã¯ã‚µãƒ¼ãƒãƒ¼(NetworkTransform)ã«ä»»ã›ã€åŒæœŸã•ã‚ŒãŸã‚¹ãƒ†ãƒ¼ãƒˆã¨æ–¹å‘ã‹ã‚‰æ¼”å‡ºãƒ»å›è»¢ãƒ»ã‚¿ã‚¤ãƒãƒ¼ã‚’æ›´æ–°ã™ã‚‹
+        if (!IsServer)
+        {
+            UpdateClientVisualState();
+            return;
+        }
+
+        // æ­»äº¡ä¸­ã¯ä¸€åˆ‡å‡¦ç†ã—ãªã„
+        if (_initState == ArmorState.Dead)
+        {
+            return;
+        }
+
+        UpdateSlowStatusServer();
+
+        // EnemyState.fall ã¨ ArmorState.Fall ã®åŒæœŸå´©ã‚Œã‚’è‡ªå‹•è£œæ­£
+        if (_enemyState.Value == EnemyState.fall)
+        {
+            if (_initState != ArmorState.Fall)
+            {
+                EnterFallState();
+            }
+            return;
+        }
+
+        // è½ä¸‹ã‚¹ãƒ†ãƒ¼ãƒˆä¸­ã¯æ˜ç¤ºçš„ãª OnReturnFromFall() ã¾ã§è¡Œå‹•ã—ãªã„
+        if (_initState == ArmorState.Fall)
+        {
+            return;
+        }
 
         _findPlayerTimer += Time.fixedDeltaTime;
-        if (_findPlayerTimer >= FIND_PLAYER_INTERVAL)
+        if (!IsTargetablePlayer(_playerObject) || _findPlayerTimer >= FIND_PLAYER_INTERVAL)
         {
             FindPlayer();
             _findPlayerTimer = 0;
         }
+
+        bool isKnockedBack = _enemyState.Value == EnemyState.knockback;
+
         switch (_initState)
         {
             case ArmorState.Stop:
-                //Œ»İ‚Ì’â~ŠÔ‚ğ‘ª‚é(ŒãŒ„)
+                // ç¾åœ¨ã®åœæ­¢æ™‚é–“ã‚’æ¸¬ã‚‹(å¾Œéš™)
                 _initStopTime += Time.fixedDeltaTime;
-                //ŒãŒ„‚ªI‚í‚Á‚½‚ç‚Ü‚½ƒvƒŒƒCƒ„[‚Ì•û‚É‰ñ“]‚µ‚Ä—­‚ßŠJn
-                if(_initStopTime>= _recoveryTime)
+                if (_initStopTime >= _recoveryTime)
                 {
-                    _initState = ArmorState.Rotate;
-                    _initStopTime = 0;
+                    EnterState(ArmorState.Rotate);
                 }
                 break;
+
             case ArmorState.Rotate:
-                //‘_‚¢‚ğ’è‚ß‚Ä‚éŠÔ‚ğ‘ª‚é(—­‚ß)
-                _initWaitTime += Time.fixedDeltaTime;
-                //ƒvƒŒƒCƒ„[‚ÌÀ•W‚©‚ç©•ª‚ÌÀ•W‚ğˆø‚­‚±‚Æ‚Å•ûŒü‚ğæ“¾
-                _direction = (_playerObject.transform.position - transform.position).normalized;
-                //‰ñ“]‚³‚¹‚é
-                _armorRotation.ChangeRotate(_direction);
-                //—­‚ßŠÔ‚ª—ˆ‚½‚çŒã‘Ş‚³‚¹‚é
-                if(_initWaitTime>= _waitLimitTime)
+                if (_playerObject == null)
                 {
-                    _initState = ArmorState.Back;
-                    _seManager.ShieldBackSE();
-                    _initWaitTime = 0;
+                    break;
+                }
+                // ç‹™ã„ã‚’å®šã‚ã¦ã‚‹æ™‚é–“ã‚’æ¸¬ã‚‹(æºœã‚)
+                _initWaitTime += Time.fixedDeltaTime;
+                _direction = (_playerObject.transform.position - transform.position).normalized;
+                if (IsSpawned && Time.unscaledTime >= _nextDirectionSyncTime &&
+                    Vector2.Dot(_syncedDirection.Value, _direction) < DIRECTION_SYNC_DOT_THRESHOLD)
+                {
+                    _syncedDirection.Value = _direction;
+                    _nextDirectionSyncTime = Time.unscaledTime + DIRECTION_SYNC_INTERVAL;
+                }
+                if (_armorRotation != null)
+                {
+                    _armorRotation.ChangeRotate(_direction);
+                }
+                if (_initWaitTime >= _waitLimitTime)
+                {
+                    EnterState(ArmorState.Back);
                 }
                 break;
 
             case ArmorState.Back:
-                //Œ»İ‚ÌŒã‘Ş‚µ‚½ŠÔ‚ªw’è‚ÌŒã‘ŞŠÔ‚Ü‚Å—ˆ‚½‚çÀs
-                if(_initBackTime >= _backTime )
+                if (isKnockedBack)
                 {
-                    //ƒXƒe[ƒg‚ğReservoir‚É‚µ‚Ä“®‚©‚È‚¢‚æ‚¤‚É‚·‚é
-                    _initState = ArmorState.Reservoir;
-                    //ƒRƒ‹[ƒ`ƒ“ì“®
-                    StartCoroutine(Reservoir());
+                    break;
+                }
+                if (_initBackTime >= _backTime)
+                {
+                    EnterState(ArmorState.Reservoir);
                 }
                 else
                 {
-                    //Œã‘Ş‚Ìˆ—A™X‚ÉŒã‘Ş‘¬“x‚ª‰º‚ª‚é
-                    transform.position -= (Vector3)_direction * _backSpeed * Time.fixedDeltaTime;
+                    // å¾Œé€€ã®å‡¦ç†ã€å¾ã€…ã«å¾Œé€€é€Ÿåº¦ãŒä¸‹ãŒã‚‹
+                    transform.position -= (Vector3)_direction * (_backSpeed * SlowSpeedMultiplier) * Time.fixedDeltaTime;
                     _initBackTime += Time.fixedDeltaTime;
                     _backSpeed -= _decSpeed;
                     _backSpeed = Mathf.Clamp(_backSpeed, 0, _originBackSpeed);
@@ -139,64 +366,125 @@ public class ArmorMove : EnemyMove
                 break;
 
             case ArmorState.Reservoir:
-                //ƒRƒ‹[ƒ`ƒ“‚Åˆ—‚µ‚Ä‚é‚Ì‚Å‚È‚É‚à‚µ‚È‚¢
+                // ã‚³ãƒ«ãƒ¼ãƒãƒ³ã§å¾…æ©Ÿä¸­
                 break;
 
-
             case ArmorState.Rush:
-                _cantMove = _enemyState.Value == EnemyState.knockback || _enemyState.Value == EnemyState.fall;
-                //ƒmƒbƒNƒoƒbƒN’†‚Ü‚½‚Í—‰º’†‚ÍˆÚ“®‚µ‚È‚¢‚æ‚¤‚É‚·‚é
+                _cantMove = isKnockedBack;
                 if (_cantMove)
                 {
                     return;
                 }
                 Moving();
                 break;
-
         }
     }
 
     /// <summary>
-    ///@Œã‘Ş‚µ‚Ä‚©‚ç­‚µ‘Ò‚Á‚Ä“ËŒ‚‚³‚¹‚éƒRƒ‹[ƒ`ƒ“
+    /// ã‚¯ãƒ©ã‚¤ã‚¢ãƒ³ãƒˆå´ã§ã‚µãƒ¼ãƒãƒ¼ã®ã‚¹ãƒ†ãƒ¼ãƒˆãƒ»ç‹™ã„æ–¹å‘ã‚’åæ˜ ã—ã€äºˆå‘Šç·šãƒ»å›è»¢ãƒ»è‰²å¤‰åŒ–ãƒ»SEã‚’æ­£ã—ãå‹•ä½œã•ã›ã‚‹
     /// </summary>
-    /// <returns>w’èŠÔ•ª‘Ò‹@</returns>
-    private IEnumerator Reservoir()
+    private void UpdateClientVisualState()
     {
-        //“ËŒ‚‘Ò‹@ŠÔ•ª‘Ò‚Â
-        yield return new WaitForSeconds(_reservoirTime);
-        //“ËŒ‚ƒXƒe[ƒg‚É•ÏXAŒã‘ŞŠÔ‹y‚ÑŒã‘Ş‘¬“x‚ğ•ÏX
-        _initState = ArmorState.Rush;
-        _initBackTime = 0;
-        _initRushTime = 0;
-        _backSpeed = _originBackSpeed;
+        ArmorState currentState = InitState;
+        _initState = currentState;
 
+        if (currentState != _clientPrevState)
+        {
+            if (currentState == ArmorState.Rotate)
+            {
+                _initWaitTime = 0f;
+            }
+            else if (currentState == ArmorState.Stop)
+            {
+                _initStopTime = 0f;
+            }
+            else if (currentState == ArmorState.Back && _seManager != null)
+            {
+                _seManager.ShieldBackSE();
+            }
+            else if (currentState == ArmorState.Fall || currentState == ArmorState.Dead)
+            {
+                _initStopTime = 0f;
+                _initWaitTime = 0f;
+            }
+            _clientPrevState = currentState;
+        }
+
+        Vector2 syncedDir = _syncedDirection.Value;
+        if (syncedDir.sqrMagnitude > 0.0001f)
+        {
+            _direction = syncedDir;
+        }
+
+        switch (currentState)
+        {
+            case ArmorState.Stop:
+                _initStopTime += Time.fixedDeltaTime;
+                break;
+
+            case ArmorState.Rotate:
+                _initWaitTime += Time.fixedDeltaTime;
+                if (_armorRotation != null && _direction.sqrMagnitude > 0.0001f)
+                {
+                    _armorRotation.ChangeRotate(_direction);
+                }
+                break;
+
+            case ArmorState.Rush:
+                if (_seManager != null)
+                {
+                    _seManager.ShieldRushSE();
+                }
+                break;
+        }
     }
 
     /// <summary>
-    /// “ËŒ‚‚Ìƒƒ\ƒbƒh
+    /// å¾Œé€€ã—ã¦ã‹ã‚‰å°‘ã—å¾…ã£ã¦çªæ’ƒã•ã›ã‚‹ã‚³ãƒ«ãƒ¼ãƒãƒ³
+    /// </summary>
+    /// <returns>æŒ‡å®šæ™‚é–“åˆ†å¾…æ©Ÿ</returns>
+    private IEnumerator Reservoir()
+    {
+        yield return new WaitForSeconds(_reservoirTime);
+        _reservoirCoroutine = null;
+
+        // å¾…æ©Ÿä¸­ã«è½ä¸‹ãƒ»æ­»äº¡ãƒ»ä»–ã‚¹ãƒ†ãƒ¼ãƒˆã¸é·ç§»ã—ã¦ã„ãŸã‚‰çªé€²ã«ç§»è¡Œã—ãªã„
+        if (!IsServer || _initState != ArmorState.Reservoir || _enemyState.Value == EnemyState.fall)
+        {
+            yield break;
+        }
+
+        EnterState(ArmorState.Rush);
+    }
+
+    /// <summary>
+    /// çªæ’ƒã®ãƒ¡ã‚½ãƒƒãƒ‰
     /// </summary>
     public override void Moving()
     {
-        //ˆÚ“®•ûŒü‚É‘¬“x‚ÆŠÔ‚ğŠ|‚¯‚ÄˆÚ“®‚³‚¹‚é
-        transform.position += (Vector3)_direction * _moveSpeed * Time.fixedDeltaTime;
-        //“ËŒ‚ŠÔŒv‘ª
+        // ç§»å‹•æ–¹å‘ã«é€Ÿåº¦ã¨æ™‚é–“ã‚’æ›ã‘ã¦ç§»å‹•ã•ã›ã‚‹
+        transform.position += (Vector3)_direction * (_moveSpeed * SlowSpeedMultiplier) * Time.fixedDeltaTime;
+        // çªæ’ƒæ™‚é–“è¨ˆæ¸¬
         _initRushTime += Time.fixedDeltaTime;
-        //Œø‰Ê‰¹Ä¶
-        _seManager.ShieldRushSE();
-        //w’èŠÔ•ª“ËŒ‚‚µ‚½‚ç’â~
-        if(_initRushTime>= _rushTime)
+        // åŠ¹æœéŸ³å†ç”Ÿ
+        if (_seManager != null)
         {
-            _initRushTime = 0;
-            _initState = ArmorState.Stop;
+            _seManager.ShieldRushSE();
+        }
+        // æŒ‡å®šæ™‚é–“åˆ†çªæ’ƒã—ãŸã‚‰åœæ­¢
+        if (_initRushTime >= _rushTime)
+        {
+            EnterState(ArmorState.Stop);
         }
     }
 
     /// <summary>
-    /// “ËŒ‚‚µ‚Ä‚é‚Æ‚«‚É—‚Æ‚µŒŠ‚âŠâ‚ÉG‚ê‚½‚Ìƒƒ\ƒbƒh
+    /// çªæ’ƒã—ã¦ã‚‹ã¨ãã«å²©ãªã©ã«è§¦ã‚ŒãŸæ™‚ã®ãƒ¡ã‚½ãƒƒãƒ‰ï¼ˆå³åº§ã«çªé€²ã‚’çµ‚äº†ã—ã¦ Stop ã¸é·ç§»ï¼‰
     /// </summary>
     public void ContactWithSomethingDuring()
     {
-        //“ËŒ‚ŠÔ‚ğ‹­§“I‚ÉÅ‘å‚É‚µ‚Ä“Ëi’â~
-        _initRushTime = _rushTime;
+        if (!IsServer) return;
+        if (_initState == ArmorState.Fall || _initState == ArmorState.Dead) return;
+        EnterState(ArmorState.Stop);
     }
 }

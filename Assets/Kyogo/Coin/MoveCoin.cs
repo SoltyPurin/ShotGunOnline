@@ -72,7 +72,7 @@ public class MoveCoin : NetworkBehaviour
         BoxCollider2D boxCollider2D = GetComponent<BoxCollider2D>();
         if (boxCollider2D != null) boxCollider2D.enabled = false;
 
-        // 移動計算とパラメータ決定はサーバー側でのみ行い、ClientRpcでホスト自身を含む全端末のローカル処理を統一開始する
+        // 移動計算とパラメータ決定はサーバー側でのみ行い、ClientRpcで全クライアントのローカル処理を統一開始する
         if (IsServer)
         {
             _xDirection = Random.Range(_moveMinusLimit, _movePlusLimit);
@@ -82,13 +82,26 @@ public class MoveCoin : NetworkBehaviour
             _moveDirection = new Vector2(_xDirection, _yDirection);
             _speedDecValue = Random.Range(_speedDecMinLimit, _speedDecMaxLimit);
 
+            // Dedicated Server (IsServer && !IsClient) では ClientRpc が自端末で実行されないため、
+            // サーバー側も直接ローカル開始しないと _initAliveTime が進まず自動消滅(Despawn)が永遠に呼ばれない
+            if (!IsClient)
+            {
+                MoveStartLocal(_moveDirection, _firstMoveSpeed, _speedDecValue);
+            }
+
             MoveStartClientRpc(_moveDirection, _firstMoveSpeed, _speedDecValue);
         }
     }
+
     [ClientRpc]
     public void MoveStartClientRpc(Vector2 direction,
     float speed,
     float deceleration)
+    {
+        MoveStartLocal(direction, speed, deceleration);
+    }
+
+    private void MoveStartLocal(Vector2 direction, float speed, float deceleration)
     {
         _soulCollectRange = GetComponent<SoulGraduallyMoveToPlayer>();
 

@@ -30,6 +30,7 @@ public class UltimateShot : MonoBehaviour
     private readonly string MIRRORBULLETTAGNAME = "MirrorBullet";
 
     private readonly HashSet<GameObject> _hitTargets = new HashSet<GameObject>();
+    private readonly List<ushort> _lightweightHitIds = new List<ushort>(32);
 
     [SerializeField, Header("反射弾に与える力")]
     private float _giveForceOfMirroBullet = 1.4f;
@@ -44,10 +45,18 @@ public class UltimateShot : MonoBehaviour
 
     private void Start()
     {
-        if(_shake == null && _ultBloom == null)
+        ResolveCameraAndBloom();
+    }
+
+    private void ResolveCameraAndBloom()
+    {
+        if (_shake == null)
         {
             var mainCam = GameObject.FindWithTag("MainCamera");
             if (mainCam != null) _shake = mainCam.GetComponent<ScreenVibration>();
+        }
+        if (_ultBloom == null)
+        {
             var postMgr = GameObject.Find("PostManager");
             if (postMgr != null) _ultBloom = postMgr.GetComponent<BloomScript>();
         }
@@ -58,12 +67,14 @@ public class UltimateShot : MonoBehaviour
     /// </summary>
     public void UltimateShotProtocol()
     {
+        ResolveCameraAndBloom();
         if (_ultBloom != null) _ultBloom.UseUltimate();
         if (_playerAiming == null) return;
 
         //判定内にいたオブジェクト全てを一旦収容
         Collider2D[] hits = Physics2D.OverlapCircleAll(transform.position, _radius);
         _hitTargets.Clear();
+        _lightweightHitIds.Clear();
 
         foreach (Collider2D hit in hits)
         {
@@ -110,12 +121,25 @@ public class UltimateShot : MonoBehaviour
                 }
             }
         }
+
+        if (_lightweightHitIds.Count > 0)
+        {
+            EnemySyncManager.SendShotgunHitBatch(
+                (Vector2)transform.position,
+                _ultimateForce,
+                PlayerState.Ultimate,
+                isCrit: false,
+                isUlt: true,
+                _lightweightHitIds);
+            _lightweightHitIds.Clear();
+        }
     }
 
     private bool IsTargetValid(GameObject hitObject, EnemyTakeDamage takeDamage = null)
     {
         if (hitObject == null) return false;
-        if (hitObject.TryGetComponent<NetworkObject>(out var netObj) && !netObj.IsSpawned)
+        bool isLightweight = hitObject.TryGetComponent<LightweightEnemyHandle>(out var lwHandle) && lwHandle.IsLightweightActive;
+        if (!isLightweight && hitObject.TryGetComponent<NetworkObject>(out var netObj) && !netObj.IsSpawned)
         {
             return false;
         }
@@ -225,7 +249,14 @@ public class UltimateShot : MonoBehaviour
         EnemyKnockBack knockback = hitObject.GetComponent<EnemyKnockBack>();
         if (knockback != null)
         {
-            knockback.RequestHitServerRpc((Vector2)transform.position, force, PlayerState.Ultimate, false, true);
+            if (hitObject.TryGetComponent<LightweightEnemyHandle>(out var lwHandle) && lwHandle.IsLightweightActive)
+            {
+                _lightweightHitIds.Add(lwHandle.EnemyId);
+            }
+            else
+            {
+                knockback.RequestHitServerRpc((Vector2)transform.position, force, PlayerState.Ultimate, false, true);
+            }
             knockback.PredictLocalKnockBack((Vector2)transform.position, force, PlayerState.Ultimate, false, true);
             TriggerUltImpactFeedback();
         }
@@ -244,7 +275,14 @@ public class UltimateShot : MonoBehaviour
         ArmorKnockBack armorKnockback = hitObject.GetComponent<ArmorKnockBack>();
         if (armorKnockback != null)
         {
-            armorKnockback.RequestHitServerRpc((Vector2)transform.position, force, PlayerState.Ultimate, false, true);
+            if (hitObject.TryGetComponent<LightweightEnemyHandle>(out var lwHandle) && lwHandle.IsLightweightActive)
+            {
+                _lightweightHitIds.Add(lwHandle.EnemyId);
+            }
+            else
+            {
+                armorKnockback.RequestHitServerRpc((Vector2)transform.position, force, PlayerState.Ultimate, false, true);
+            }
             armorKnockback.PredictLocalKnockBack((Vector2)transform.position, force, PlayerState.Ultimate, false, true);
             TriggerUltImpactFeedback();
         }

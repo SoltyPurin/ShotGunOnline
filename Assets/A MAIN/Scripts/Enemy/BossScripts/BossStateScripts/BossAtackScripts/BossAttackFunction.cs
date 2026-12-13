@@ -67,7 +67,7 @@ public class BossAttackFunction : MonoBehaviour
         // サーバーからのみ ClientRpc を送信する（クライアント側で呼ぶと例外発生）
         if (_stateManagement != null && _stateManagement.IsServer)
         {
-            if (_jumpAtack != null) _jumpAtack.JumpLandClientRpc();
+            if (_jumpAtack != null) _jumpAtack.JumpLandClientRpc(_jumpAtack.transform.position);
         }
     }
 

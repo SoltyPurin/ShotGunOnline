@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using Unity.Netcode;
 using UnityEngine;
+using UnityEngine.AI;
 
 public enum MoveState
 {
@@ -58,7 +59,7 @@ public class KeepDistanceMove : EnemyMove
     } 
     public override void Moving()
     {
-        if (_playerObject == null)
+        if (!IsTargetablePlayer(_playerObject))
         {
             FindPlayer();
             if (_playerObject == null) return;
@@ -78,7 +79,10 @@ public class KeepDistanceMove : EnemyMove
                 {
                     return;
                 }
-                _agent.destination = _target.position; //agentの目的地をtargetの座標にする
+                if (_agent != null && _agent.isActiveAndEnabled)
+                {
+                    _agent.destination = _target.position; //agentの目的地をtargetの座標にする
+                }
 
                 if (distance <= _keepDistance) //一定距離まで近づいたら停止
                 {
@@ -96,41 +100,52 @@ public class KeepDistanceMove : EnemyMove
                     _stoppingTime = 0.0f;
 
                     // ネットワークマルチプレイ時はサーバーのみが弾を生成・スポーンする（クライアント側では生成しない）
-                    if (NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening && !IsServer)
+                    if (NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening && !HasServerAuthority)
                     {
                         break;
                     }
 
-                    if (_playerObject == null)
+                    if (!IsTargetablePlayer(_playerObject))
                     {
                         FindPlayer();
                     }
-                    if (_playerObject == null) break;
+                    if (_playerObject == null || _bulletObject == null) break;
 
-                    //銃弾を生成
-                    GameObject bullet = Instantiate(_bulletObject, transform.position, Quaternion.identity);
-                    //GameObjectからスクリプトを取得
-                    EnemyShotBullet scriptOfBullet = bullet.GetComponent<EnemyShotBullet>();
                     //方向を計算
                     _direction = (_playerObject.transform.position - transform.position).normalized;
-                    //銃弾に方向を渡す（ターゲットとなるプレイヤーを渡す）
-                    scriptOfBullet.DirectionSetting(_playerObject, _direction);
-                    //ネットワークのコンポーネントを取得
-                    NetworkObject nBullet = bullet.GetComponent<NetworkObject>();
-                    //ネットワーク上にスポーンさせる
-                    if (nBullet != null)
+
+                    if (EnemySyncManager.CanUseLightweightBulletSync(_bulletObject))
                     {
-                        if (NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening)
+                        EnemySyncManager.SpawnLightweightBulletServer(_bulletObject, transform.position, _playerObject, _direction);
+                    }
+                    else
+                    {
+                        //銃弾を生成
+                        GameObject bullet = Instantiate(_bulletObject, transform.position, Quaternion.identity);
+                        //GameObjectからスクリプトを取得
+                        EnemyShotBullet scriptOfBullet = bullet.GetComponent<EnemyShotBullet>();
+                        //銃弾に方向を渡す（ターゲットとなるプレイヤーを渡す）
+                        if (scriptOfBullet != null)
                         {
-                            if (IsServer)
+                            scriptOfBullet.DirectionSetting(_playerObject, _direction);
+                        }
+                        //ネットワークのコンポーネントを取得
+                        NetworkObject nBullet = bullet.GetComponent<NetworkObject>();
+                        //ネットワーク上にスポーンさせる
+                        if (nBullet != null)
+                        {
+                            if (NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening)
                             {
-                                nBullet.Spawn();
+                                if (HasServerAuthority)
+                                {
+                                    nBullet.Spawn();
+                                }
                             }
                         }
                     }
 
-                    //音を再生（マルチプレイ時は全クライアントへ同期、オフライン時はローカル再生）
-                    if (NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening && IsServer)
+                    //音を再生（軽量モード時はホストローカル再生のみ、NGOモード時は全クライアントへ同期）
+                    if (!IsLightweightMode && NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening && IsServer)
                     {
                         PlayShotSoundClientRpc();
                     }
@@ -156,7 +171,19 @@ public class KeepDistanceMove : EnemyMove
             case MoveState.Leave:
 
                 _direction = (_playerObject.transform.position - transform.position).normalized * -1;
-                transform.position += (Vector3)_direction * _moveSpeed * 3 * Time.fixedDeltaTime;
+                Vector2 nextLeavePos = (Vector2)transform.position + _direction * _moveSpeed * 3 * Time.fixedDeltaTime;
+
+                // 崖や落とし穴に自ら後退して落ちないよう、移動先がNavMesh上にある場合のみ後退する
+                if (NavMesh.SamplePosition(nextLeavePos, out NavMeshHit leaveHit, 0.5f, NavMesh.AllAreas))
+                {
+                    transform.position = new Vector3(leaveHit.position.x, leaveHit.position.y, transform.position.z);
+                }
+                else
+                {
+                    // 背後に足場がない場合は無理に後退せず停止状態へ戻す
+                    _initState = MoveState.Stop;
+                    break;
+                }
 
                 if (distance > _leaveStopDistance)
                 {

@@ -7,62 +7,62 @@ using UnityEngine;
 
 public class EnemyCountAndCreateTime : NetworkBehaviour
 {
-    #region Serialize•Ï”ŒQ
+    #region Serializeå¤‰æ•°ç¾¤
 
-    [SerializeField, Header("“Gˆê‘Ì“|‚·‚Ì‚É‘z’è‚³‚ê‚éÅ‘åŠÔ")]
+    [SerializeField, Header("æ•µä¸€ä½“å€’ã™ã®ã«æƒ³å®šã•ã‚Œã‚‹æœ€å¤§æ™‚é–“")]
     private float _expectedClearTime = 10;
 
-    [SerializeField, Header("ƒvƒŒƒCƒ„[ˆêl“–‚½‚è‚Ì§ŒÀŠÔ‚Ì‘—Ê‚ğ—}§‚·‚é’l")]
+    [SerializeField, Header("ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼ä¸€äººå½“ãŸã‚Šã®åˆ¶é™æ™‚é–“ã®å¢—é‡ã‚’æŠ‘åˆ¶ã™ã‚‹å€¤")]
     private float _modifyTimeForPlayers = 1.25f;
 
-    [SerializeField, Header("”í’eƒXƒRƒA‚ğo‚·Û‚É“G‚Ì”‚ÉŠ|‚¯‚é”š")]
+    [SerializeField, Header("è¢«å¼¾ã‚¹ã‚³ã‚¢ã‚’å‡ºã™éš›ã«æ•µã®æ•°ã«æ›ã‘ã‚‹æ•°å­—")]
     private float _damageMultiplication = 0.3f;
 
-    [SerializeField, Header("ƒ{ƒX‚ğ“|‚·‚Ì‚É‘z’è‚³‚ê‚éŠÔ")]
+    [SerializeField, Header("ãƒœã‚¹ã‚’å€’ã™ã®ã«æƒ³å®šã•ã‚Œã‚‹æ™‚é–“")]
     private float _bossExpectedTime = 50;
 
-    [SerializeField,Header("’†ƒ{ƒX‚ğ“|‚·‚Ì‚É‘z’è‚³‚ê‚éŠÔ")]
+    [SerializeField,Header("ä¸­ãƒœã‚¹ã‚’å€’ã™ã®ã«æƒ³å®šã•ã‚Œã‚‹æ™‚é–“")]
     private float _mediumBossExpectedTime = 30;
 
-    [SerializeField, Header("ƒ{ƒXí‚Ì‚Í‘z’èŠÔ‚Ì‰½Š„ˆÈ“à‚ÉƒNƒŠƒA‚·‚ê‚ÎSƒ‰ƒ“ƒN‚©")]
+    [SerializeField, Header("ãƒœã‚¹æˆ¦ã®æ™‚ã¯æƒ³å®šæ™‚é–“ã®ä½•å‰²ä»¥å†…ã«ã‚¯ãƒªã‚¢ã™ã‚Œã°Sãƒ©ãƒ³ã‚¯ã‹")]
     private float _bossTimeSRankRatio = 0.3f;
 
-    [SerializeField, Header("ƒ{ƒXí‚Ì‚Í‘z’èŠÔ‚Ì‰½Š„ˆÈ“à‚ÉƒNƒŠƒA‚·‚ê‚ÎAƒ‰ƒ“ƒN‚©")]
+    [SerializeField, Header("ãƒœã‚¹æˆ¦ã®æ™‚ã¯æƒ³å®šæ™‚é–“ã®ä½•å‰²ä»¥å†…ã«ã‚¯ãƒªã‚¢ã™ã‚Œã°Aãƒ©ãƒ³ã‚¯ã‹")]
     private float _bossTimeARankRatio = 0.6f;
 
-    [SerializeField, Header("‰½Š„ˆÈ“à‚ÉƒNƒŠƒA‚·‚ê‚ÎSƒ‰ƒ“ƒN‚©")]
+    [SerializeField, Header("ä½•å‰²ä»¥å†…ã«ã‚¯ãƒªã‚¢ã™ã‚Œã°Sãƒ©ãƒ³ã‚¯ã‹")]
     private float _timeSRankRatio = 0.6f;
 
-    [SerializeField, Header("‰½Š„ˆÈ“à‚ÉƒNƒŠƒA‚·‚ê‚ÎAƒ‰ƒ“ƒN‚©")]
+    [SerializeField, Header("ä½•å‰²ä»¥å†…ã«ã‚¯ãƒªã‚¢ã™ã‚Œã°Aãƒ©ãƒ³ã‚¯ã‹")]
     private float _timeARankRatio = 0.9f;
 
-    [SerializeField, Header("ˆê‰ñ‚Ì”í’e‚ÅŒ¸‚ç‚·Å’á’l")]
+    [SerializeField, Header("ä¸€å›ã®è¢«å¼¾ã§æ¸›ã‚‰ã™æœ€ä½å€¤")]
     private float _oneDamageDecExTime = 3;
 
-    [SerializeField, Header("ƒXƒRƒAƒf[ƒ^‚ğæ“¾‚·‚éƒXƒNƒŠƒvƒg")]
+    [SerializeField, Header("ã‚¹ã‚³ã‚¢ãƒ‡ãƒ¼ã‚¿ã‚’å–å¾—ã™ã‚‹ã‚¹ã‚¯ãƒªãƒ—ãƒˆ")]
     private ScoreData _scoreData = default;
 
-    [SerializeField, Header("ƒvƒŒƒCƒ„[‚Ì”í’eƒXƒNƒŠƒvƒg")]
+    [SerializeField, Header("ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼ã®è¢«å¼¾ã‚¹ã‚¯ãƒªãƒ—ãƒˆ")]
     private PlayerDamageKnockBack _playerDamage = default;
 
-    [SerializeField, Header("ƒT[ƒNƒ‹‚ğ•`‚­ƒXƒNƒŠƒvƒg")]
+    [SerializeField, Header("ã‚µãƒ¼ã‚¯ãƒ«ã‚’æãã‚¹ã‚¯ãƒªãƒ—ãƒˆ")]
     private RealTimeScoreCircle _realTimeCircle = default;
 
     #endregion
 
-    #region •Ï”
+    #region å¤‰æ•°
 
 
-    //ˆê‰ñ‚Ì”í’e‚Åƒ^ƒCƒ€‚©‚çŒ¸‚ç‚·’l
+    //ä¸€å›ã®è¢«å¼¾ã§ã‚¿ã‚¤ãƒ ã‹ã‚‰æ¸›ã‚‰ã™å€¤
     private float _damageDecValue = 0;
 
-    //¡‰ñ‚ÌƒEƒF[ƒu‚Ì‘z’èÅ‘åŠÔ‚ğ‘ã“ü
+    //ä»Šå›ã®ã‚¦ã‚§ãƒ¼ãƒ–ã®æƒ³å®šæœ€å¤§æ™‚é–“ã‚’ä»£å…¥
     private float _baseTime = 0;
 
-    //¡‰ñ‚ÌƒEƒF[ƒu‚ÌSƒ‰ƒ“ƒNŠÔ‚ğ‘ã“ü
+    //ä»Šå›ã®ã‚¦ã‚§ãƒ¼ãƒ–ã®Sãƒ©ãƒ³ã‚¯æ™‚é–“ã‚’ä»£å…¥
     private float _sRankTime = 0;
 
-    //¡‰ñ‚ÌƒEƒF[ƒu‚ÌAƒ‰ƒ“ƒNŠÔ‚ğ‘ã“ü
+    //ä»Šå›ã®ã‚¦ã‚§ãƒ¼ãƒ–ã®Aãƒ©ãƒ³ã‚¯æ™‚é–“ã‚’ä»£å…¥
     private float _aRankTime = 0;
 
     private bool _canCountTimer = false;
@@ -73,7 +73,7 @@ public class EnemyCountAndCreateTime : NetworkBehaviour
 
     private const int BRANK = 1;
 
-    //ŠÔ‚Ìƒ‰ƒ“ƒN‚ğ“ü‚ê‚é
+    //æ™‚é–“ã®ãƒ©ãƒ³ã‚¯ã‚’å…¥ã‚Œã‚‹
     private int _timeRank = 0;
 
     private GameObject _player;
@@ -81,8 +81,8 @@ public class EnemyCountAndCreateTime : NetworkBehaviour
     private ZombiWave _zombiWave = default;
     #endregion
 
-    #region ƒQƒbƒ^[•Ï”
-    //‚»‚ÌƒEƒF[ƒu‚ÌŒ»İ‚ÌŒo‰ßŠÔ
+    #region ã‚²ãƒƒã‚¿ãƒ¼å¤‰æ•°
+    //ãã®ã‚¦ã‚§ãƒ¼ãƒ–ã®ç¾åœ¨ã®çµŒéæ™‚é–“
     private float _currentWaveTime = 0;
     public float CurrentWaveTime
     {
@@ -91,7 +91,7 @@ public class EnemyCountAndCreateTime : NetworkBehaviour
 
     #endregion
 
-    #region ’è”
+    #region å®šæ•°
     private readonly string PLAYER_TAG = "Player";
     private readonly string RANK_GAGE = "RankGage";
     #endregion
@@ -99,20 +99,30 @@ public class EnemyCountAndCreateTime : NetworkBehaviour
 
     public void EnemyCount(int count,int difficulty, Wave.WaveEnemyType type,float zombiModeSpawnInterval)
     {
-        // ƒlƒbƒgƒ[ƒNÚ‘±’†‚©‚ÂƒT[ƒo[‚È‚ç ClientRpc ‚Å‘S’[––‚É“¯Šú
+        // ãƒãƒƒãƒˆãƒ¯ãƒ¼ã‚¯æ¥ç¶šä¸­ã‹ã¤ã‚µãƒ¼ãƒãƒ¼ãªã‚‰ ClientRpc ã§å…¨ç«¯æœ«ã«åŒæœŸ
         if (NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening && IsServer)
         {
-            if (IsServer)
+            if (!IsServer)
             {
-                EnemyCountClientRpc(count, difficulty, type, zombiModeSpawnInterval);
+                return;
             }
+            if (!IsSpawned)
+            {
+                Debug.LogError("EnemyCountAndCreateTimeãŒSpawnã•ã‚Œã¦ã„ã¾ã›ã‚“");
+                return;
+            }
+
+            // Dedicated Server (IsServer && !IsClient) ã§ã¯ ClientRpc ãŒè‡ªç«¯æœ«ã§å®Ÿè¡Œã•ã‚Œãªã„ãŸã‚ã€ã‚µãƒ¼ãƒãƒ¼å´ã‚‚ã‚¿ã‚¤ãƒãƒ¼ã‚’åˆæœŸåŒ–ã™ã‚‹
+            if (!IsClient)
+            {
+                SetupTimerLocal(count, difficulty, type, zombiModeSpawnInterval);
+            }
+            EnemyCountClientRpc(count, difficulty, type, zombiModeSpawnInterval);
+
             return;
         }
-        //else
-        //{
-            // ƒIƒtƒ‰ƒCƒ“ / ƒ\ƒƒvƒŒƒC‚Í’¼Úƒ[ƒJƒ‹‚ÅÀs
+            // ã‚ªãƒ•ãƒ©ã‚¤ãƒ³ / ã‚½ãƒ­ãƒ—ãƒ¬ã‚¤æ™‚ã¯ç›´æ¥ãƒ­ãƒ¼ã‚«ãƒ«ã§å®Ÿè¡Œ
             SetupTimerLocal(count, difficulty, type, zombiModeSpawnInterval);
-        //}
     }
 
     [ClientRpc]
@@ -123,12 +133,12 @@ public class EnemyCountAndCreateTime : NetworkBehaviour
 
     private void SetupTimerLocal(int count, int difficulty, Wave.WaveEnemyType type,float zombiModeSpawnInterval)
     {
-        bool isSurvivalMode = type == Wave.WaveEnemyType.Survival;
         _currentWaveTime = 0f;
         _canCountTimer = false;
 
-        _realTimeCircle.StartTimer();
-        int curPlayerCount = (NetworkManager.Singleton.ConnectedClientsList.Count);
+        int curPlayerCount = NetworkManager.Singleton != null
+            ? Mathf.Max(1, NetworkManager.Singleton.ConnectedClientsList.Count)
+            : 1;
         float modifyValue = curPlayerCount * _modifyTimeForPlayers;
         switch (type)
         {
@@ -160,17 +170,24 @@ public class EnemyCountAndCreateTime : NetworkBehaviour
                 break;
         }
 
-        if(type == Wave.WaveEnemyType.Survival)
+        if (_realTimeCircle != null)
         {
-            _realTimeCircle.SetTimerOnSurvivalMode(_baseTime);
+            if (type == Wave.WaveEnemyType.Survival)
+            {
+                _realTimeCircle.SetTimerOnSurvivalMode(_baseTime);
+            }
+            else
+            {
+                _damageDecValue = _oneDamageDecExTime * difficulty;
+
+                _realTimeCircle.SetValue(_sRankTime, _aRankTime, difficulty, _damageDecValue);
+            }
+            _realTimeCircle.StartTimer();
         }
-        else
+        else if (type != Wave.WaveEnemyType.Survival)
         {
             _damageDecValue = _oneDamageDecExTime * difficulty;
-
-            _realTimeCircle.SetValue(_sRankTime, _aRankTime, difficulty, _damageDecValue);
         }
-        _realTimeCircle.StartTimer();
     }
     private IEnumerator TimerFlagStart(bool isBossWave)
     {
@@ -186,7 +203,10 @@ public class EnemyCountAndCreateTime : NetworkBehaviour
     {
         _currentWaveTime += _damageDecValue;
 
-        _realTimeCircle.Trenble();
+        if (_realTimeCircle != null)
+        {
+            _realTimeCircle.Trenble();
+        }
 
     }
 
@@ -212,19 +232,20 @@ public class EnemyCountAndCreateTime : NetworkBehaviour
 
     public void Calculator()
     {
-        if (!IsServer && NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening)
+        // ã‚µãƒ¼ãƒãƒ¼ã®ã¿ãŒã‚¹ã‚³ã‚¢è¨ˆç®—ã‚’å®Ÿè¡Œï¼ˆWaveScorer ã¯ NetworkObject ã‚’æŒãŸãªã„ãŸã‚ NetworkManager.Singleton.IsServer ã§åˆ¤å®šï¼‰
+        if (NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening && !NetworkManager.Singleton.IsServer)
         {
-            // ƒT[ƒo[ˆÈŠO‚ÍŒvZ‚µ‚È‚¢i“ñdŒvZ–h~j
+            return;
         }
-        // --- ƒvƒŒƒCƒ„[‚ğˆÀ‘S‚É©“®æ“¾‚·‚éˆ—‚ğ’Ç‰Á ---
+        // --- ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼ã‚’å®‰å…¨ã«è‡ªå‹•å–å¾—ã™ã‚‹å‡¦ç†ã‚’è¿½åŠ  ---
         if (_playerDamage == null)
         {
-            // ƒV[ƒ““à‚Ì‚·‚×‚Ä‚ÌƒvƒŒƒCƒ„[ƒIƒuƒWƒFƒNƒg‚ğ’T‚·
+            // ã‚·ãƒ¼ãƒ³å†…ã®ã™ã¹ã¦ã®ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼ã‚ªãƒ–ã‚¸ã‚§ã‚¯ãƒˆã‚’æ¢ã™
             GameObject[] players = GameObject.FindGameObjectsWithTag(PLAYER_TAG);
             foreach (GameObject p in players)
             {
                 NetworkObject netObj = p.GetComponent<Unity.Netcode.NetworkObject>();
-                // ©•ª‚ª‘€ì‚µ‚Ä‚¢‚éƒ[ƒJƒ‹ƒvƒŒƒCƒ„[‚ÌƒRƒ“ƒ|[ƒlƒ“ƒg‚ğæ“¾
+                // è‡ªåˆ†ãŒæ“ä½œã—ã¦ã„ã‚‹ãƒ­ãƒ¼ã‚«ãƒ«ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼ã®ã‚³ãƒ³ãƒãƒ¼ãƒãƒ³ãƒˆã‚’å–å¾—
                 if (netObj != null && netObj.IsLocalPlayer)
                 {
                     _playerDamage = p.GetComponent<PlayerDamageKnockBack>();
@@ -233,16 +254,21 @@ public class EnemyCountAndCreateTime : NetworkBehaviour
             }
         }
 
-        // •ÛŒ¯‚ÌƒK[ƒhF‚à‚µ‚»‚ê‚Å‚àƒvƒŒƒCƒ„[‚âƒXƒRƒAƒf[ƒ^‚ªŒ©‚Â‚©‚ç‚È‚¯‚ê‚ÎƒGƒ‰[‚ğ–h‚®‚½‚ß‚ÉƒXƒLƒbƒv
-        if (_playerDamage == null)
+        bool isDedicatedServer = NetworkManager.Singleton != null &&
+                                 NetworkManager.Singleton.IsListening &&
+                                 NetworkManager.Singleton.IsServer &&
+                                 !NetworkManager.Singleton.IsClient;
+
+        // ä¿é™ºã®ã‚¬ãƒ¼ãƒ‰ï¼šDedicated Server ã«ã¯ãƒ­ãƒ¼ã‚«ãƒ«ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼ãŒå­˜åœ¨ã—ãªã„ãŸã‚ _playerDamage ãŒ null ã§ã‚‚è¨ˆç®—ã‚’ç¶šè¡Œã™ã‚‹
+        if (_playerDamage == null && !isDedicatedServer)
         {
-            Debug.LogWarning("Œ»İ‚ÌƒV[ƒ“‚É‘€ì‰Â”\‚Èƒ[ƒJƒ‹ƒvƒŒƒCƒ„[(PlayerDamageKnockBack)‚ªŒ©‚Â‚©‚ç‚È‚¢‚½‚ßAƒXƒRƒAŒvZ‚ğƒXƒLƒbƒv‚µ‚Ü‚µ‚½B");
+            Debug.LogWarning("ç¾åœ¨ã®ã‚·ãƒ¼ãƒ³ã«æ“ä½œå¯èƒ½ãªãƒ­ãƒ¼ã‚«ãƒ«ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼(PlayerDamageKnockBack)ãŒè¦‹ã¤ã‹ã‚‰ãªã„ãŸã‚ã€ã‚¹ã‚³ã‚¢è¨ˆç®—ã‚’ã‚¹ã‚­ãƒƒãƒ—ã—ã¾ã—ãŸã€‚");
             _currentWaveTime = 0;
             return;
         }
         if (_scoreData == null)
         {
-            Debug.LogError("ScoreData ƒXƒNƒŠƒvƒg‚Ö‚ÌQÆ‚ª‚ ‚è‚Ü‚¹‚ñBƒCƒ“ƒXƒyƒNƒ^[‚ğŠm”F‚µ‚Ä‚­‚¾‚³‚¢B");
+            Debug.LogError("ScoreData ã‚¹ã‚¯ãƒªãƒ—ãƒˆã¸ã®å‚ç…§ãŒã‚ã‚Šã¾ã›ã‚“ã€‚ã‚¤ãƒ³ã‚¹ãƒšã‚¯ã‚¿ãƒ¼ã‚’ç¢ºèªã—ã¦ãã ã•ã„ã€‚");
             _currentWaveTime = 0;
             return;
         }
@@ -265,7 +291,10 @@ public class EnemyCountAndCreateTime : NetworkBehaviour
             waveManager.SyncScoreClientRpc(_timeRank, _scoreData.DamageTakenCount, _currentWaveTime);
         }
         //_scoreData.SetScore(_timeRank, _playerDamage.DamageCount, _initWaveTime);
-        _playerDamage.ResetDamageCount();
+        if (_playerDamage != null)
+        {
+            _playerDamage.ResetDamageCount();
+        }
 
 
         _currentWaveTime = 0;

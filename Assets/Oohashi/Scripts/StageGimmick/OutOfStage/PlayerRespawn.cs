@@ -9,22 +9,6 @@ public class PlayerRespawn : NetworkBehaviour
     [SerializeField, Header("ウェーブごとのステージ移動・リスポーン先リスト（レガシー互換用）")]
     private List<GameObject> _respawnPoints = new List<GameObject>();
 
-    [SerializeField, Header("プレイヤー1のリスポーン地点の親オブジェクト（個別指定時）")]
-    private GameObject _p1RespawnPointParent = default;
-    private List<GameObject> _p1RespawnPoints = new List<GameObject>();
-
-    [SerializeField, Header("プレイヤー2のリスポーン地点の親オブジェクト（個別指定時）")]
-    private GameObject _p2RespawnPointParent = default;
-    private List<GameObject> _p2RespawnPoints = new List<GameObject>();
-
-    [SerializeField, Header("プレイヤー3のリスポーン地点の親オブジェクト（個別指定時）")]
-    private GameObject _p3RespawnPointParent = default;
-    private List<GameObject> _p3RespawnPoints = new List<GameObject>();
-
-    [SerializeField, Header("プレイヤー4のリスポーン地点の親オブジェクト（個別指定時）")]
-    private GameObject _p4RespawnPointParent = default;
-    private List<GameObject> _p4RespawnPoints = new List<GameObject>();
-
     [SerializeField, Header("カメラのオブジェクト")]
     private GameObject _camera = default;
 
@@ -60,11 +44,6 @@ public class PlayerRespawn : NetworkBehaviour
                 _respawnPoints.Add(child.gameObject);
             }
         }
-
-        GetChildRespawnPoints(_p1RespawnPointParent, _p1RespawnPoints);
-        GetChildRespawnPoints(_p2RespawnPointParent, _p2RespawnPoints);
-        GetChildRespawnPoints(_p3RespawnPointParent, _p3RespawnPoints);
-        GetChildRespawnPoints(_p4RespawnPointParent, _p4RespawnPoints);
     }
 
     /// <summary>
@@ -74,20 +53,6 @@ public class PlayerRespawn : NetworkBehaviour
     {
         _activeStage = stage;
         _intraStageRespawnIndex = 0;
-    }
-
-    /// <summary>
-    /// 親オブジェクトの直下にある子オブジェクトだけをリストに登録する共通メソッド
-    /// </summary>
-    private void GetChildRespawnPoints(GameObject parentObj, List<GameObject> targetList)
-    {
-        targetList.Clear();
-        if (parentObj == null) return;
-
-        foreach (Transform child in parentObj.transform)
-        {
-            targetList.Add(child.gameObject);
-        }
     }
 
     /// <summary>
@@ -212,22 +177,16 @@ public class PlayerRespawn : NetworkBehaviour
             return stage.GetRespawnPosition(playerNumber, _intraStageRespawnIndex);
         }
 
-        // 1. 各プレイヤー個別のリスポーンリストがあれば最優先で使用
-        List<GameObject> dedicatedList = playerNumber switch
+        // 1. シーンの StageSpawnPoints からプレイヤー番号に応じたスポーン地点を取得
+        StageSpawnPoints stageSpawnPoints = StageSpawnPoints.Instance != null
+            ? StageSpawnPoints.Instance
+            : FindAnyObjectByType<StageSpawnPoints>();
+        if (stageSpawnPoints != null)
         {
-            0 => _p1RespawnPoints,
-            1 => _p2RespawnPoints,
-            2 => _p3RespawnPoints,
-            3 => _p4RespawnPoints,
-            _ => _p1RespawnPoints
-        };
-
-        if (dedicatedList != null && dedicatedList.Count > 0)
-        {
-            int clampedIndex = Mathf.Clamp(index, 0, dedicatedList.Count - 1);
-            if (dedicatedList[clampedIndex] != null)
+            Transform spawnPoint = stageSpawnPoints.GetSpawnPoint(playerNumber);
+            if (spawnPoint != null)
             {
-                return dedicatedList[clampedIndex].transform.position;
+                return spawnPoint.position;
             }
         }
 
@@ -244,17 +203,7 @@ public class PlayerRespawn : NetworkBehaviour
             }
         }
 
-        // 3. Stage 0 のフォールバック: シーンの StageSpawnPoints
-        if (index == 0 && StageSpawnPoints.Instance != null)
-        {
-            Transform stageSpawn = StageSpawnPoints.Instance.GetSpawnPoint(playerNumber);
-            if (stageSpawn != null)
-            {
-                return stageSpawn.position;
-            }
-        }
-
-        // 4. 最終フォールバック
+        // 3. 最終フォールバック
         return transform.position;
     }
 

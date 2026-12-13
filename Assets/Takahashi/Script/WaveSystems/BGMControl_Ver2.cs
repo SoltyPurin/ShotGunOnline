@@ -112,8 +112,25 @@ public class BGMControl_Ver2 : MonoBehaviour
     //BGMスタート
     public void BGM_Start(int BGMNumber)
     {
-        //test
+        if (audioSource == null || bgmPlayList == null || BGMNumber < 0 || BGMNumber >= bgmPlayList.Length)
+        {
+            return;
+        }
         audioSource.clip = bgmPlayList[BGMNumber];
+        audioSource.Play();
+    }
+
+    public void PlayBgmIfDifferent(int bgmNumber)
+    {
+        if (audioSource == null || bgmPlayList == null || bgmNumber < 0 || bgmNumber >= bgmPlayList.Length)
+        {
+            return;
+        }
+        AudioClip target = bgmPlayList[bgmNumber];
+        if (target == null) return;
+        if (audioSource.clip == target && audioSource.isPlaying) return;
+
+        audioSource.clip = target;
         audioSource.Play();
     }
     //BGMストップ

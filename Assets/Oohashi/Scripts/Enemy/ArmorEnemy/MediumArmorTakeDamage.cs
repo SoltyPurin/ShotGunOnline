@@ -69,6 +69,10 @@ public class MediumArmorTakeDamage : ArmorTakeDamage
         if (_enemyHP.Value <= 0)
         {
             _isDead = true;
+            if (_enemyMove is ArmorMove deadArmor)
+            {
+                deadArmor.EnterDeadState();
+            }
             StartCoroutine(DeathProtocol(chargeTime));
         }
     }
@@ -105,38 +109,70 @@ public class MediumArmorTakeDamage : ArmorTakeDamage
         if (_enemyHP.Value <= 0)
         {
             _isDead = true;
+            if (_enemyMove is ArmorMove deadArmor)
+            {
+                deadArmor.EnterDeadState();
+            }
             StartCoroutine(DeathProtocol(1));
         }
     }
 
     /// <summary>
-    /// 落下時のダメージ処理（EnemyUnderRay等の毎フレーム重複呼び出しを防止）
+    /// 落下時のダメージ処理（EnemyUnderRay等の毎フレーム重複呼び出しを防止し、復帰処理は BossFallToCliffAndHole に一元化）
     /// </summary>
     public override void FallDamage()
     {
         if (!IsServer || _isDead || _isFalling) return;
 
         _isFalling = true;
-        _enemyMove.EnemyState = EnemyState.fall;
-        _enemyHP.Value -= (int)_fallTakeDamage;
-        _hpUI.UpdateHP(_enemyHP.Value);
 
-        FallSoundClientRpc();
+        // 進行中の突進・溜め・後退を即座に Fall ステートへ切り替えて完全停止させる
+        if (_enemyMove is ArmorMove armorMove)
+        {
+            armorMove.EnterFallState();
+        }
+        else if (_enemyMove != null)
+        {
+            _enemyMove.EnemyState = EnemyState.fall;
+        }
+
+        _enemyHP.Value -= (int)_fallTakeDamage;
+        if (_hpUI != null)
+        {
+            _hpUI.UpdateHP(_enemyHP.Value);
+        }
 
         if (_enemyHP.Value <= 0)
         {
             _isDead = true;
+            if (_enemyMove is ArmorMove deadArmor)
+            {
+                deadArmor.EnterDeadState();
+            }
+            FallSoundClientRpc();
             StartCoroutine(DeathProtocol(1));
         }
         else
         {
-            // 生存時のみ穴からの復帰演出・復帰処理を行う
+            // 生存時は BossFallToCliffAndHole に復帰シーケンスを一任する（二重テレポート防止）
             if (_bossFall != null)
             {
-                _bossFall.StartCoroutine(FALLCOROUTINENAME);
+                _bossFall.BeginFallReturnSequenceServer();
             }
-            StartCoroutine(ReturnStage());
+            else
+            {
+                FallSoundClientRpc();
+                StartCoroutine(ReturnStageFallback());
+            }
         }
+    }
+
+    /// <summary>
+    /// BossFallToCliffAndHole から復帰完了通知を受け取る
+    /// </summary>
+    public void OnReturnFromFall()
+    {
+        _isFalling = false;
     }
 
     [ClientRpc]
@@ -149,13 +185,22 @@ public class MediumArmorTakeDamage : ArmorTakeDamage
     }
 
     /// <summary>
-    /// ステージに復帰するコルーチン
+    /// _bossFall が未設定の場合のみ使用するフォールバック復帰コルーチン
     /// </summary>
-    private IEnumerator ReturnStage()
+    private IEnumerator ReturnStageFallback()
     {
         yield return new WaitForSeconds(2);
-        _enemyMove.EnemyState = EnemyState.move;
+        if (_isDead) yield break;
+
         transform.position = _returnPosition;
+        if (_enemyMove is ArmorMove armorMove)
+        {
+            armorMove.OnReturnFromFall();
+        }
+        else if (_enemyMove != null)
+        {
+            _enemyMove.EnemyState = EnemyState.move;
+        }
         _isFalling = false;
     }
 

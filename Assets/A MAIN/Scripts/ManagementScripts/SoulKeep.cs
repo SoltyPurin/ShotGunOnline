@@ -132,6 +132,32 @@ public class SoulKeep : NetworkBehaviour
         AdditionCoin();
     }
 
+    /// <summary>
+    /// サバイバルモードのアップグレード等から、サーバー権限でアルティメットゲージを指定量チャージする。
+    /// </summary>
+    public void AddUltimateChargeServer(int soulAmount)
+    {
+        if (!IsServer || soulAmount <= 0) return;
+
+        if (!IsVStockMax)
+        {
+            _useFullSoul.Value += soulAmount;
+        }
+
+        ShowGetSoulEffectsClientRpc();
+
+        while (_useFullSoul.Value >= USEULTIMATE_NEEDSOUL && _vStock.Value < 3)
+        {
+            _useFullSoul.Value -= USEULTIMATE_NEEDSOUL;
+            _vStock.Value++;
+        }
+
+        if (_vStock.Value >= 3)
+        {
+            _useFullSoul.Value = 0;
+        }
+    }
+
     public void AdditionCoin()
     {
         if (!IsServer) return;

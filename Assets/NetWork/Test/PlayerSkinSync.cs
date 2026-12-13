@@ -46,7 +46,27 @@ public class PlayerSkinSync : NetworkBehaviour
             int length = (_frontSkinOverrideControllers != null && _frontSkinOverrideControllers.Length > 0)
                 ? _frontSkinOverrideControllers.Length
                 : 1;
-            int assignedSkinId = (int)(OwnerClientId % (ulong)length);
+            ulong effectiveSlot = OwnerClientId;
+            if (!IsClient && NetworkManager.Singleton != null)
+            {
+                // Dedicated Server では ClientId=0 がサーバー自身に予約されているため、
+                // 接続クライアントの 0 始まり順を使って 1人目が P1 スキン (0) になるようにする
+                int slotIdx = -1;
+                int idx = 0;
+                var ids = NetworkManager.Singleton.ConnectedClientsIds;
+                for (int i = 0; i < ids.Count; i++)
+                {
+                    if (ids[i] == NetworkManager.ServerClientId) continue;
+                    if (ids[i] == OwnerClientId)
+                    {
+                        slotIdx = idx;
+                        break;
+                    }
+                    idx++;
+                }
+                effectiveSlot = slotIdx >= 0 ? (ulong)slotIdx : (OwnerClientId > 0 ? OwnerClientId - 1UL : 0UL);
+            }
+            int assignedSkinId = (int)(effectiveSlot % (ulong)length);
             _skinId.Value = assignedSkinId;
         }
 

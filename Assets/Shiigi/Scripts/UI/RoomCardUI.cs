@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using Unity.Services.Multiplayer;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -10,6 +10,7 @@ public class RoomCardUI : MonoBehaviour, ISelectHandler, IPointerEnterHandler
     [SerializeField] private Text _roomNameText;
     [SerializeField] private Text _playerCountText;
     [SerializeField] private Text _statusText;
+    [SerializeField] private Text _gameModeText;
     [SerializeField] private Graphic _statusIndicator;
 
     [Header("ボタン")]
@@ -220,6 +221,8 @@ public class RoomCardUI : MonoBehaviour, ISelectHandler, IPointerEnterHandler
     public void Setup(ISessionInfo sessionInfo)
     {
         _sessionInfo = sessionInfo;
+        if (sessionInfo == null) return;
+
         if (_roomNameText != null)
         {
             _roomNameText.text = sessionInfo.Name;
@@ -236,6 +239,7 @@ public class RoomCardUI : MonoBehaviour, ISelectHandler, IPointerEnterHandler
         Color statusColor = status switch
         {
             RoomAvailabilityStatus.InGame => _inGameStatusColor,
+            RoomAvailabilityStatus.Locked => _inGameStatusColor,
             RoomAvailabilityStatus.Full => _fullStatusColor,
             _ => _waitingStatusColor
         };
@@ -248,6 +252,16 @@ public class RoomCardUI : MonoBehaviour, ISelectHandler, IPointerEnterHandler
         if (_statusIndicator != null)
         {
             _statusIndicator.color = statusColor;
+        }
+
+        if (_gameModeText != null)
+        {
+            var mode = SessionPlayerPropertyHelper.GetSessionGameMode(sessionInfo);
+            _gameModeText.text = mode != null ? mode.DisplayName : SessionPlayerPropertyHelper.GetSessionGameModeDisplayName(sessionInfo);
+            if (mode != null)
+            {
+                _gameModeText.color = mode.AccentColor;
+            }
         }
 
         if (_joinButton != null && _joinButton.gameObject.activeSelf)

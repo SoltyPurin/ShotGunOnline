@@ -71,9 +71,6 @@ PrefabInstance:
       insertIndex: 1
       addedObject: {fileID: 8682099845083446549}
     - targetCorrespondingSourceObject: {fileID: 7818330625537861996, guid: 9ea8b252ebf2bee4c9ead9d0ddb0f5df, type: 3}
-      insertIndex: 2
-      addedObject: {fileID: -2623377433967547032}
-    - targetCorrespondingSourceObject: {fileID: 7818330625537861996, guid: 9ea8b252ebf2bee4c9ead9d0ddb0f5df, type: 3}
       insertIndex: -1
       addedObject: {fileID: -427055168508731884}
     - targetCorrespondingSourceObject: {fileID: 7818330625537861996, guid: 9ea8b252ebf2bee4c9ead9d0ddb0f5df, type: 3}
@@ -171,6 +168,18 @@ MonoBehaviour:
       NameHash: 375673178
       Synchronize: 1
       ParameterType: 9
+    - name: isDown
+      NameHash: -1111325385
+      Synchronize: 1
+      ParameterType: 4
+    - name: isKneeling
+      NameHash: -1080214067
+      Synchronize: 1
+      ParameterType: 4
+    - name: KneelSpeed
+      NameHash: 654830148
+      Synchronize: 1
+      ParameterType: 1
   AnimatorParametersExpanded: 0
 --- !u!95 &738508258631914734 stripped
 Animator:
@@ -507,18 +516,6 @@ MonoBehaviour:
   AutoObjectParentSync: 1
   SyncOwnerTransformWhenParented: 1
   AllowOwnerToParent: 0
---- !u!114 &-2623377433967547032
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 7250050344265823419}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 1a5b1e52cd6e8be47a337df3403781d4, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::PlayerHP
 --- !u!114 &-427055168508731884
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -539,11 +536,19 @@ MonoBehaviour:
   - {fileID: 22100000, guid: 6a1ea86f7f2dccc4fa980eb703c29ec1, type: 2}
   - {fileID: 22100000, guid: 42d47376544fade42a9b79a6916b9faa, type: 2}
   - {fileID: 22100000, guid: f184b98f08a3dae4cab9f47de2c0eca0, type: 2}
+  - {fileID: 22100000, guid: d2726ba2ddfb66143bddc4beb2303d11, type: 2}
+  - {fileID: 22100000, guid: 656a90f6944dc0949ae335345dd4f2ad, type: 2}
+  - {fileID: 22100000, guid: d3e556b4f97296840851dd92d529a63c, type: 2}
+  - {fileID: 22100000, guid: 8ae191d7d971a244fa7e61db632c58b1, type: 2}
   _backSkinOverrideControllers:
   - {fileID: 22100000, guid: 202965c12078cba448c3b22cf21b6b66, type: 2}
   - {fileID: 22100000, guid: 5f9816d527185a14ba202dc089716582, type: 2}
   - {fileID: 22100000, guid: c57c9cf96f2c443499f42cd19f32e707, type: 2}
   - {fileID: 22100000, guid: 5d4844c6791911f4093d5dc501e27d83, type: 2}
+  - {fileID: 22100000, guid: 2bedc18d7ef55ad4b87f9476b1586154, type: 2}
+  - {fileID: 22100000, guid: 6bfe1f743e768d5419ef62e718f06262, type: 2}
+  - {fileID: 22100000, guid: 4ab9c343c0c61e7439f62993e8e9e621, type: 2}
+  - {fileID: 22100000, guid: bee19b4e72f49c740a696e86c3ce07d7, type: 2}
 --- !u!114 &7871845393043077033
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -615,6 +620,18 @@ MonoBehaviour:
   - DownSprite: {fileID: -8560152775907755022, guid: b03f4715185cb9640b8184ae979c3f5e, type: 3}
     KnockBackSprite: {fileID: -8209726490841238937, guid: 2cbe84aff2bfeda408439f9700fb640c, type: 3}
     IdleSprite: {fileID: -6268037493484981051, guid: e86d30af9fbba43438a11ede285f1b9f, type: 3}
+  - DownSprite: {fileID: 1603890381311791203, guid: 1332e9d3653582441b12a4d6dc93fda4, type: 3}
+    KnockBackSprite: {fileID: 2341521922160223080, guid: d8fb1d3701a2fee4690060a1c5df340d, type: 3}
+    IdleSprite: {fileID: -8199880427810087746, guid: dcf5ddc5ae2be1443b9046f0f7c2d186, type: 3}
+  - DownSprite: {fileID: -9061613526301642330, guid: b604d49dbe881674b9144397ea192e4b, type: 3}
+    KnockBackSprite: {fileID: 7793571528419558238, guid: 3e724ba4eb31589438a6874d154bd53b, type: 3}
+    IdleSprite: {fileID: 1672475230467174030, guid: bca20775a5e166747bec689a8c46c7dc, type: 3}
+  - DownSprite: {fileID: -6197242975386093681, guid: 86ef0fd6e27565f4492141af1cfd6112, type: 3}
+    KnockBackSprite: {fileID: -6868253326242868256, guid: 9d39619daf20c684c943f7c902235bf2, type: 3}
+    IdleSprite: {fileID: -8747029709285127700, guid: 204493a7f93c81e43a3b5ea1cf65f25b, type: 3}
+  - DownSprite: {fileID: 6482476447947493281, guid: 97d88ff103f27dd4b9c8b7d716b7a77a, type: 3}
+    KnockBackSprite: {fileID: 3196750830555942453, guid: 935ed9d2ed907cb4d80a03bc5510a4eb, type: 3}
+    IdleSprite: {fileID: -9046696469461960873, guid: ea1e0a7b81e5c1e4699b43d90dd5b85b, type: 3}
   _playerSpritesTransform: {fileID: 0}
   _burrelObject: {fileID: 0}
   _lineRendererObject: {fileID: 0}
@@ -751,6 +768,18 @@ MonoBehaviour:
       NameHash: 375673178
       Synchronize: 1
       ParameterType: 9
+    - name: isDown
+      NameHash: -1111325385
+      Synchronize: 1
+      ParameterType: 4
+    - name: isKneeling
+      NameHash: -1080214067
+      Synchronize: 1
+      ParameterType: 4
+    - name: KneelSpeed
+      NameHash: 654830148
+      Synchronize: 1
+      ParameterType: 1
   AnimatorParametersExpanded: 0
 --- !u!95 &8628633738887841544 stripped
 Animator:

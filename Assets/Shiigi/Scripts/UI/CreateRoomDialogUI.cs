@@ -29,6 +29,7 @@ public struct CreateRoomResult
     public bool IsCanceled;
     public string RoomName;
     public int MaxPlayers;
+    public string GameModeId;
     public RoomAdvancedSettings AdvancedSettings;
 
     public RelayProtocol Protocol => AdvancedSettings.Protocol;
@@ -39,6 +40,7 @@ public class CreateRoomDialogUI : LobbyModalDialogBase<CreateRoomResult>
     [Header("ルーム作成用UI")]
     [SerializeField] private InputField _roomNameInputField;
     [SerializeField] private Dropdown _maxPlayersDropDown;
+    [SerializeField] private Dropdown _gameModeDropdown;
     [SerializeField] private Button _confirmCreateButton;
     [SerializeField] private Button _cancelDialogButton;
     [SerializeField] private Color _blockerColor = new Color(0f, 0f, 0f, 0.5f);
@@ -65,6 +67,7 @@ public class CreateRoomDialogUI : LobbyModalDialogBase<CreateRoomResult>
     };
 
     private bool _isOpeningVirtualKeyboard;
+    private bool _isButtonsBound;
     private Dropdown _lastAutoFollowerAttachedDropdown;
 
     private bool ShouldUseVirtualKeyboard => _enableVirtualKeyboard && LobbyInputDeviceTracker.ShouldUseVirtualKeyboard;
@@ -79,6 +82,7 @@ public class CreateRoomDialogUI : LobbyModalDialogBase<CreateRoomResult>
         UIButtonSound.ConfigureButton(_confirmCreateButton, UIButtonType.Default);
         UIButtonSound.ConfigureButton(_cancelDialogButton, UIButtonType.Cancel);
         UIButtonSound.ConfigureButton(_advancedSettingsButton, UIButtonType.SubAction);
+        BindButtonsIfNeeded();
 
         if (_roomNameInputField != null && _roomNameInputField.textComponent != null)
         {
@@ -92,7 +96,7 @@ public class CreateRoomDialogUI : LobbyModalDialogBase<CreateRoomResult>
     protected override void Update()
     {
         base.Update();
-        if (!IsAwaitingResult || !gameObject.activeInHierarchy || !IsTopActiveView || _isOpeningVirtualKeyboard) return;
+        if (!CanProcessModalInput || _isOpeningVirtualKeyboard) return;
 
         if (ShouldUseVirtualKeyboard && _roomNameInputField != null)
         {
@@ -113,7 +117,6 @@ public class CreateRoomDialogUI : LobbyModalDialogBase<CreateRoomResult>
             }
         }
 
-        // キーボード直接入力中は Escape で入力欄のフォーカス解除のみ行い、ダイアログ自体は閉じない
         if (!ShouldUseVirtualKeyboard && _roomNameInputField != null && _roomNameInputField.isFocused)
         {
             if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
@@ -155,12 +158,18 @@ public class CreateRoomDialogUI : LobbyModalDialogBase<CreateRoomResult>
 
     private Dropdown GetOpenDropdown()
     {
-        // Dropdown展開時は子要素数が通常より増えるため、子要素数チェックで不要な名前検索を抑止
         if (_maxPlayersDropDown != null &&
             _maxPlayersDropDown.transform.childCount > 3 &&
             _maxPlayersDropDown.transform.Find("Dropdown List") != null)
         {
             return _maxPlayersDropDown;
+        }
+        if (_gameModeDropdown != null &&
+            _gameModeDropdown.gameObject.activeInHierarchy &&
+            _gameModeDropdown.transform.childCount > 3 &&
+            _gameModeDropdown.transform.Find("Dropdown List") != null)
+        {
+            return _gameModeDropdown;
         }
         if (_protocolDropdown != null &&
             _protocolDropdown.gameObject.activeInHierarchy &&
@@ -187,7 +196,7 @@ public class CreateRoomDialogUI : LobbyModalDialogBase<CreateRoomResult>
 
     public override GameObject GetDefaultFocusTarget()
     {
-        if (LobbyInputDeviceTracker.ShouldUseVirtualKeyboard && _confirmCreateButton != null && _confirmCreateButton.gameObject.activeInHierarchy)
+        if (ShouldUseVirtualKeyboard && _confirmCreateButton != null && _confirmCreateButton.gameObject.activeInHierarchy)
         {
             return _confirmCreateButton.gameObject;
         }
@@ -198,18 +207,28 @@ public class CreateRoomDialogUI : LobbyModalDialogBase<CreateRoomResult>
         return _confirmCreateButton != null ? _confirmCreateButton.gameObject : null;
     }
 
-    /// <summary>
-    /// ダイアログを表示し、ユーザーが決定またはキャンセルするまで待機
-    /// </summary>
     public async UniTask<CreateRoomResult> ShowAsync()
     {
         EnsureModalBlocker(_blockerColor);
+        BindButtonsIfNeeded();
 
-        _roomNameInputField.text = string.Empty;
+        if (_roomNameInputField != null)
+        {
+            _roomNameInputField.text = string.Empty;
+        }
         ApplyRoomNameInputMode();
 
         SetMaxPlayersDropdownOptions();
-        _maxPlayersDropDown.value = 0;
+        if (_maxPlayersDropDown != null)
+        {
+            _maxPlayersDropDown.value = 0;
+        }
+
+        SetGameModeDropdownOptions();
+        if (_gameModeDropdown != null)
+        {
+            _gameModeDropdown.value = GameModeCatalogSO.Instance.GetIndexById(GameModeRuntimeContext.CurrentModeId);
+        }
 
         SetProtocolDropdownOptions();
         if (_protocolDropdown != null)
@@ -228,34 +247,7 @@ public class CreateRoomDialogUI : LobbyModalDialogBase<CreateRoomResult>
         }
         RebuildNavigation();
 
-        _confirmCreateButton.onClick.RemoveAllListeners();
-        _cancelDialogButton.onClick.RemoveAllListeners();
-        if (_advancedSettingsButton != null)
-        {
-            _advancedSettingsButton.onClick.RemoveAllListeners();
-            _advancedSettingsButton.onClick.AddListener(ToggleAdvancedSettings);
-        }
-
         var utcs = BeginResultWait();
-
-        _confirmCreateButton.onClick.AddListener(() =>
-        {
-            CloseModalWithResultAsync(new CreateRoomResult
-            {
-                IsCanceled = false,
-                RoomName = _roomNameInputField.text,
-                MaxPlayers = GetMaxPlayersFromDropdown(_maxPlayersDropDown.value),
-                AdvancedSettings = new RoomAdvancedSettings
-                {
-                    Protocol = GetProtocolFromDropdown(_protocolDropdown != null ? _protocolDropdown.value : 0)
-                }
-            }).Forget();
-        });
-
-        _cancelDialogButton.onClick.AddListener(() =>
-        {
-            CloseModalWithResultAsync(new CreateRoomResult { IsCanceled = true }).Forget();
-        });
 
         await ShowModalAnimatedSafelyAsync();
 
@@ -271,8 +263,64 @@ public class CreateRoomDialogUI : LobbyModalDialogBase<CreateRoomResult>
         return await utcs.Task;
     }
 
+    private void BindButtonsIfNeeded()
+    {
+        if (_isButtonsBound) return;
+        _isButtonsBound = true;
+
+        if (_confirmCreateButton != null)
+        {
+            _confirmCreateButton.onClick.AddListener(HandleConfirmClicked);
+        }
+        if (_cancelDialogButton != null)
+        {
+            _cancelDialogButton.onClick.AddListener(HandleCancelClicked);
+        }
+        if (_advancedSettingsButton != null)
+        {
+            _advancedSettingsButton.onClick.AddListener(ToggleAdvancedSettings);
+        }
+    }
+
+    private void HandleConfirmClicked()
+    {
+        CloseModalWithResultAsync(new CreateRoomResult
+        {
+            IsCanceled = false,
+            RoomName = _roomNameInputField != null ? _roomNameInputField.text : string.Empty,
+            MaxPlayers = GetMaxPlayersFromDropdown(_maxPlayersDropDown != null ? _maxPlayersDropDown.value : 0),
+            GameModeId = GetGameModeIdFromDropdown(_gameModeDropdown != null ? _gameModeDropdown.value : 0),
+            AdvancedSettings = new RoomAdvancedSettings
+            {
+                Protocol = GetProtocolFromDropdown(_protocolDropdown != null ? _protocolDropdown.value : 0)
+            }
+        }).Forget();
+    }
+
+    private void HandleCancelClicked()
+    {
+        CloseModalWithResultAsync(new CreateRoomResult { IsCanceled = true }).Forget();
+    }
+
     protected override void OnDestroy()
     {
+        if (_isButtonsBound)
+        {
+            if (_confirmCreateButton != null)
+            {
+                _confirmCreateButton.onClick.RemoveListener(HandleConfirmClicked);
+            }
+            if (_cancelDialogButton != null)
+            {
+                _cancelDialogButton.onClick.RemoveListener(HandleCancelClicked);
+            }
+            if (_advancedSettingsButton != null)
+            {
+                _advancedSettingsButton.onClick.RemoveListener(ToggleAdvancedSettings);
+            }
+            _isButtonsBound = false;
+        }
+
         LobbyInputDeviceTracker.OnInputModeChanged -= HandleInputModeChanged;
         base.OnDestroy();
     }
@@ -304,8 +352,12 @@ public class CreateRoomDialogUI : LobbyModalDialogBase<CreateRoomResult>
 
     private void RebuildNavigation()
     {
+        bool modeVisible = _gameModeDropdown != null && _gameModeDropdown.gameObject.activeInHierarchy;
         bool protocolVisible = _advancedSettingsPanel != null && _advancedSettingsPanel.activeSelf && _protocolDropdown != null;
         Selectable bottomPrimary = _confirmCreateButton != null ? (Selectable)_confirmCreateButton : _cancelDialogButton;
+        Selectable afterMaxPlayers = modeVisible
+            ? (Selectable)_gameModeDropdown
+            : (_advancedSettingsButton != null ? (Selectable)_advancedSettingsButton : bottomPrimary);
         Selectable afterAdvanced = protocolVisible ? (Selectable)_protocolDropdown : bottomPrimary;
 
         if (_roomNameInputField != null)
@@ -313,7 +365,7 @@ public class CreateRoomDialogUI : LobbyModalDialogBase<CreateRoomResult>
             _roomNameInputField.navigation = new Navigation
             {
                 mode = Navigation.Mode.Explicit,
-                selectOnDown = _maxPlayersDropDown != null ? (Selectable)_maxPlayersDropDown : _advancedSettingsButton,
+                selectOnDown = _maxPlayersDropDown != null ? (Selectable)_maxPlayersDropDown : afterMaxPlayers,
                 selectOnUp = bottomPrimary
             };
         }
@@ -324,6 +376,16 @@ public class CreateRoomDialogUI : LobbyModalDialogBase<CreateRoomResult>
             {
                 mode = Navigation.Mode.Explicit,
                 selectOnUp = _roomNameInputField,
+                selectOnDown = afterMaxPlayers
+            };
+        }
+
+        if (modeVisible)
+        {
+            _gameModeDropdown.navigation = new Navigation
+            {
+                mode = Navigation.Mode.Explicit,
+                selectOnUp = _maxPlayersDropDown != null ? (Selectable)_maxPlayersDropDown : _roomNameInputField,
                 selectOnDown = _advancedSettingsButton != null ? (Selectable)_advancedSettingsButton : bottomPrimary
             };
         }
@@ -333,7 +395,9 @@ public class CreateRoomDialogUI : LobbyModalDialogBase<CreateRoomResult>
             _advancedSettingsButton.navigation = new Navigation
             {
                 mode = Navigation.Mode.Explicit,
-                selectOnUp = _maxPlayersDropDown != null ? (Selectable)_maxPlayersDropDown : _roomNameInputField,
+                selectOnUp = modeVisible
+                    ? (Selectable)_gameModeDropdown
+                    : (_maxPlayersDropDown != null ? (Selectable)_maxPlayersDropDown : _roomNameInputField),
                 selectOnDown = afterAdvanced
             };
         }
@@ -350,7 +414,9 @@ public class CreateRoomDialogUI : LobbyModalDialogBase<CreateRoomResult>
 
         Selectable aboveBottom = protocolVisible
             ? (Selectable)_protocolDropdown
-            : (_advancedSettingsButton != null ? (Selectable)_advancedSettingsButton : _maxPlayersDropDown);
+            : (_advancedSettingsButton != null
+                ? (Selectable)_advancedSettingsButton
+                : (modeVisible ? (Selectable)_gameModeDropdown : _maxPlayersDropDown));
 
         if (_confirmCreateButton != null)
         {
@@ -430,6 +496,8 @@ public class CreateRoomDialogUI : LobbyModalDialogBase<CreateRoomResult>
 
     private void SetMaxPlayersDropdownOptions()
     {
+        if (_maxPlayersDropDown == null) return;
+
         _maxPlayersDropDown.ClearOptions();
         var options = new List<string>(_maxPlayerOptions.Count);
         for (int i = 0; i < _maxPlayerOptions.Count; i++)
@@ -437,6 +505,20 @@ public class CreateRoomDialogUI : LobbyModalDialogBase<CreateRoomResult>
             options.Add(_maxPlayerOptions[i].ToString());
         }
         _maxPlayersDropDown.AddOptions(options);
+    }
+
+    private void SetGameModeDropdownOptions()
+    {
+        if (_gameModeDropdown == null) return;
+
+        var modes = GameModeCatalogSO.Instance.Modes;
+        _gameModeDropdown.ClearOptions();
+        var options = new List<string>(modes.Count);
+        for (int i = 0; i < modes.Count; i++)
+        {
+            options.Add(modes[i].DisplayName);
+        }
+        _gameModeDropdown.AddOptions(options);
     }
 
     private void SetProtocolDropdownOptions()
@@ -463,6 +545,12 @@ public class CreateRoomDialogUI : LobbyModalDialogBase<CreateRoomResult>
             return _maxPlayerOptions[0];
         }
         return _maxPlayerOptions[index];
+    }
+
+    private static string GetGameModeIdFromDropdown(int index)
+    {
+        var mode = GameModeCatalogSO.Instance.GetModeAt(index);
+        return mode != null ? mode.ModeId : GameModeCatalogSO.DefaultWaveModeId;
     }
 
     private static RelayProtocol GetProtocolFromDropdown(int index)

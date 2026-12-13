@@ -68,6 +68,22 @@ public class ShootShape : Unity.Netcode.NetworkBehaviour
 
 
     private bool IsLocalControl => IsOwner || !IsSpawned;
+    private bool _isHiddenByStatus = false;
+
+    public void SetHidden(bool hidden)
+    {
+        _isHiddenByStatus = hidden;
+        if (hidden)
+        {
+            if (_lenderer != null) _lenderer.enabled = false;
+            if (_meshRenderer != null) _meshRenderer.enabled = false;
+        }
+        else if (IsLocalControl)
+        {
+            if (_lenderer != null) _lenderer.enabled = true;
+            if (_meshRenderer != null) _meshRenderer.enabled = true;
+        }
+    }
 
     private void Awake()
     {
@@ -77,13 +93,20 @@ public class ShootShape : Unity.Netcode.NetworkBehaviour
     public override void OnNetworkSpawn()
     {
         base.OnNetworkSpawn();
-        bool show = IsLocalControl;
+        bool show = IsLocalControl && !_isHiddenByStatus;
         if (_lenderer != null) _lenderer.enabled = show;
         if (_meshRenderer != null) _meshRenderer.enabled = show;
     }
 
     private void Update()
     {
+        if (_isHiddenByStatus)
+        {
+            if (_lenderer != null && _lenderer.enabled) _lenderer.enabled = false;
+            if (_meshRenderer != null && _meshRenderer.enabled) _meshRenderer.enabled = false;
+            return;
+        }
+
         if (IsLocalControl)
         {
             if (_lenderer != null && !_lenderer.enabled) _lenderer.enabled = true;
@@ -107,9 +130,9 @@ public class ShootShape : Unity.Netcode.NetworkBehaviour
         //現在のチャージ時間を割って0,1で出力、補正値とする
         float t = Mathf.Clamp01(_playerShot.ChargeValue / 2f);
         //射程距離を代入
-        float radius = Mathf.Lerp(_shootRange.MinRange, _shootRange.MaxRange, t);
+        float radius = Mathf.Lerp(_shootRange.EffectiveMinRange, _shootRange.EffectiveMaxRange, t);
         //現在の最大角度を代入
-        float maxAngle = Mathf.Lerp(_shootRange.MaxAngle, _shootRange.MinAngle, t);
+        float maxAngle = Mathf.Lerp(_shootRange.EffectiveMaxAngle, _shootRange.EffectiveMinAngle, t);
         //最大チャージではないかのフラグ
         bool isNotMaxCharge = (_playerShot.ChargeValue<  2);
         if (isNotMaxCharge)
@@ -185,6 +208,8 @@ public class ShootShape : Unity.Netcode.NetworkBehaviour
 
     public void UltShape(Vector3 direction)
     {
+        if (_isHiddenByStatus) return;
+
         if (IsLocalControl)
         {
             //プレイヤーの向いてる方に回転

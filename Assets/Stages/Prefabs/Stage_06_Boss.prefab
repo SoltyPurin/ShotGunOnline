@@ -1332,7 +1332,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d5a57f767e5e46a458fc5d3c628d0cbb, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Unity.Netcode.Runtime::Unity.Netcode.NetworkObject
-  GlobalObjectIdHash: 3368276491
+  GlobalObjectIdHash: 163515157
   InScenePlacedSourceGlobalObjectIdHash: 0
   DeferredDespawnTick: 0
   Ownership: 1
@@ -1473,7 +1473,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 36b18f95ad80cc24eb361c444aa8ce50, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Wave
-  _waveType: 1
+  _difficulty: 1
+  _objList:
+  - _generateFrame: 0
+    _waveObj: {fileID: 3612266106911962521}
   _gimmickList:
   - _generateFrame: 0
     _waveGimmick: {fileID: 8566855164004387741}
@@ -1483,10 +1486,7 @@ MonoBehaviour:
     _waveGimmick: {fileID: 4478374512961365791}
   - _generateFrame: 0
     _waveGimmick: {fileID: 749236806544194076}
-  _objList:
-  - _generateFrame: 0
-    _waveObj: {fileID: 3612266106911962521}
-  _difficulty: 1
+  _waveType: 1
   _autoTransition: 1
   _waveStartText: Boss Wave
 --- !u!114 &4853778189882750017
@@ -15593,6 +15593,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   ShowTopMostFoldoutHeaderGroup: 1
+  _enemyType: 0
   _modifyValue: 0.75
   _damageMultiplier: 500
   _minDamage: 200
@@ -20768,9 +20769,17 @@ PrefabInstance:
       propertyPath: GlobalObjectIdHash
       value: 4178107803
       objectReference: {fileID: 0}
+    - target: {fileID: 461261525423032540, guid: 6bc8566d1e98aa0478eb9bb9a57089d5, type: 3}
+      propertyPath: GlobalObjectIdHash
+      value: 23506809
+      objectReference: {fileID: 0}
     - target: {fileID: 2015727099508415924, guid: 6bc8566d1e98aa0478eb9bb9a57089d5, type: 3}
       propertyPath: m_Name
       value: P1S1FloorParent
+      objectReference: {fileID: 0}
+    - target: {fileID: 5575877329377420705, guid: 6bc8566d1e98aa0478eb9bb9a57089d5, type: 3}
+      propertyPath: GlobalObjectIdHash
+      value: 3380712971
       objectReference: {fileID: 0}
     - target: {fileID: 6688693206633563270, guid: 6bc8566d1e98aa0478eb9bb9a57089d5, type: 3}
       propertyPath: m_LocalPosition.x

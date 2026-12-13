@@ -9,6 +9,7 @@ public class BombTakeDamage : EnemyTakeDamage
     private BombProtocol _bombProtocol = default;
 
     private bool _hasExploted = false;
+    private bool _survivalKillRecorded = false;
 
     public override void Start()
     {
@@ -20,20 +21,32 @@ public class BombTakeDamage : EnemyTakeDamage
         }
     }
 
+    private void RecordSurvivalKillOnce()
+    {
+        if (!HasServerAuthority || _survivalKillRecorded || SurvivalModeManager.Instance == null) return;
+        _survivalKillRecorded = true;
+        GameObject attacker = _lastAttackerPlayer != null ? _lastAttackerPlayer : GetTargetPlayer();
+        Vector3 safeDropPos = GetSafeExpDropPositionServer();
+        SurvivalModeManager.Instance.RecordPlayerKillServer(attacker, gameObject, safeDropPos, EnemyType.Normal);
+        SurvivalModeManager.Instance.SpawnExpSoulServer(safeDropPos, EnemyType.Normal);
+    }
+
     /// <summary>
     /// 爆発のダメージ設定
     /// </summary>
     /// <param name="chargeTime">チャージ時間</param>
     public override void SetExplosionDamgage(float chargeTime)
     {
-        if (!IsServer || _hasExploted) return;
+        if (!HasServerAuthority || _hasExploted) return;
         float damage = chargeTime * _explosionMultiplier;
-        _enemyHP.Value = (_enemyHP.Value - (int)damage);
-        if (_hpUI != null) _hpUI.UpdateHP(_enemyHP.Value);
-        if (_enemyHP.Value <= 0)
+        float nextHp = CurrentHpValue - (int)damage;
+        SetCurrentHpServer(nextHp);
+        if (_hpUI != null) _hpUI.UpdateHP(nextHp);
+        if (nextHp <= 0)
         {
             _isDead = true;
             _hasExploted = true;
+            RecordSurvivalKillOnce();
             if (_bombProtocol != null)
             {
                 _bombProtocol.BombCircleCheck();
@@ -49,10 +62,11 @@ public class BombTakeDamage : EnemyTakeDamage
     /// <returns></returns>
     public override IEnumerator DeathProtocol(float chargeTime)
     {
-        if (!IsServer) yield break;
+        if (!HasServerAuthority) yield break;
         if (!gameObject.scene.isLoaded) yield break;
 
         _isDead = true;
+        RecordSurvivalKillOnce();
         float timeLeftUntilDeath = chargeTime / _deathTimeMultiplier;
 
         GameObject counterObj = GameObject.FindWithTag(COMBOCOUNTER_TAGNAME);
@@ -65,7 +79,14 @@ public class BombTakeDamage : EnemyTakeDamage
             }
         }
 
-        PlayDeathEffectsClientRpc(_shouldDropCoin);
+        if (IsLightweightMode)
+        {
+            PlayDeathEffectsLocal(_shouldDropCoin);
+        }
+        else
+        {
+            PlayDeathEffectsClientRpc(_shouldDropCoin);
+        }
 
         yield return new WaitForSeconds(timeLeftUntilDeath);
 
@@ -90,9 +111,14 @@ public class BombTakeDamage : EnemyTakeDamage
     /// </summary>
     public void NormalDeath()
     {
-        if (!IsServer) return;
+        if (!HasServerAuthority) return;
 
-        if (NetworkObject != null && NetworkObject.IsSpawned)
+        if (IsLightweightMode)
+        {
+            EnemySyncManager.ReportEnemyDeathServer(LightweightHandle, playMoneySound: false, isRoadKill: false, isFall: false, isBombExplosion: true);
+            Destroy(this.gameObject);
+        }
+        else if (NetworkObject != null && NetworkObject.IsSpawned)
         {
             NetworkObject.Despawn(true);
         }

@@ -8,9 +8,7 @@ using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 /// <summary>
-/// ロビー画面全体の画面状態遷移とルームセッション操作ユースケースを統合調整するプレゼンター／コーディネータークラス (SRP / DIP)。
-/// HUDボタン構築・表示更新は LobbyHudPresenter へ、デバイス別テキスト入力は LobbyTextInputPrompt へ、
-/// 入力判定は LobbyUIInputHelper へそれぞれ委譲し、async void を排除して安全な UniTask フローで統一しています。
+/// ロビー画面の画面状態遷移とルームセッション操作を統括する。
 /// </summary>
 public class LobbyUIManager : MonoBehaviour
 {
@@ -27,6 +25,8 @@ public class LobbyUIManager : MonoBehaviour
     [SerializeField] private bool _startWithMenuOpen;
     [Tooltip("ハンバーガーメニュー（設定時はOption/Tab/Escでこちらを開き、そこから各機能へ遷移）")]
     [SerializeField] private LobbyHamburgerMenuUI _hamburgerMenuUI;
+    [Tooltip("メニュー非表示時に画面右上へ表示する簡易パーティHUD")]
+    [SerializeField] private LobbyPartyHudUI _partyHudUI;
     [Tooltip("画面左上のメニュー開閉ボタン（未設定時は自動生成）")]
     [SerializeField] private Button _menuToggleButton;
     [SerializeField] private Text _menuToggleButtonText;
@@ -41,7 +41,10 @@ public class LobbyUIManager : MonoBehaviour
     [SerializeField] private LobbyVirtualKeyboardUI _virtualKeyboardPrefab;
     [SerializeField] private LobbyTextInputDialogUI _textInputDialogPrefab;
 
+    private const string DirectEndpointPrefKey = "ShotGunOnline_DirectEndpoint";
+
     private ILobbySessionService _sessionService;
+    private IDirectConnectionService _directConnectionService;
     private MultiplayerSessionManager _sessionManager;
     private LobbyHudPresenter _hudPresenter;
 
@@ -51,13 +54,14 @@ public class LobbyUIManager : MonoBehaviour
     private bool _hasRefreshedOnce;
     private bool _isBusyOperation;
     private bool _isUpdatingReady;
+    private bool _isUpdatingGameMode;
     private bool _isEditingPlayerName;
     private bool _isStartingGame;
 
     public bool IsMenuOpen => _isMenuOpen || _isHamburgerOpen;
 
     /// <summary>
-    /// 外部またはテストコードから ILobbySessionService を注入するためのエントリポイント (DIP)
+    /// 外部から ILobbySessionService を注入する
     /// </summary>
     public void InjectSessionService(ILobbySessionService sessionService)
     {
@@ -72,16 +76,26 @@ public class LobbyUIManager : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// 外部から IDirectConnectionService を注入する
+    /// </summary>
+    public void InjectDirectConnectionService(IDirectConnectionService directConnectionService)
+    {
+        _directConnectionService = directConnectionService;
+    }
+
     private void Start()
     {
         _sessionManager = MultiplayerSessionManager.Instance;
         _sessionService ??= _sessionManager;
+        _directConnectionService ??= _sessionManager;
 
         if (_discoverUI != null)
         {
             _discoverUI.OnRefreshRequested += HandleRefreshRoomListRequested;
             _discoverUI.OnCreateRoomRequested += HandleOpenCreateRoomDialogRequested;
-            _discoverUI.OnBackRequested += HandleDiscoverBackRequested;
+            _discoverUI.OnDirectConnectRequested += HandleDirectConnectRequested;
+            _discoverUI.OnBackRequested += HandleMenuBackRequested;
             _discoverUI.OnJoinRoomRequested += HandleJoinRoomRequested;
         }
 
@@ -90,10 +104,12 @@ public class LobbyUIManager : MonoBehaviour
             _roomUI.OnLeaveRequested += HandleLeaveRoomRequested;
             _roomUI.OnReadyToggleRequested += HandleToggleReadyRequested;
             _roomUI.OnStartGameRequested += StartGame;
+            _roomUI.OnGameModeChangeRequested += HandleGameModeChangeRequested;
         }
 
         if (_sessionService != null)
         {
+            _sessionService.OnSessionChanged -= UpdateRoomUI;
             _sessionService.OnSessionChanged += UpdateRoomUI;
         }
         if (_sessionManager != null)
@@ -104,16 +120,23 @@ public class LobbyUIManager : MonoBehaviour
         LobbyViewBase.OnActiveViewStackChanged += RefreshHudVisuals;
         PlayerProfileStore.OnProfileChanged += HandlePlayerProfileChanged;
         PlayerSkinSync.OnLocalPlayerSkinChanged += HandleLocalPlayerSkinChanged;
+        DirectLobbyReadySync.OnReadyStateChanged += HandleDirectReadyStateChanged;
 
         if (_createRoomDialogUI != null) _createRoomDialogUI.gameObject.SetActive(false);
         if (_confirmDialogUI != null) _confirmDialogUI.gameObject.SetActive(false);
 
         ResolveAndBindHamburgerMenu();
 
+        if (_partyHudUI == null)
+        {
+            _partyHudUI = FindAnyObjectByType<LobbyPartyHudUI>(FindObjectsInactive.Include);
+        }
+
         _hudPresenter = new LobbyHudPresenter(
             transform,
             _roomUI != null ? _roomUI.transform : null,
             _hamburgerMenuUI,
+            _partyHudUI,
             _menuToggleButton,
             _menuToggleButtonText,
             _menuToggleHamburgerIcon,
@@ -129,7 +152,15 @@ public class LobbyUIManager : MonoBehaviour
 
         _isMenuOpen = _startWithMenuOpen;
         _isHamburgerOpen = false;
-        TransitionTo(LobbyUIState.Discover, immediate: true);
+        if (DirectLobbyReadySync.IsDirectReadyActive)
+        {
+            TransitionTo(LobbyUIState.InRoom, immediate: true);
+            UpdateRoomUI();
+        }
+        else
+        {
+            TransitionTo(LobbyUIState.Discover, immediate: true);
+        }
     }
 
     private void OnDestroy()
@@ -149,7 +180,8 @@ public class LobbyUIManager : MonoBehaviour
         {
             _discoverUI.OnRefreshRequested -= HandleRefreshRoomListRequested;
             _discoverUI.OnCreateRoomRequested -= HandleOpenCreateRoomDialogRequested;
-            _discoverUI.OnBackRequested -= HandleDiscoverBackRequested;
+            _discoverUI.OnDirectConnectRequested -= HandleDirectConnectRequested;
+            _discoverUI.OnBackRequested -= HandleMenuBackRequested;
             _discoverUI.OnJoinRoomRequested -= HandleJoinRoomRequested;
         }
 
@@ -158,6 +190,7 @@ public class LobbyUIManager : MonoBehaviour
             _roomUI.OnLeaveRequested -= HandleLeaveRoomRequested;
             _roomUI.OnReadyToggleRequested -= HandleToggleReadyRequested;
             _roomUI.OnStartGameRequested -= StartGame;
+            _roomUI.OnGameModeChangeRequested -= HandleGameModeChangeRequested;
         }
 
         if (_sessionService != null)
@@ -172,6 +205,7 @@ public class LobbyUIManager : MonoBehaviour
         LobbyViewBase.OnActiveViewStackChanged -= RefreshHudVisuals;
         PlayerProfileStore.OnProfileChanged -= HandlePlayerProfileChanged;
         PlayerSkinSync.OnLocalPlayerSkinChanged -= HandleLocalPlayerSkinChanged;
+        DirectLobbyReadySync.OnReadyStateChanged -= HandleDirectReadyStateChanged;
     }
 
     private void Update()
@@ -186,7 +220,36 @@ public class LobbyUIManager : MonoBehaviour
             Debug.LogWarning($"[LobbyUIManager] メニュー開閉がブロックされました: state={_currentState}");
         }
 
+        HandleQuickReadyToggleInput();
         HandleControllerMenuInput();
+    }
+
+    private void HandleQuickReadyToggleInput()
+    {
+        if (!CanToggleMenu() || _isMenuOpen || _isHamburgerOpen || LobbyViewBase.IsModalOpen) return;
+
+        // Dedicated Server 直接接続時の待機中は、同じクイック準備完了キーでサーバーへ Ready トグルを送信
+        if (DirectLobbyReadySync.IsDirectReadyActive)
+        {
+            if (_isBusyOperation || _isStartingGame) return;
+            if (!LobbyUIInputHelper.WasQuickReadyTogglePressedThisFrame()) return;
+
+            UISound.Play(DirectLobbyReadySync.IsLocalReady ? UISoundType.Cancel : UISoundType.Enter);
+            DirectLobbyReadySync.ToggleLocalReadyClient();
+            return;
+        }
+
+        if (_currentState != LobbyUIState.InRoom) return;
+
+        var session = _sessionService?.CurrentSession;
+        if (session == null || session.IsHost || session.CurrentPlayer == null) return;
+        if (_isUpdatingReady || _isBusyOperation || _isStartingGame) return;
+
+        if (!LobbyUIInputHelper.WasQuickReadyTogglePressedThisFrame()) return;
+
+        bool currentReady = SessionPlayerPropertyHelper.IsPlayerReady(session.CurrentPlayer);
+        UISound.Play(currentReady ? UISoundType.Cancel : UISoundType.Enter);
+        HandleToggleReadyRequested();
     }
 
     private void HandleControllerMenuInput()
@@ -216,7 +279,7 @@ public class LobbyUIManager : MonoBehaviour
         {
             if (gamepad.buttonEast.wasPressedThisFrame)
             {
-                HandleDiscoverBackRequested();
+                HandleMenuBackRequested();
                 return;
             }
 
@@ -235,7 +298,9 @@ public class LobbyUIManager : MonoBehaviour
                     HandleRefreshRoomListRequested();
                     return;
                 }
-                if (_currentState == LobbyUIState.InRoom && _sessionService?.CurrentSession != null && !_sessionService.CurrentSession.IsHost)
+                if (_currentState == LobbyUIState.InRoom &&
+                    ((_sessionService?.CurrentSession != null && !_sessionService.CurrentSession.IsHost) ||
+                     DirectLobbyReadySync.IsDirectReadyActive))
                 {
                     UISound.Play(UISoundType.Enter);
                     HandleToggleReadyRequested();
@@ -316,7 +381,7 @@ public class LobbyUIManager : MonoBehaviour
         ApplyVisibility(immediate: false);
     }
 
-    private void HandleDiscoverBackRequested()
+    private void HandleMenuBackRequested()
     {
         if (!CanToggleMenu()) return;
         if (_hamburgerMenuUI != null)
@@ -396,8 +461,17 @@ public class LobbyUIManager : MonoBehaviour
             _loadingOverlay.SetLoadingState(isConnecting, isConnecting ? "通信中..." : null, immediate);
         }
 
-        LobbyMovement.IsInputBlocked = isConnecting || _isMenuOpen || _isHamburgerOpen;
+        SyncMovementInputBlock();
         RefreshHudVisuals();
+    }
+
+    private void SyncMovementInputBlock()
+    {
+        LobbyMovement.IsInputBlocked =
+            _currentState == LobbyUIState.Connecting ||
+            _isMenuOpen ||
+            _isHamburgerOpen ||
+            _isEditingPlayerName;
     }
 
     private void UpdateViewVisibilityAnimated(LobbyViewBase view, bool targetVisible)
@@ -406,11 +480,7 @@ public class LobbyUIManager : MonoBehaviour
 
         if (targetVisible)
         {
-            if (view == _discoverUI)
-            {
-                _discoverUI.SetMenuRootActive(true);
-            }
-            if (!view.IsVisible || !view.gameObject.activeSelf)
+            if (!view.IsVisible || !view.gameObject.activeInHierarchy)
             {
                 view.ShowAsync().Forget();
             }
@@ -536,7 +606,7 @@ public class LobbyUIManager : MonoBehaviour
         if (!CanOpenPlayerNameEditor()) return;
 
         _isEditingPlayerName = true;
-        LobbyMovement.IsInputBlocked = true;
+        SyncMovementInputBlock();
         RefreshHudVisuals();
 
         try
@@ -571,7 +641,7 @@ public class LobbyUIManager : MonoBehaviour
             _isEditingPlayerName = false;
             if (this != null)
             {
-                LobbyMovement.IsInputBlocked = _currentState == LobbyUIState.Connecting || _isMenuOpen || _isHamburgerOpen;
+                SyncMovementInputBlock();
                 RefreshHudVisuals();
                 if (_isHamburgerOpen)
                 {
@@ -623,7 +693,7 @@ public class LobbyUIManager : MonoBehaviour
 
     #endregion
 
-    #region セッション操作ユースケース（async void 排除・共通排他制御）
+    #region セッション操作ユースケース
 
     private async UniTaskVoid RunBusyOperationAsync(Func<UniTask> operation)
     {
@@ -651,8 +721,130 @@ public class LobbyUIManager : MonoBehaviour
         if (sessionInfo == null) return;
         RunBusyOperationAsync(() => JoinRoomCoreAsync(sessionInfo)).Forget();
     }
+
+    private void HandleDirectConnectRequested()
+    {
+        if (!CanStartLobbyOperation()) return;
+        OpenDirectConnectDialogAsync().Forget();
+    }
+
+    private async UniTaskVoid OpenDirectConnectDialogAsync()
+    {
+        if (_directConnectionService == null)
+        {
+            _directConnectionService = _sessionManager != null ? _sessionManager : MultiplayerSessionManager.Instance;
+        }
+        if (_directConnectionService == null) return;
+
+        string lastEndpoint = PlayerPrefs.GetString(DirectEndpointPrefKey, $"{DirectConnectionHandler.DefaultConnectAddress}:{DirectConnectionHandler.DefaultPort}");
+
+        try
+        {
+            Canvas parentCanvas = GetComponentInParent<Canvas>();
+            LobbyVirtualKeyboardUI vkPrefab = _virtualKeyboardPrefab != null
+                ? _virtualKeyboardPrefab
+                : (_createRoomDialogUI != null ? _createRoomDialogUI.VirtualKeyboardPrefab : null);
+
+            var (confirmed, inputText) = await LobbyTextInputPrompt.OpenAsync(
+                parentCanvas,
+                initialText: lastEndpoint,
+                title: "接続先 IP:Port を入力（WSは ws://IP:Port）",
+                maxLength: 64,
+                virtualKeyboardPrefab: vkPrefab,
+                textInputDialogPrefab: _textInputDialogPrefab,
+                showPresetsOnVirtualKeyboard: false);
+
+            if (this == null || !confirmed) return;
+
+            if (!DirectConnectionHandler.TryParseEndpoint(inputText, out string address, out ushort port, out bool useWebSockets))
+            {
+                if (_confirmDialogUI != null)
+                {
+                    await _confirmDialogUI.ShowAsync("IPアドレスの形式が正しくありません。\n例: 127.0.0.1:7777 / ws://127.0.0.1:7777", showNoButton: false, yesButtonText: "OK");
+                }
+                return;
+            }
+
+            string savedEndpoint = useWebSockets ? $"ws://{address}:{port}" : $"{address}:{port}";
+            PlayerPrefs.SetString(DirectEndpointPrefKey, savedEndpoint);
+            PlayerPrefs.Save();
+
+            RunBusyOperationAsync(() => DirectConnectCoreAsync(address, port, useWebSockets)).Forget();
+        }
+        catch (OperationCanceledException)
+        {
+            // ダイアログ破棄等によるキャンセル時は静かに終了
+        }
+    }
+
+    private async UniTask DirectConnectCoreAsync(string address, ushort port, bool useWebSockets)
+    {
+        if (_directConnectionService == null) return;
+
+        string protoLabel = useWebSockets ? "WS/TCP" : "UDP";
+        _loadingOverlay?.SetLoadingState(true, $"直接接続中 ({protoLabel})...\n{address}:{port}");
+        bool success = false;
+        try
+        {
+            success = await _directConnectionService.StartDirectClientAsync(address, port, useWebSockets);
+        }
+        finally
+        {
+            if (this != null)
+            {
+                _loadingOverlay?.SetLoadingState(false);
+            }
+        }
+
+        if (this == null) return;
+
+        if (success)
+        {
+            CloseAllLobbyMenusForDirectPlay();
+        }
+        else if (_confirmDialogUI != null)
+        {
+            await _confirmDialogUI.ShowAsync($"サーバー ({address}:{port}) へ接続できませんでした。\nIPアドレス・ポート・サーバー起動状態を確認してください。", showNoButton: false, yesButtonText: "OK");
+        }
+    }
+
+    private void CloseAllLobbyMenusForDirectPlay()
+    {
+        _isMenuOpen = false;
+        _isHamburgerOpen = false;
+        if (DirectLobbyReadySync.IsDirectReadyActive)
+        {
+            TransitionTo(LobbyUIState.InRoom, immediate: true);
+            UpdateRoomUI();
+            return;
+        }
+        if (_discoverUI != null) _discoverUI.SetVisible(false);
+        if (_roomUI != null) _roomUI.SetVisibleInstant(false);
+        SyncMovementInputBlock();
+        RefreshHudVisuals();
+    }
+
+    private void HandleDirectReadyStateChanged()
+    {
+        if (this == null) return;
+
+        if (DirectLobbyReadySync.IsDirectReadyActive)
+        {
+            if (_currentState != LobbyUIState.InRoom && _currentState != LobbyUIState.Connecting)
+            {
+                TransitionTo(LobbyUIState.InRoom, immediate: !_isMenuOpen);
+            }
+            UpdateRoomUI();
+        }
+        else if (_currentState == LobbyUIState.InRoom && _sessionService?.CurrentSession == null)
+        {
+            TransitionTo(LobbyUIState.Discover, immediate: !_isMenuOpen);
+            RefreshHudVisuals();
+        }
+    }
     private void HandleLeaveRoomRequested() => RunBusyOperationAsync(LeaveRoomCoreAsync).Forget();
     private void HandleToggleReadyRequested() => ToggleReadyStateAsync().Forget();
+    private void HandleGameModeChangeRequested(string gameModeId) => ChangeGameModeAsync(gameModeId).Forget();
 
     private async UniTask RefreshRoomListCoreAsync()
     {
@@ -713,37 +905,10 @@ public class LobbyUIManager : MonoBehaviour
             }
         }
 
-        TransitionTo(LobbyUIState.Connecting);
-        try
-        {
-            bool success = await _sessionService.CreateRoomSessionAsync(
-                result.RoomName,
-                result.MaxPlayers,
-                result.Protocol);
-            if (this == null) return;
-
-            if (success)
-            {
-                TransitionTo(LobbyUIState.InRoom);
-                UpdateRoomUI();
-            }
-            else
-            {
-                TransitionTo(LobbyUIState.Discover);
-                if (_confirmDialogUI != null)
-                {
-                    await _confirmDialogUI.ShowAsync("ルームの作成に失敗しました。");
-                }
-            }
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            Debug.LogError($"[LobbyUIManager] ルーム作成中にエラーが発生しました: {ex.Message}");
-            if (this != null)
-            {
-                TransitionTo(LobbyUIState.Discover);
-            }
-        }
+        await ExecuteSessionConnectionAsync(
+            () => _sessionService.CreateRoomSessionAsync(result.RoomName, result.MaxPlayers, result.Protocol, result.GameModeId),
+            failureDialogMessage: "ルームの作成に失敗しました。",
+            errorLogPrefix: "ルーム作成中");
     }
 
     private async UniTask JoinRoomCoreAsync(ISessionInfo sessionInfo)
@@ -762,10 +927,21 @@ public class LobbyUIManager : MonoBehaviour
             }
         }
 
+        await ExecuteSessionConnectionAsync(
+            () => _sessionService.JoinRoomSessionAsync(sessionInfo),
+            failureDialogMessage: "ルームへの参加に失敗しました。",
+            errorLogPrefix: "ルーム参加中");
+    }
+
+    private async UniTask ExecuteSessionConnectionAsync(
+        Func<UniTask<bool>> connectAction,
+        string failureDialogMessage,
+        string errorLogPrefix)
+    {
         TransitionTo(LobbyUIState.Connecting);
         try
         {
-            bool success = await _sessionService.JoinRoomSessionAsync(sessionInfo);
+            bool success = await connectAction();
             if (this == null) return;
 
             if (success)
@@ -778,13 +954,13 @@ public class LobbyUIManager : MonoBehaviour
                 TransitionTo(LobbyUIState.Discover);
                 if (_confirmDialogUI != null)
                 {
-                    await _confirmDialogUI.ShowAsync("ルームへの参加に失敗しました。");
+                    await _confirmDialogUI.ShowAsync(failureDialogMessage);
                 }
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            Debug.LogError($"[LobbyUIManager] ルーム参加中にエラーが発生しました: {ex.Message}");
+            Debug.LogError($"[LobbyUIManager] {errorLogPrefix}にエラーが発生しました: {ex.Message}");
             if (this != null)
             {
                 TransitionTo(LobbyUIState.Discover);
@@ -794,11 +970,13 @@ public class LobbyUIManager : MonoBehaviour
 
     private async UniTask LeaveRoomCoreAsync()
     {
-        if (_sessionService == null) return;
+        bool isDirectRoom = _sessionService?.CurrentSession == null && DirectLobbyReadySync.IsDirectReadyActive;
+        if (!isDirectRoom && _sessionService == null) return;
 
         if (_confirmDialogUI != null)
         {
-            bool confirmed = await _confirmDialogUI.ShowAsync("退出しますか？");
+            string confirmMsg = isDirectRoom ? "サーバーから退出しますか？" : "退出しますか？";
+            bool confirmed = await _confirmDialogUI.ShowAsync(confirmMsg);
             if (this == null) return;
 
             if (!confirmed)
@@ -806,6 +984,26 @@ public class LobbyUIManager : MonoBehaviour
                 FocusCurrentViewDefaultElementDelayed().Forget();
                 return;
             }
+        }
+
+        if (isDirectRoom)
+        {
+            TransitionTo(LobbyUIState.Connecting);
+            try
+            {
+                if (_sessionManager != null)
+                {
+                    await _sessionManager.DisconnectAndCleanupAsync();
+                }
+            }
+            finally
+            {
+                if (this != null)
+                {
+                    TransitionTo(LobbyUIState.Discover);
+                }
+            }
+            return;
         }
 
         bool leftSuccessfully = false;
@@ -835,9 +1033,22 @@ public class LobbyUIManager : MonoBehaviour
 
     private void UpdateRoomUI()
     {
-        if (_currentState == LobbyUIState.InRoom && _sessionService?.CurrentSession != null)
+        if (_currentState == LobbyUIState.InRoom)
         {
-            _roomUI?.Refresh(_sessionService.CurrentSession);
+            if (_sessionService?.CurrentSession != null)
+            {
+                _roomUI?.Refresh(_sessionService.CurrentSession);
+            }
+            else if (DirectLobbyReadySync.IsDirectReadyActive)
+            {
+                _roomUI?.RefreshDirect(
+                    DirectLobbyReadySync.RoomName,
+                    DirectLobbyReadySync.MaxPlayers,
+                    DirectLobbyReadySync.GameModeId,
+                    DirectLobbyReadySync.Members,
+                    DirectLobbyReadySync.IsLocalReady,
+                    DirectLobbyReadySync.CountdownSeconds);
+            }
         }
         RefreshHudVisuals();
     }
@@ -847,6 +1058,11 @@ public class LobbyUIManager : MonoBehaviour
         if (_isUpdatingReady || _isBusyOperation || _isStartingGame) return;
 
         var session = _sessionService?.CurrentSession;
+        if (session == null && DirectLobbyReadySync.IsDirectReadyActive)
+        {
+            DirectLobbyReadySync.ToggleLocalReadyClient();
+            return;
+        }
         if (session?.CurrentPlayer == null) return;
 
         _isUpdatingReady = true;
@@ -861,21 +1077,63 @@ public class LobbyUIManager : MonoBehaviour
         }
     }
 
+    private async UniTaskVoid ChangeGameModeAsync(string gameModeId)
+    {
+        if (_isUpdatingGameMode || _isBusyOperation || _isStartingGame) return;
+
+        var session = _sessionService?.CurrentSession;
+        if (session == null || !session.IsHost) return;
+
+        _isUpdatingGameMode = true;
+        try
+        {
+            await _sessionService.UpdateSessionGameModeAsync(gameModeId);
+        }
+        finally
+        {
+            _isUpdatingGameMode = false;
+        }
+    }
+
     private void StartGame()
     {
         if (_isStartingGame) return;
+        if (_sessionManager == null)
+        {
+            Debug.LogError("[LobbyUIManager] MultiplayerSessionManager が見つからないためゲームを開始できません。");
+            return;
+        }
+
         _isStartingGame = true;
         StartGameAsync().Forget();
     }
 
     private async UniTaskVoid StartGameAsync()
     {
-        // EventSystem のクリックイベントループを抜けてからシーン遷移を開始する
-        await UniTask.Yield(PlayerLoopTiming.Update);
-        if (this == null) return;
+        try
+        {
+            // EventSystem のクリックイベントループを抜けてからシーン遷移を開始する
+            await UniTask.Yield(PlayerLoopTiming.Update);
+            if (this == null) return;
 
-        TransitionTo(LobbyUIState.Connecting, immediate: true);
-        _sessionManager?.StartMultiplayGame();
+            if (_sessionManager == null)
+            {
+                _isStartingGame = false;
+                return;
+            }
+
+            TransitionTo(LobbyUIState.Connecting, immediate: true);
+            _sessionManager.StartMultiplayGame();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Debug.LogError($"[LobbyUIManager] ゲーム開始処理でエラーが発生しました: {ex.Message}");
+            _isStartingGame = false;
+            if (this != null)
+            {
+                TransitionTo(LobbyUIState.InRoom);
+            }
+        }
     }
 
     private void ShowGameStarting() => ShowGameStartingAsync().Forget();

@@ -7,18 +7,18 @@ public class BossCharacterSpawn : MiddleBossCharacterSpawner
     [System.Serializable]
     public struct BossEnhancedValues
     {
-        //NavMesh2DAgent‚É“n‚·
-        [Tooltip("‘‚â‚·‘¬“x")]
+        //NavMesh2DAgentã«æ¸¡ã™
+        [Tooltip("å¢—ã‚„ã™é€Ÿåº¦")]
         public float speed;
-        //BossStateManagement‚É“n‚·
-        [Tooltip("Œ¸‚ç‚·ŒãŒ„")]
+        //BossStateManagementã«æ¸¡ã™
+        [Tooltip("æ¸›ã‚‰ã™å¾Œéš™")]
         public float decInterval;
-        //BossHP‚É“n‚·
-        [Tooltip("‘‚â‚·‘Ì—Í")]
+        //BossHPã«æ¸¡ã™
+        [Tooltip("å¢—ã‚„ã™ä½“åŠ›")]
         public int addHP;
     }
 
-    [SerializeField,Header("ƒ{ƒX‚Ì‹­‰»’l(oŒ»‚·‚é‚½‚Ñ‚Éã‚©‚ç‘«‚³‚ê‚Ä‚¢‚«‚Ü‚·)")]
+    [SerializeField,Header("ãƒœã‚¹ã®å¼·åŒ–å€¤(å‡ºç¾ã™ã‚‹ãŸã³ã«ä¸Šã‹ã‚‰è¶³ã•ã‚Œã¦ã„ãã¾ã™)")]
     private List<BossEnhancedValues> _bossEnhancedValue = new List<BossEnhancedValues>();
 
     private int _currentSpawnCount = 0;
@@ -32,47 +32,54 @@ public class BossCharacterSpawn : MiddleBossCharacterSpawner
             return;
         }
         base.SpawnBoss();
-        _currentSpawnCount = Mathf.Clamp(_currentSpawnCount, 0, _bossEnhancedValue.Count-1);
-        BossEnhance();
-        ZakoSpawnStop();
+        if (_bossEnhancedValue != null && _bossEnhancedValue.Count > 0)
+        {
+            _currentSpawnCount = Mathf.Clamp(_currentSpawnCount, 0, _bossEnhancedValue.Count - 1);
+        }
+        bool subscribedBossDeath = BossEnhance();
+
+        bool shouldPauseMobs = SurvivalModeManager.Instance == null ||
+                               SurvivalModeManager.Instance.WaveConfig == null ||
+                               SurvivalModeManager.Instance.WaveConfig.PauseMobSpawnDuringBoss;
+        if (shouldPauseMobs && subscribedBossDeath)
+        {
+            ZakoSpawnStop();
+        }
         _currentSpawnCount++;
     }
 
     private void ZakoSpawnStop()
     {
-        _summoners = FindObjectsByType<ZombiModeSummonEnemy>();
-
-        foreach (ZombiModeSummonEnemy summonEnemy in _summoners)
-        {
-            // ÀÛ‚Éƒlƒbƒgƒ[ƒNƒXƒ|[ƒ“‚³‚ê‚Ä‚¢‚éƒXƒ|ƒi[‚¾‚¯‚ğ’â~
-            if (summonEnemy.IsSpawned && summonEnemy.IsServer)
-            {
-                summonEnemy.SpawnStop();
-            }
-        }
-
+        ZombiModeSummonEnemy.StopAllActiveSpawners();
     }
 
-    private void BossEnhance()
+    private bool BossEnhance()
     {
-        Debug.Log("ƒ{ƒX‹­‰»");
+        if (_spawnBoss == null) return false;
+        Debug.Log("ãƒœã‚¹å¼·åŒ–");
         NavMesh2DAgent nav = _spawnBoss.GetComponent<NavMesh2DAgent>();
         BossStateManagement bossState = _spawnBoss.GetComponent<BossStateManagement>();
         BossHP bossHP = _spawnBoss.GetComponent<BossHP>();
-        if(nav != null)
+        bool hasEnhanceEntry = _bossEnhancedValue != null && _currentSpawnCount >= 0 && _currentSpawnCount < _bossEnhancedValue.Count;
+
+        if (nav != null && hasEnhanceEntry)
         {
             nav.SpeedUp(_bossEnhancedValue[_currentSpawnCount].speed);
         }
-        if(bossState != null)
+        if (bossState != null && hasEnhanceEntry)
         {
             bossState.EnhanceInterval(_bossEnhancedValue[_currentSpawnCount].decInterval);
         }
-        if(bossHP != null)
+        if (bossHP != null)
         {
-            bossHP.EnhanceBossHP(_bossEnhancedValue[_currentSpawnCount].addHP);
+            if (hasEnhanceEntry)
+            {
+                bossHP.EnhanceBossHP(_bossEnhancedValue[_currentSpawnCount].addHP);
+            }
             bossHP.IsBossDead += ZakoSpawnRestart;
+            return true;
         }
-
+        return false;
     }
 
     private void ZakoSpawnRestart(bool isDead)
@@ -86,14 +93,7 @@ public class BossCharacterSpawn : MiddleBossCharacterSpawner
         {
             return;
         }
-        Debug.Log("€–Sˆ—");
-        foreach (ZombiModeSummonEnemy summonEnemy in _summoners)
-        {
-            // ÀÛ‚Éƒlƒbƒgƒ[ƒNƒXƒ|[ƒ“‚³‚ê‚Ä‚¢‚éƒXƒ|ƒi[‚¾‚¯‚ÉÄŠJw¦‚ğ‘—‚é
-            if (summonEnemy.IsSpawned && summonEnemy.IsServer)
-            {
-                summonEnemy.SpawnRestart();
-            }
-        }
+        Debug.Log("æ­»äº¡å‡¦ç†");
+        ZombiModeSummonEnemy.RestartAllActiveSpawners();
     }
 }

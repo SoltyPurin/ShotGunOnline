@@ -4,24 +4,24 @@ using UnityEngine.UIElements;
 public class CulcBulletDirection : MonoBehaviour
 {
     /// <summary>
-    /// e’e‚Ì”ò‚ñ‚Å‚¢‚­•ûŒü‚ğŒvZ
+    /// éŠƒå¼¾ã®é£›ã‚“ã§ã„ãæ–¹å‘ã‚’è¨ˆç®—
     /// </summary>
-    /// <param name="direction">ƒvƒŒƒCƒ„[‚ÌŒü‚¢‚Ä‚¢‚é•ûŒü</param>
-    /// <param name="chargeValue">ƒ`ƒƒ[ƒWŠÔ</param>
-    /// <param name="isPlus">‚Î‚ç‚¯‚³‚¹‚é‚½‚ß‚Ìƒtƒ‰ƒO</param>
+    /// <param name="direction">ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼ã®å‘ã„ã¦ã„ã‚‹æ–¹å‘</param>
+    /// <param name="chargeValue">ãƒãƒ£ãƒ¼ã‚¸æ™‚é–“</param>
+    /// <param name="isPlus">ã°ã‚‰ã‘ã•ã›ã‚‹ãŸã‚ã®ãƒ•ãƒ©ã‚°</param>
     /// <returns></returns>
-    public Vector3 CulcDirection(Vector3 direction, float chargeValue, bool isPlus)
+    public Vector3 CulcDirection(Vector3 direction, float chargeValue, bool isPlus, float spreadMultiplier = 1f)
     {
-        //‰Šú’n“_‚ğƒ`ƒƒ[ƒWŠÔ‚É‚æ‚Á‚Ä•Ï“®‚³‚¹‚é
+        //åˆæœŸåœ°ç‚¹ã‚’ãƒãƒ£ãƒ¼ã‚¸æ™‚é–“ã«ã‚ˆã£ã¦å¤‰å‹•ã•ã›ã‚‹
         float startDirection = Random.Range(0, 2.1f-chargeValue);
-        //‰Eã‚¾‚Á‚½ê‡ŒvZ‚ª‹¶‚¤‚Ì‚Å‰Eã‚Æ¶‰º‚ğ”»’è‚·‚é
+        //å³ä¸Šã ã£ãŸå ´åˆè¨ˆç®—ãŒç‹‚ã†ã®ã§å³ä¸Šã¨å·¦ä¸‹ã‚’åˆ¤å®šã™ã‚‹
         bool isRightUp = (direction.x >= 0 && direction.x <= 1 && direction.y >= 0 && direction.y <= 1);
         bool isLeftDown = (direction.x < 0 && direction.x >= -1 && direction.y < 0 && direction.y >= -1);
 
-        float angle = Mathf.Lerp(50, 15, chargeValue);
+        float angle = Mathf.Clamp(Mathf.Lerp(50, 15, chargeValue) * Mathf.Max(0.1f, spreadMultiplier), 2f, 80f);
         float randomAngle = Random.Range(-angle, angle);
         Vector3 newDirection = Quaternion.Euler(0, 0, randomAngle) * direction;
-        //‚»‚µ‚Äo‚½•ûŒü‚ğreturn‚·‚é
+        //ãã—ã¦å‡ºãŸæ–¹å‘ã‚’returnã™ã‚‹
         return newDirection;
     }
 

@@ -4,7 +4,7 @@ using UnityEngine;
 
 public class BossPopMovieCamera : MonoBehaviour
 {
-    internal bool _movieSw = false;
+    [System.NonSerialized] public bool _movieSw = false;
     private float _cameraSize = 7.0f;
 
     private void FixedUpdate()

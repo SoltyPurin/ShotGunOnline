@@ -6620,10 +6620,10 @@ Transform:
   m_Children:
   - {fileID: 3713724792233125840}
   - {fileID: 7937273292735272052}
-  - {fileID: 2641946558262652200}
-  - {fileID: 373519241508870987}
   - {fileID: 2697890180399298775}
   - {fileID: 661712680283264783}
+  - {fileID: 2641946558262652200}
+  - {fileID: 373519241508870987}
   m_Father: {fileID: 2622929916569073044}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &6787047735701094769
@@ -6638,14 +6638,14 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 36b18f95ad80cc24eb361c444aa8ce50, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  _waveType: 2
-  _gimmickList:
-  - _generateFrame: 0
-    _waveGimmick: {fileID: 6999256906802944832}
+  _difficulty: 3
   _objList:
   - _generateFrame: 0
     _waveObj: {fileID: 6689223241415785851}
-  _difficulty: 3
+  _gimmickList:
+  - _generateFrame: 0
+    _waveGimmick: {fileID: 6999256906802944832}
+  _waveType: 2
   _autoTransition: 1
   _waveStartText: "- \u30C0\u30F3\u30B8\u30E7\u30F3 \u5730\u4E0B3\u968E -"
 --- !u!1 &6836622598246278270

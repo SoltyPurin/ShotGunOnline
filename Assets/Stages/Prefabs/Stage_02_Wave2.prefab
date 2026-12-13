@@ -1295,14 +1295,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 36b18f95ad80cc24eb361c444aa8ce50, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  _waveType: 0
-  _gimmickList:
-  - _generateFrame: 0
-    _waveGimmick: {fileID: 2975176926083625327}
-  - _generateFrame: 0
-    _waveGimmick: {fileID: 9214981940957543438}
-  - _generateFrame: 0
-    _waveGimmick: {fileID: 261040446767284908}
+  _difficulty: 3
   _objList:
   - _generateFrame: 0
     _waveObj: {fileID: 980189025935373183}
@@ -1340,7 +1333,14 @@ MonoBehaviour:
     _waveObj: {fileID: 5390542959825012838}
   - _generateFrame: 0
     _waveObj: {fileID: 6619718519945133227}
-  _difficulty: 3
+  _gimmickList:
+  - _generateFrame: 0
+    _waveGimmick: {fileID: 2975176926083625327}
+  - _generateFrame: 0
+    _waveGimmick: {fileID: 9214981940957543438}
+  - _generateFrame: 0
+    _waveGimmick: {fileID: 261040446767284908}
+  _waveType: 0
   _autoTransition: 1
   _waveStartText: "- \u30C0\u30F3\u30B8\u30E7\u30F3 \u5730\u4E0B4\u968E -"
 --- !u!1 &3116309741145956868

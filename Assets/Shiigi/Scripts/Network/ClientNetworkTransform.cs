@@ -28,6 +28,19 @@ public class ClientNetworkTransform : NetworkTransform
             SyncScaleY = false;
             SyncScaleZ = false;
         }
+        else
+        {
+            // 8人マルチプレイ時のプレイヤー移動帯域を最小化：2D座標(XY)のみを半精度浮動小数で同期
+            // （照準の向きは子オブジェクト側 PlayerAiming の NetworkVariable で同期されるためルート回転・スケールは不要）
+            UseHalfFloatPrecision = true;
+            SyncPositionZ = false;
+            SyncRotAngleX = false;
+            SyncRotAngleY = false;
+            SyncRotAngleZ = false;
+            SyncScaleX = false;
+            SyncScaleY = false;
+            SyncScaleZ = false;
+        }
 
         base.Awake();
     }

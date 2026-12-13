@@ -41,7 +41,13 @@ public class SpriteDirection : Unity.Netcode.NetworkBehaviour
         get { return _isFront; }
     }
 
-    
+    private bool _isFacingLeft;
+    public bool IsFacingLeft => _isFacingLeft;
+
+    private bool _isDownFacingOverride;
+    private bool _downFaceLeft;
+    private bool _downShowBack;
+
     void Start()
     {
         //回転軸の変更
@@ -56,6 +62,28 @@ public class SpriteDirection : Unity.Netcode.NetworkBehaviour
         }
     }
 
+    /// <summary>
+    /// ダウン・死亡時の向き（左右・表裏）を上書き適用する。
+    /// </summary>
+    public void SetDownFacingOverride(bool active, bool faceLeft, bool showBack = false)
+    {
+        if (!active)
+        {
+            _isDownFacingOverride = false;
+            return;
+        }
+
+        _isDownFacingOverride = true;
+        _downFaceLeft = faceLeft;
+        _downShowBack = showBack;
+        _isFacingLeft = faceLeft;
+    }
+
+    public void ResetDownFacingOverride()
+    {
+        _isDownFacingOverride = false;
+    }
+
     private void LateUpdate()
     {
         SpriteTurnThink();
@@ -63,7 +91,18 @@ public class SpriteDirection : Unity.Netcode.NetworkBehaviour
 
     private void SpriteTurnThink()
     {
-        if (_playerAiming == null || _frontSprite == null || _backSprite == null)
+        if (_frontSprite == null || _backSprite == null)
+        {
+            return;
+        }
+
+        if (_isDownFacingOverride)
+        {
+            ApplyDownFacing();
+            return;
+        }
+
+        if (_playerAiming == null)
         {
             return;
         }
@@ -88,14 +127,37 @@ public class SpriteDirection : Unity.Netcode.NetworkBehaviour
 
         if (direction < 0)
         {
+            _isFacingLeft = true;
             TurnFrontLeft(isFront);
         }
         else if (direction > 0)
         {
+            _isFacingLeft = false;
             TurnFrontRight(isFront);
         }
+    }
 
+    private void ApplyDownFacing()
+    {
+        bool isFront = !_downShowBack;
+        _isFront = isFront;
+        if (isFront)
+        {
+            TurnFront();
+        }
+        else
+        {
+            TurnBack();
+        }
 
+        if (_downFaceLeft)
+        {
+            TurnFrontLeft(isFront);
+        }
+        else
+        {
+            TurnFrontRight(isFront);
+        }
     }
 
     private void TurnBack()

@@ -142,8 +142,6 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
     private bool _isKeyboardShootDown = false;
     private float _lastShotRpcTime = 0f;
     private const float MIN_SHOT_RPC_INTERVAL = 0.05f;
-    private float _lastNormalShotTime = -999f;
-    private const float MIN_NORMAL_SHOT_INTERVAL = 0.22f;
     private bool _localPushShootButton = false;
     private bool _suppressMouseFireUntilRelease = false;
     private bool _ultShootRequested = false;
@@ -175,6 +173,9 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
             {
                 gameObject.AddComponent<ShotgunRapidFireDebug>();
             }
+            if(GetComponent<ShotGunAlwaysChargeDebug>() == null){
+                gameObject.AddComponent<ShotGunAlwaysChargeDebug>();
+            }
         }
 #endif
     }
@@ -184,13 +185,46 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
         _isAlive = false;
     }
 
+    private float _survivalChargeMultiplier = 1f;
+    private int _survivalPelletBonus = 0;
+    private float _survivalSpreadMultiplier = 1f;
+    private bool _isSurvivalDowned = false;
+
+    public void ReviveMethod()
+    {
+        _isAlive = true;
+        _isSurvivalDowned = false;
+    }
+
+    public void SetSurvivalChargeSpeedMultiplier(float multiplier)
+    {
+        _survivalChargeMultiplier = Mathf.Max(0.2f, multiplier);
+    }
+
+    public void SetSurvivalShotVisualModifiers(int pelletBonus, float spreadMultiplier)
+    {
+        _survivalPelletBonus = Mathf.Clamp(pelletBonus, -4, 10);
+        _survivalSpreadMultiplier = Mathf.Clamp(spreadMultiplier, 0.25f, 3.0f);
+    }
+
+    public void SetSurvivalDowned(bool isDowned)
+    {
+        _isSurvivalDowned = isDowned;
+        if (isDowned)
+        {
+            IsShootButtonPressed = false;
+            _localPushShootButton = false;
+            CancelCharge();
+        }
+    }
+
     //ウルト射撃後またチャージアニメを表示する時に使用するもの
     private bool _showUltCharge = false;
 
     private void Update()
     {
-        // 死んでたら処理は行わない
-        if (!_isAlive) return;
+        // 死んでたら、またはサバイバルモードでダウン中なら処理は行わない
+        if (!_isAlive || _isSurvivalDowned) return;
 
         // ★操作しているプレイヤー（Owner、またはオフライン未スポーン時）のみが自身の入力を検出して同期する
         if (IsLocalControl)
@@ -214,7 +248,12 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
             // キーボード・マウスの射撃入力を取得
             _isKeyboardShootPressed = false;
             _isKeyboardShootDown = false;
-            bool isPointerOverUI = IsPointerOverBlockingUI();
+            bool isOverDebugGui = SurvivalDebugMenu.IsPointerOverDebugGui;
+            bool isPointerOverUI = isOverDebugGui || IsPointerOverBlockingUI();
+            if (isOverDebugGui && _localPushShootButton)
+            {
+                CancelCharge();
+            }
             if (Mouse.current != null)
             {
                 if (Mouse.current.leftButton.wasPressedThisFrame && isPointerOverUI)
@@ -227,7 +266,7 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
                 }
 
                 // UI上のクリック開始による暴発を防止
-                if (!_suppressMouseFireUntilRelease && (_localPushShootButton || !isPointerOverUI))
+                if (!isOverDebugGui && !_suppressMouseFireUntilRelease && (_localPushShootButton || !isPointerOverUI))
                 {
                     _isKeyboardShootPressed |= Mouse.current.leftButton.isPressed;
                     _isKeyboardShootDown |= Mouse.current.leftButton.wasPressedThisFrame;
@@ -237,14 +276,14 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
             {
                 _suppressMouseFireUntilRelease = false;
             }
-            if (Keyboard.current != null)
+            if (Keyboard.current != null && !isOverDebugGui)
             {
                 _isKeyboardShootPressed |= Keyboard.current.spaceKey.isPressed;
                 _isKeyboardShootDown |= Keyboard.current.spaceKey.wasPressedThisFrame;
             }
 
             // 入力判定（旧Input Managerの"Fire"にもマウス左クリックが割り当たるため、UI上クリック時は抑止する）
-            bool blockLegacyFire = _suppressMouseFireUntilRelease || (!_localPushShootButton && isPointerOverUI);
+            bool blockLegacyFire = isOverDebugGui || _suppressMouseFireUntilRelease || (!_localPushShootButton && isPointerOverUI);
             bool isLegacyFirePressed = !blockLegacyFire && Input.GetButton(FIREBUTTONNAME);
             bool isLegacyFireDown = !blockLegacyFire && Input.GetButtonDown(FIREBUTTONNAME);
 
@@ -259,9 +298,8 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
             switch (_stateManager.PlayerState)
             {
                 case PlayerState.Normal:
-                    // デバッグ連射中・連射クールタイム中・チャージ減算中は通常チャージ入力を抑制する
-                    bool isNormalShotCooldown = (Time.time - _lastNormalShotTime) < MIN_NORMAL_SHOT_INTERVAL;
-                    currentPushState = !IsRapidFireActive && !isNormalShotCooldown && isShootPressed && !_isDecChargeTime;
+                    // デバッグ連射中はその間の通常チャージ入力を抑制する
+                    currentPushState = !IsRapidFireActive && isShootPressed && !_isDecChargeTime;
                     break;
 
                 case PlayerState.Ultimate:
@@ -293,6 +331,7 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
 
     private static bool IsPointerOverBlockingUI()
     {
+        if (SurvivalDebugMenu.IsPointerOverDebugGui) return true;
         if (Mouse.current == null || EventSystem.current == null) return false;
         var pointerData = new PointerEventData(EventSystem.current)
         {
@@ -343,7 +382,7 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
 
     private void Charge()
     {
-        _initChargeTime += Time.deltaTime * _bonusMultiplier;
+        _initChargeTime += Time.deltaTime * _bonusMultiplier * _survivalChargeMultiplier;
         if (_canCriticalShoot)
         {
             _chargeTime = _criticalPower;
@@ -351,7 +390,7 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
         else
         {
             //チャージ時間に加算
-            _chargeTime += Time.deltaTime * _bonusMultiplier;
+            _chargeTime += Time.deltaTime * _bonusMultiplier * _survivalChargeMultiplier;
             //チャージ時間は最大2秒なのでその中に収まるようにする
             _chargeTime = Mathf.Clamp(_chargeTime, 0, MAXCHARGEVALUE);
         }
@@ -592,7 +631,6 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
         _canDecChargeValue = false;
         _canCriticalShoot = false;
         _isCharge = false;
-        _lastNormalShotTime = Time.time;
 
         // オーバーヒート加算
         if (!ignoreOverheat && _overHeat != null)
@@ -641,6 +679,21 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
             }
 
             if (_vibe != null) _vibe.ViblationPortocol(shotCharge);
+
+            if (SurvivalModeManager.Instance != null)
+            {
+                Vector2 aimDir = _playerAiming != null ? (Vector2)_playerAiming.Direction : Vector2.right;
+                bool hasHitEnemy = _shootRange != null && _shootRange.HasHitEnemy;
+                Vector3 hitPos = _shootRange != null ? _shootRange.LastHitEnemyPosition : Vector3.zero;
+                SurvivalModeManager.Instance.ReportLocalShotFired(
+                    transform.position,
+                    aimDir,
+                    shotCharge / MAXCHARGEVALUE,
+                    isCrit || isMaxCharge,
+                    shotCharge < 0.45f,
+                    hasHitEnemy,
+                    hitPos);
+            }
         }
 
         // マズルフラッシュのアニメーション再生メソッドを実行
@@ -652,7 +705,7 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
         // 銃弾(当たり判定無し)の表示
         if (_bulletPool != null && _playerAiming != null)
         {
-            _bulletPool.ActiveBullet(_playerAiming.Direction, this.transform.position, shotCharge);
+            _bulletPool.ActiveBullet(_playerAiming.Direction, this.transform.position, shotCharge, _survivalPelletBonus, _survivalSpreadMultiplier);
         }
 
         // 発射音を確実に再生（クリティカルまたは最大チャージ時はshotSE_Largeを再生）
@@ -696,6 +749,19 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
         }
     }
 
+    public void ShotGunChargeAlwaysDebug()
+    {
+        if (!IsLocalControl) return;
+
+        _localPushShootButton = true;
+
+        if (IsSpawned && IsOwner)
+        {
+            _netIsPushShootButton.Value = true;
+        }
+
+        Charge();
+    }
     private void PlayLocalUltVisuals(Vector3 aimDirection)
     {
         if (_muzzleFlashAnimation != null)
@@ -737,7 +803,7 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
             Vector3 dir = aimDirection.sqrMagnitude > 0.001f
                 ? aimDirection
                 : (_playerAiming != null ? _playerAiming.Direction : Vector3.right);
-            _bulletPool.ActiveBullet(dir, this.transform.position, chargeTime);
+            _bulletPool.ActiveBullet(dir, this.transform.position, chargeTime, _survivalPelletBonus, _survivalSpreadMultiplier);
         }
 
         if (_seScript != null)

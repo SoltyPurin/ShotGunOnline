@@ -1,0 +1,37 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a1010000000040008000000000000050, type: 3}
+  m_Name: Event_SoulAltar
+  m_EditorClassIdentifier: Assembly-CSharp::SoulAltarEventSO
+  _eventId: soul_altar
+  _eventType: 1
+  _displayTitle: "\u30BD\u30A6\u30EB\u3055\u3044\u3060\u3093 \u3057\u3085\u3064\u3052\u3093!"
+  _displaySubTitle: "\u30EA\u30F3\u30B0\u306E\u306A\u304B\u3067 \u30C1\u30E3\u30FC\u30B8\u3057\u308D!"
+  _themeColor: {r: 0.35, g: 0.92, b: 0.85, a: 1}
+  _viewPrefab: {fileID: 11400000, guid: a1010000000040008000000000000062, type: 3}
+  _enabled: 1
+  _weight: 12
+  _minWaveNumber: 1
+  _minStandingPlayers: 1
+  _maxPlayersLimit: 0
+  _altarRadius: 3.6
+  _chargeDurationSoloSeconds: 12
+  _timeLimitSeconds: 36
+  _twoPlayerSpeedMultiplier: 1.75
+  _threePlusPlayerSpeedMultiplier: 2.4
+  _initialAssaultCount: 6
+  _midwayAssaultCount: 5
+  _midwayAssaultThreshold: 0.5
+  _rewardMinRarity: 1
+  _teamHealAmount: 2
+  _bonusSoulScatterCount: 8
+  _expPerSoul: 2

@@ -11,10 +11,12 @@ public class LobbyDiscoverUI : LobbyViewBase
     private static readonly Color InGameDetailColor = new Color(0.94f, 0.50f, 0.40f, 1f);
     private static readonly Color WaitingDetailColor = new Color(0.36f, 0.92f, 0.80f, 1f);
     private static readonly Color EmptyDetailColor = new Color(0.78f, 0.69f, 0.51f, 1f);
+    private const float SameRowYThreshold = 10f;
 
     [Header("マッチング用ボタン")]
     [SerializeField] private Button _refreshButton;
     [SerializeField] private Button _createRoomButton;
+    [SerializeField] private Button _directConnectButton;
     [SerializeField] private Button _backButton;
 
     [Header("ルーム用コンテナ")]
@@ -31,15 +33,19 @@ public class LobbyDiscoverUI : LobbyViewBase
     [SerializeField] private TMP_Text _detailPlayerCountText;
     [SerializeField] private TMP_Text _detailGameStatusText;
     [SerializeField] private TMP_Text _detailProtocolText;
+    [SerializeField] private TMP_Text _detailGameModeText;
 
     public event Action OnRefreshRequested;
     public event Action OnCreateRoomRequested;
+    public event Action OnDirectConnectRequested;
     public event Action OnBackRequested;
     public event Action<ISessionInfo> OnJoinRoomRequested;
 
     private readonly List<RoomCardUI> _spawnedCards = new();
     private readonly List<RoomCardUI> _activeCardsBuffer = new();
     private readonly List<(Button Button, Vector2 Pos)> _cardRectBuffer = new();
+    private readonly List<List<Button>> _gridRowsBuffer = new();
+    private readonly List<List<Button>> _gridRowPool = new();
     private ISessionInfo _selectedSession;
     private RoomCardUI _selectedCard;
 
@@ -66,6 +72,11 @@ public class LobbyDiscoverUI : LobbyViewBase
             _createRoomButton.onClick.AddListener(() => OnCreateRoomRequested?.Invoke());
             UIButtonSound.ConfigureButton(_createRoomButton, UIButtonType.Default);
         }
+        if (_directConnectButton != null)
+        {
+            _directConnectButton.onClick.AddListener(() => OnDirectConnectRequested?.Invoke());
+            UIButtonSound.ConfigureButton(_directConnectButton, UIButtonType.SubAction);
+        }
         if (_backButton != null)
         {
             _backButton.onClick.AddListener(() => OnBackRequested?.Invoke());
@@ -74,6 +85,11 @@ public class LobbyDiscoverUI : LobbyViewBase
 
         ClearRoomDetail();
         RebuildControllerNavigation();
+    }
+
+    protected override void OnBeforeShow()
+    {
+        SetMenuRootActive(true);
     }
 
     protected override void OnShowStarted()
@@ -96,6 +112,7 @@ public class LobbyDiscoverUI : LobbyViewBase
     {
         if (_refreshButton != null) _refreshButton.gameObject.SetActive(active);
         if (_createRoomButton != null) _createRoomButton.gameObject.SetActive(active);
+        if (_directConnectButton != null) _directConnectButton.gameObject.SetActive(active);
     }
 
     public void SetMenuRootActive(bool active)
@@ -183,17 +200,6 @@ public class LobbyDiscoverUI : LobbyViewBase
         return null;
     }
 
-    public void FocusDefaultElement()
-    {
-        if (EventSystem.current == null || !gameObject.activeInHierarchy || !IsTopActiveView) return;
-
-        var target = GetDefaultFocusTarget();
-        if (target != null)
-        {
-            EventSystem.current.SetSelectedGameObject(target);
-        }
-    }
-
     public override GameObject GetDefaultFocusTarget()
     {
         for (int i = 0; i < _spawnedCards.Count; i++)
@@ -214,6 +220,7 @@ public class LobbyDiscoverUI : LobbyViewBase
     {
         if (_refreshButton != null) _refreshButton.interactable = interactable;
         if (_createRoomButton != null) _createRoomButton.interactable = interactable;
+        if (_directConnectButton != null) _directConnectButton.interactable = interactable;
         if (_backButton != null) _backButton.interactable = interactable;
         if (interactable)
         {
@@ -227,6 +234,7 @@ public class LobbyDiscoverUI : LobbyViewBase
         if (_roomMenuRoot != null && target.IsChildOf(_roomMenuRoot.transform)) return true;
         if (_refreshButton != null && target.IsChildOf(_refreshButton.transform)) return true;
         if (_createRoomButton != null && target.IsChildOf(_createRoomButton.transform)) return true;
+        if (_directConnectButton != null && target.IsChildOf(_directConnectButton.transform)) return true;
         return false;
     }
 
@@ -303,15 +311,43 @@ public class LobbyDiscoverUI : LobbyViewBase
                 selectOnUp = rows.Count > 0 ? rows[rows.Count - 1][Mathf.Min(1, rows[rows.Count - 1].Count - 1)] : _refreshButton,
                 selectOnDown = rows.Count > 0 ? rows[0][Mathf.Min(1, rows[0].Count - 1)] : _refreshButton,
                 selectOnLeft = _refreshButton,
-                selectOnRight = _refreshButton
+                selectOnRight = _directConnectButton != null ? _directConnectButton : _refreshButton
+            };
+        }
+
+        if (_directConnectButton != null)
+        {
+            Button fallbackNeighbor = _createRoomButton != null ? _createRoomButton : _refreshButton;
+            _directConnectButton.navigation = new Navigation
+            {
+                mode = Navigation.Mode.Explicit,
+                selectOnUp = rows.Count > 0 ? rows[rows.Count - 1][rows[rows.Count - 1].Count - 1] : fallbackNeighbor,
+                selectOnDown = rows.Count > 0 ? rows[0][rows[0].Count - 1] : fallbackNeighbor,
+                selectOnLeft = fallbackNeighbor,
+                selectOnRight = _refreshButton != null ? _refreshButton : fallbackNeighbor
             };
         }
     }
 
+    private List<Button> RentGridRow()
+    {
+        for (int i = 0; i < _gridRowPool.Count; i++)
+        {
+            if (!_gridRowsBuffer.Contains(_gridRowPool[i]))
+            {
+                _gridRowPool[i].Clear();
+                return _gridRowPool[i];
+            }
+        }
+        var row = new List<Button>();
+        _gridRowPool.Add(row);
+        return row;
+    }
+
     private List<List<Button>> BuildCardButtonGrid(List<RoomCardUI> cards)
     {
-        var rows = new List<List<Button>>();
-        if (cards.Count == 0) return rows;
+        _gridRowsBuffer.Clear();
+        if (cards.Count == 0) return _gridRowsBuffer;
 
         _cardRectBuffer.Clear();
         bool hasLayoutPositions = false;
@@ -339,7 +375,7 @@ public class LobbyDiscoverUI : LobbyViewBase
             // Y座標降順 → X座標昇順でインプレースソート（LINQクロージャと中間リストを排除）
             _cardRectBuffer.Sort(static (a, b) =>
             {
-                if (Mathf.Abs(a.Pos.y - b.Pos.y) > 10f)
+                if (Mathf.Abs(a.Pos.y - b.Pos.y) > SameRowYThreshold)
                 {
                     return b.Pos.y.CompareTo(a.Pos.y);
                 }
@@ -347,40 +383,36 @@ public class LobbyDiscoverUI : LobbyViewBase
             });
 
             float currentRowY = _cardRectBuffer[0].Pos.y;
-            var currentRow = new List<Button>();
+            var currentRow = RentGridRow();
+            _gridRowsBuffer.Add(currentRow);
 
             for (int i = 0; i < _cardRectBuffer.Count; i++)
             {
                 var item = _cardRectBuffer[i];
-                if (Mathf.Abs(item.Pos.y - currentRowY) > 10f)
+                if (Mathf.Abs(item.Pos.y - currentRowY) > SameRowYThreshold)
                 {
-                    rows.Add(currentRow);
-                    currentRow = new List<Button>();
+                    currentRow = RentGridRow();
+                    _gridRowsBuffer.Add(currentRow);
                     currentRowY = item.Pos.y;
                 }
                 currentRow.Add(item.Button);
             }
 
-            if (currentRow.Count > 0)
-            {
-                rows.Add(currentRow);
-            }
-
-            return rows;
+            return _gridRowsBuffer;
         }
 
         int columns = EstimateGridColumns();
         for (int i = 0; i < cards.Count; i += columns)
         {
-            var row = new List<Button>(columns);
+            var row = RentGridRow();
             for (int j = 0; j < columns && i + j < cards.Count; j++)
             {
                 row.Add(cards[i + j].JoinButton);
             }
-            rows.Add(row);
+            _gridRowsBuffer.Add(row);
         }
 
-        return rows;
+        return _gridRowsBuffer;
     }
 
     private int EstimateGridColumns()
@@ -479,6 +511,18 @@ public class LobbyDiscoverUI : LobbyViewBase
             var protocol = SessionPlayerPropertyHelper.GetSessionRelayProtocol(session);
             _detailProtocolText.text = protocol.ToString();
         }
+
+        if (_detailGameModeText != null)
+        {
+            var mode = SessionPlayerPropertyHelper.GetSessionGameMode(session);
+            _detailGameModeText.text = mode != null
+                ? mode.DisplayName
+                : SessionPlayerPropertyHelper.GetSessionGameModeDisplayName(session);
+            if (mode != null)
+            {
+                _detailGameModeText.color = mode.AccentColor;
+            }
+        }
     }
 
     private void ClearRoomDetail()
@@ -500,6 +544,11 @@ public class LobbyDiscoverUI : LobbyViewBase
             _detailGameStatusText.color = EmptyDetailColor;
         }
         if (_detailProtocolText != null) _detailProtocolText.text = "-";
+        if (_detailGameModeText != null)
+        {
+            _detailGameModeText.text = "-";
+            _detailGameModeText.color = EmptyDetailColor;
+        }
     }
 
     private void EnsureRoomMenuRoot()
@@ -533,6 +582,7 @@ public class LobbyDiscoverUI : LobbyViewBase
         if (_detailPlayerCountText == null) _detailPlayerCountText = FindDescendantComponent<TMP_Text>(detailRoot, "TMP_NumberOfPlayers");
         if (_detailGameStatusText == null) _detailGameStatusText = FindDescendantComponent<TMP_Text>(detailRoot, "TMP_InGameStatus");
         if (_detailProtocolText == null) _detailProtocolText = FindDescendantComponent<TMP_Text>(detailRoot, "TMP_UsedProtocol");
+        if (_detailGameModeText == null) _detailGameModeText = FindDescendantComponent<TMP_Text>(detailRoot, "TMP_GameMode");
 
         if (_detailRoomNameText != null)
         {
@@ -573,11 +623,5 @@ public class LobbyDiscoverUI : LobbyViewBase
         }
         _spawnedCards.Clear();
         _selectedCard = null;
-
-        if (_roomListContainer == null) return;
-        for (int i = 0; i < _roomListContainer.childCount; i++)
-        {
-            Destroy(_roomListContainer.GetChild(i).gameObject);
-        }
     }
 }

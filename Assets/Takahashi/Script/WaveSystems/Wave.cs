@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Unity.Netcode;
 using UnityEngine;
+using static UnityEngine.AdaptivePerformance.Provider.AdaptivePerformanceSubsystemDescriptor;
 
 /// <summary>
 /// 1つのウェーブに出現するオブジェクトを管理するクラスで、オブジェクトと出現タイミングを設定できる。
@@ -140,6 +141,8 @@ public class Wave : MonoBehaviour
 
     #region 定数
     private readonly string WAVE_MANAGER = "WaveManager";
+    // 1 FixedUpdate あたりの最大ネットワークスポーン数（一斉SpawnによるTCP送信バッファ溢れ・切断を防止）
+    private const int MAX_NETWORK_SPAWNS_PER_STEP = 3;
     #endregion
 
     /// <summary>
@@ -223,7 +226,7 @@ public class Wave : MonoBehaviour
         _initEnemyCount = EnemyCount();
     }
 
-    private void FixedUpdate()
+    public virtual void FixedUpdate()
     {
         if (!IsServerAuthority)
         {
@@ -307,9 +310,16 @@ public class Wave : MonoBehaviour
         // タイマーを加算
         _gimmickFrame++;
 
+        bool isNetworked = NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening;
+        int spawnedThisStep = 0;
+
         // generateFrame分時間が経ったら有効化して次へ
         while (_gimmickFrame >= _gimmickList[_nowGimmick]._generateFrame)
         {
+            if (isNetworked && spawnedThisStep >= MAX_NETWORK_SPAWNS_PER_STEP)
+            {
+                break;
+            }
             WaveGimmick waveGimmickObj = _gimmickList[_nowGimmick]._waveGimmick;
 
             if (waveGimmickObj != null)
@@ -318,6 +328,14 @@ public class Wave : MonoBehaviour
                 string cleanedName = System.Text.RegularExpressions.Regex.Replace(waveGimmickObj.name, @"\s*\(\d+\)", "");
                 string targetPrefabName = cleanedName.Replace("(Clone)", "").Trim();
                 GameObject prefabToSpawn = null;
+                int operationObjNumber = GetOperationSyncNumber(waveGimmickObj.gameObject);
+                ClearFunctionInformation info = new ClearFunctionInformation();
+                if (waveGimmickObj.GetComponent<ClearFunctionBaseClass>())
+                {
+                    info = waveGimmickObj.GetComponent<ClearFunctionBaseClass>().Information;
+                }
+
+                string actionObjPassword = GetActionObjPass(waveGimmickObj.gameObject);
 
                 // 2. NetworkManager の登録リストから「本物のギミックプレハブ」を探す
                 if (NetworkManager.Singleton != null)
@@ -344,6 +362,10 @@ public class Wave : MonoBehaviour
                         waveGimmickObj.transform.position,
                         waveGimmickObj.transform.rotation
                     );
+                    spawnedGimmick.transform.localScale = waveGimmickObj.transform.localScale;
+                    spawnedGimmick = SetSyncNumberAndReturn(spawnedGimmick, operationObjNumber);
+                    SetActionObjPass(actionObjPassword,spawnedGimmick);
+                    ManagersInitialize(spawnedGimmick,info);
                     _spawnedGimmickObjects.Add(spawnedGimmick);
 
                     // ネットワーク上に一斉スポーン（クライアント側にも自動同期生成）
@@ -352,6 +374,7 @@ public class Wave : MonoBehaviour
                     {
                         netObj.transform.SetParent(null); // 親子関係を解消
                         netObj.Spawn();
+                        spawnedThisStep++;
                     }
 
                     // 4. 生成された本物のギミックの出現アニメーションを再生
@@ -388,20 +411,144 @@ public class Wave : MonoBehaviour
 
             if (_nowState != Transition.Gimmick)
             {
+                ClearFunctionBaseClass[] clearFunctions = FindObjectsByType<ClearFunctionBaseClass>();
+                foreach(ClearFunctionBaseClass clearFunction in clearFunctions)
+                {
+                    clearFunction.Initialize();
+                }
                 break;
             }
         }
     }
 
     /// <summary>
+    /// 感圧板又はキャンドルにオリジナルが持ってたパスワードを設定
+    /// </summary>
+    /// <param name="password"></param>
+    private void SetActionObjPass(string password,GameObject copyObj)
+    {
+        if (copyObj.GetComponent<DetectOnPlayer>())
+        {
+            copyObj.GetComponent<DetectOnPlayer>().SetPassWord(password);
+        }
+        if (copyObj.GetComponent<CandleTakeFire>())
+        {
+            copyObj.GetComponent<CandleTakeFire>().SetPassWord(password);
+        }
+    }
+    private void ManagersInitialize(GameObject spawnedGimmick,ClearFunctionInformation info)
+    {
+        if (spawnedGimmick.GetComponent<CandleManager>())
+        {
+            spawnedGimmick.GetComponent<CandleManager>().InitializeObjects();
+        }
+        if (spawnedGimmick.GetComponent<KanatubanManager>())
+        {
+            spawnedGimmick.GetComponent<KanatubanManager>().InitializeObjects();
+        }
+        if (spawnedGimmick.GetComponent<ClearFunctionBaseClass>())
+        {
+            ClearFunctionBaseClass clear = spawnedGimmick.GetComponent<ClearFunctionBaseClass>();
+            clear.SetInformation(info);
+            //clear.Initialize();
+        }
+
+    }
+    private string GetActionObjPass(GameObject waveGimmickObj)
+    {
+        string returnPass = null;
+        if (waveGimmickObj.GetComponent<DetectOnPlayer>())
+        {
+            DetectOnPlayer plate = waveGimmickObj.GetComponent<DetectOnPlayer>();
+            if (!string.IsNullOrEmpty(plate.Password))
+            {
+                returnPass = plate.Password;
+            }
+        }
+        if (waveGimmickObj.GetComponent <CandleTakeFire>())
+        {
+            CandleTakeFire candle = waveGimmickObj.GetComponent<CandleTakeFire>();
+            if (!string.IsNullOrEmpty(candle.PassWord))
+            {
+                returnPass = candle.PassWord;
+            }
+        }
+
+        return returnPass;
+    }
+    /// <summary>
+    /// 作動オブジェクトについてる同期番号を返す
+    /// </summary>
+    /// <param name="waveGimmickObj"></param>
+    /// <returns>もし作動オブジェクトであればそれの同期番号、そうでなければ100を返す</returns>
+    private int GetOperationSyncNumber(GameObject waveGimmickObj)
+    {
+        //もし作動ギミックだった場合、番号を取ってクローンに同期させる
+        if (waveGimmickObj.gameObject.GetComponent<CandleManager>())
+        {
+            CandleManager candleManager = waveGimmickObj.gameObject.GetComponent<CandleManager>();
+            return candleManager.SyncNumber;
+        }
+        if (waveGimmickObj.gameObject.GetComponent<KanatubanManager>())
+        {
+            KanatubanManager kanatuManager = waveGimmickObj.gameObject.GetComponent <KanatubanManager>();
+            return kanatuManager.SyncNumber;
+        }
+        if (waveGimmickObj.gameObject.GetComponent<DetectOnPlayer>())
+        {
+            DetectOnPlayer detect = waveGimmickObj.gameObject.GetComponent<DetectOnPlayer>();
+            return detect.SyncNumber;
+        }
+        if (waveGimmickObj.gameObject.GetComponent<ClearFunctionBaseClass>())
+        {
+            ClearFunctionBaseClass clearFuncClass = waveGimmickObj.gameObject.GetComponent<ClearFunctionBaseClass>();
+            return clearFuncClass.SyncNumber;
+        }
+        if (waveGimmickObj.gameObject.GetComponent<CandleTakeFire>())
+        {
+            CandleTakeFire candleTakeFire = waveGimmickObj.gameObject.GetComponent<CandleTakeFire>();
+            return candleTakeFire.SyncNumber;
+        }
+        return 100;
+    }
+
+    private GameObject SetSyncNumberAndReturn(GameObject spawnedGimmick,int operationObjNumber)
+    {
+        if (spawnedGimmick.GetComponent<CandleManager>())
+        {
+            spawnedGimmick.GetComponent<CandleManager>().SetNumber(operationObjNumber);
+        }
+        if (spawnedGimmick.GetComponent<KanatubanManager>())
+        {
+            spawnedGimmick.GetComponent<KanatubanManager>().SetNumber(operationObjNumber);
+        }
+        if (spawnedGimmick.GetComponent<DetectOnPlayer>())
+        {
+            spawnedGimmick.GetComponent <DetectOnPlayer>().SetNumber(operationObjNumber);
+
+        }
+        if (spawnedGimmick.GetComponent<ClearFunctionBaseClass>()){
+            spawnedGimmick.GetComponent<ClearFunctionBaseClass>().SetNumber(operationObjNumber);
+        }
+        if (spawnedGimmick.GetComponent<CandleTakeFire>())
+        {
+            spawnedGimmick.GetComponent<CandleTakeFire>().SetNumber(operationObjNumber);
+        }
+        return spawnedGimmick;
+    }
+    /// <summary>
     /// 敵の有効化用メソッド、同じ座標にネットワーク対応の敵を出現させて元の敵を削除
     /// </summary>
     private void ObjSetTrue()
     {
         // 敵が存在しないならウェーブ終了可能、ステートを変更し早期リターン
+        // （サバイバル/ゾンビモードは動的スポナー管理のため _objList が空でも終了扱いにはしない）
         if (_objList == null || _objList.Count <= 0)
         {
-            _isWaveEnd = true;
+            if (_waveType != WaveEnemyType.Survival)
+            {
+                _isWaveEnd = true;
+            }
             _nowState = Transition.End;
             return;
         }
@@ -409,9 +556,16 @@ public class Wave : MonoBehaviour
         // タイマーを加算
         _objFrame++;
 
+        bool isNetworked = NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening;
+        int spawnedThisStep = 0;
+
         // generateFrame以上の時間が経ったらオブジェクトを有効化
         while (_objFrame >= _objList[_nowObj]._generateFrame)
         {
+            if (isNetworked && spawnedThisStep >= MAX_NETWORK_SPAWNS_PER_STEP)
+            {
+                break;
+            }
             WaveObj waveChildEnemy = _objList[_nowObj]._waveObj;
 
             if (waveChildEnemy != null)
@@ -441,25 +595,44 @@ public class Wave : MonoBehaviour
                 // 3. 本物のプレハブが見つかったら、ダミーと同じ位置に生成してSpawn
                 if (prefabToSpawn != null)
                 {
-                    GameObject spawnedEnemy = Instantiate(
-                        prefabToSpawn,
-                        waveChildEnemy.transform.position,
-                        waveChildEnemy.transform.rotation
-                    );
+                    GameObject spawnedEnemy = null;
+                    bool spawnedLightweight = false;
 
-                    // ネットワーク上に一斉スポーン（クライアント側にも自動出現）
-                    NetworkObject netObj = spawnedEnemy.GetComponent<NetworkObject>();
-                    if (netObj != null && NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening)
+                    if (EnemySyncManager.CanUseLightweightEnemySync(prefabToSpawn))
                     {
-                        netObj.transform.SetParent(null); // 親子関係を切る
-                        netObj.Spawn();
+                        spawnedEnemy = EnemySyncManager.SpawnLightweightEnemyServer(
+                            prefabToSpawn,
+                            waveChildEnemy.transform.position,
+                            waveChildEnemy.transform.rotation);
+                        spawnedLightweight = spawnedEnemy != null;
                     }
 
-                    // 生成された本物の敵の出現アニメーションを再生
+                    if (!spawnedLightweight)
+                    {
+                        spawnedEnemy = Instantiate(
+                            prefabToSpawn,
+                            waveChildEnemy.transform.position,
+                            waveChildEnemy.transform.rotation
+                        );
+
+                        // ネットワーク上にスポーン（クライアント側にも自動出現）
+                        NetworkObject netObj = spawnedEnemy.GetComponent<NetworkObject>();
+                        if (netObj != null && NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening)
+                        {
+                            netObj.transform.SetParent(null); // 親子関係を切る
+                            netObj.Spawn();
+                            spawnedThisStep++;
+                        }
+                    }
+
+                    // 生成された本物の敵の出現アニメーションを再生（軽量モード時は SpawnLightweightEnemyServer 内で再生済み）
                     WaveObj newWaveObj = spawnedEnemy.GetComponent<WaveObj>();
                     if (newWaveObj != null)
                     {
-                        newWaveObj.PopAnim();
+                        if (!spawnedLightweight)
+                        {
+                            newWaveObj.PopAnim();
+                        }
 
                         // 既存のリストの参照を、新しく生まれた本物の敵に差し替える
                         _objList[_nowObj] = new ObjData
@@ -531,7 +704,6 @@ public class Wave : MonoBehaviour
     /// <returns>全ての敵が有効なら終了</returns>
     public virtual bool IsEnd()
     {
-        Debug.Log("IsEndが呼び出された");
         //for文でリスト内でまだ出現していない敵を判別
         for (int i = 0; i < _objList.Count; ++i)
         {
@@ -559,7 +731,7 @@ public class Wave : MonoBehaviour
     /// 全ての敵が消えたかどうかの判定用メソッド
     /// </summary>
     /// <returns>敵がまだ存在するならfalse,しなかったらtrue</returns>
-    public bool IsDelete()
+    public virtual bool IsDelete()
     {
         for (int i = 0; i < _objList.Count; i++)
         {
