@@ -89,6 +89,13 @@ public class ArmorMove : EnemyMove
     [SerializeField, Header("後退後の溜め")]
     private float _reservoirTime = 0.5f;
 
+    [SerializeField, Header("プレイヤーを吹き飛ばす威力")]
+    private float _playerKnockBackValue = 3;
+    public float PlayerKnockBackValue
+    {
+        get { return _playerKnockBackValue; }
+    }
+
     private SEManager _seManager = default;
 
 

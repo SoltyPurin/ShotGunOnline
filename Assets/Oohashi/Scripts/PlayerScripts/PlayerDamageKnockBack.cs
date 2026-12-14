@@ -12,7 +12,6 @@ public class PlayerDamageKnockBack : NetworkBehaviour
     [Header("吹き飛ぶ力")]
     [SerializeField] private float _force = 2;
 
-    [SerializeField, Header("盾持ちに突撃されたときの吹き飛び")]
     private float _armorRushForce = 5;
     [SerializeField, Header("盾持ちに突撃された時のヒットストップ")]
     private float _armorHitStopTime = 0.2f;
@@ -285,6 +284,7 @@ public class PlayerDamageKnockBack : NetworkBehaviour
             {
                 //ぶつかってきた方向を代入
                 _contactNormal = collision.contacts != null && collision.contacts.Length > 0 ? collision.contacts[0].normal : Vector2.up;
+                _armorRushForce = armorMove.PlayerKnockBackValue;
                 if (_hitStopCoroutine != null) StopCoroutine(_hitStopCoroutine);
                 _hitStopCoroutine = StartCoroutine(HitStop(collision, _contactNormal));
                 //ダメージのレバブルを設定
