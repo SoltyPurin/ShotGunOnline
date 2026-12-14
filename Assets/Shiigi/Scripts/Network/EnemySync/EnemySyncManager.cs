@@ -533,7 +533,24 @@ public class EnemySyncManager : MonoBehaviour
 
         for (int i = 0; i < count; i++)
         {
-            writer.WriteValueSafe(hitEnemyIds[i]);
+            ushort enemyId = hitEnemyIds[i];
+            writer.WriteValueSafe(enemyId);
+
+            // ウルト等を含め、送信した全軽量敵にクライアント側の先行ノックバック・接触ダメージ抑止を確実に立てる
+            if (s_handlesById.TryGetValue(enemyId, out var handle) && handle != null)
+            {
+                if (handle.CachedEnemyMove != null && !handle.CachedEnemyMove.IsClientKnockbackPending)
+                {
+                    if (handle.CachedKnockBack != null)
+                    {
+                        handle.CachedKnockBack.PredictLocalKnockBack(playerPos, chargeTime, state, isCrit, isUlt);
+                    }
+                    else
+                    {
+                        handle.CachedEnemyMove.OnKnockBackStarted();
+                    }
+                }
+            }
         }
 
         nm.CustomMessagingManager.SendNamedMessage(
