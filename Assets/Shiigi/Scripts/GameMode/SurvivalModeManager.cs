@@ -441,14 +441,49 @@ public class SurvivalModeManager : MonoBehaviour
             _endCoroutine = null;
         }
 
-        _healOrbSystem.ClearAllLocalViews();
-        _expSoulSystem.ClearAllLocalViews();
-        _eventDirector.ClearAllLocalViews();
+        // シーンアンロード中に OnDestroy からローカルビュー（SpriteRenderer 付き）を手動 Destroy すると
+        // Unity 内部でデッドロックするため、参照クリアのみ行いオブジェクト破棄はシーンアンロードへ委ねる
+        _healOrbSystem.ClearReferencesOnly();
+        _expSoulSystem.ClearReferencesOnly();
+        _eventDirector.ClearReferencesOnly();
         _combatEventBus.Reset();
         if (Instance == this)
         {
             Instance = null;
         }
+    }
+
+    /// <summary>
+    /// シーン遷移直前に呼び出し、サバイバル固有の更新・イベント・ネットワーク受信・コルーチンを完全停止する。
+    /// </summary>
+    public void PrepareForSceneTransition()
+    {
+        _isGameActive = false;
+        _hasTriggeredAllDeadEnd = true;
+        _isSpawnerPaused = true;
+
+        if (_endCoroutine != null)
+        {
+            StopCoroutine(_endCoroutine);
+            _endCoroutine = null;
+        }
+        StopAllCoroutines();
+
+        SurvivalPlayerAgent.OnActiveAgentsChanged -= HandleActiveAgentsChanged;
+        ZombiModeSummonEnemy.OnAnyPopped -= HandleEnemyPopped;
+        SurvivalPlayerState.OnSkillCooldownTriggeredServer -= HandleSkillCooldownTriggeredServer;
+        UnregisterNetworkMessages();
+
+        _pendingSoulSpawns.Clear();
+        _pendingSoulCollects.Clear();
+        _pendingSkillVfx.Clear();
+        _pendingLevelUpChoices.Clear();
+        _healOrbSystem.ClearReferencesOnly();
+        _expSoulSystem.ClearReferencesOnly();
+        _eventDirector.ClearReferencesOnly();
+        _combatEventBus.Reset();
+
+        enabled = false;
     }
 
     #region プレイヤー状態クエリ・操作API

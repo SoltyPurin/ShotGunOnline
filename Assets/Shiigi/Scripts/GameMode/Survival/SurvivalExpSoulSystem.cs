@@ -215,6 +215,16 @@ public class SurvivalExpSoulSystem
         _absorbingViews.Clear();
     }
 
+    /// <summary>
+    /// シーンアンロード時用：手動 Destroy を行わず参照のみクリアする（Unity のシーン破棄に任せる）。
+    /// </summary>
+    public void ClearReferencesOnly()
+    {
+        _clientViews.Clear();
+        _absorbingViews.Clear();
+        _serverSouls.Clear();
+    }
+
     private void PruneDestroyedAbsorbingViews()
     {
         for (int i = _absorbingViews.Count - 1; i >= 0; i--)

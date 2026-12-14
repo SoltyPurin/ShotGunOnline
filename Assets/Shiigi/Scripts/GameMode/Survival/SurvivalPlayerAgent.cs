@@ -134,10 +134,15 @@ public class SurvivalPlayerAgent : MonoBehaviour
 
     private void OnDisable()
     {
-        _spriteDirection?.ResetDownFacingOverride();
-        _shootShape?.SetHidden(false);
-        _chargeGageUI?.SetHidden(false);
-        if (s_activeAgents.Remove(this))
+        bool transitioning = SceneTransitionManager.IsSceneTransitioning;
+        if (!transitioning)
+        {
+            _spriteDirection?.ResetDownFacingOverride();
+            _shootShape?.SetHidden(false);
+            _chargeGageUI?.SetHidden(false);
+        }
+
+        if (s_activeAgents.Remove(this) && !transitioning)
         {
             OnActiveAgentsChanged?.Invoke();
         }
@@ -145,7 +150,7 @@ public class SurvivalPlayerAgent : MonoBehaviour
 
     private void OnDestroy()
     {
-        if (s_activeAgents.Remove(this))
+        if (s_activeAgents.Remove(this) && !SceneTransitionManager.IsSceneTransitioning)
         {
             OnActiveAgentsChanged?.Invoke();
         }
