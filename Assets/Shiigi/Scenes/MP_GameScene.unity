@@ -3372,9 +3372,17 @@ PrefabInstance:
       propertyPath: _inputPlayerShot
       value: 
       objectReference: {fileID: 0}
+    - target: {fileID: 557744773183553515, guid: eb697a877257c5c468e362d6fa3d84c2, type: 3}
+      propertyPath: m_IsActive
+      value: 1
+      objectReference: {fileID: 0}
     - target: {fileID: 1011540413503994021, guid: eb697a877257c5c468e362d6fa3d84c2, type: 3}
       propertyPath: m_Name
       value: Canvas
+      objectReference: {fileID: 0}
+    - target: {fileID: 1011540413503994021, guid: eb697a877257c5c468e362d6fa3d84c2, type: 3}
+      propertyPath: m_IsActive
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 3030208681006821262, guid: eb697a877257c5c468e362d6fa3d84c2, type: 3}
       propertyPath: m_IsActive
@@ -3383,6 +3391,10 @@ PrefabInstance:
     - target: {fileID: 3368387025871839791, guid: eb697a877257c5c468e362d6fa3d84c2, type: 3}
       propertyPath: _player
       value: 
+      objectReference: {fileID: 0}
+    - target: {fileID: 3628276518107911619, guid: eb697a877257c5c468e362d6fa3d84c2, type: 3}
+      propertyPath: m_IsActive
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 3654796158621291494, guid: eb697a877257c5c468e362d6fa3d84c2, type: 3}
       propertyPath: m_Color.a
@@ -3403,6 +3415,10 @@ PrefabInstance:
     - target: {fileID: 5460242032068369882, guid: eb697a877257c5c468e362d6fa3d84c2, type: 3}
       propertyPath: m_TagString
       value: FadeUI
+      objectReference: {fileID: 0}
+    - target: {fileID: 6498610000563301911, guid: eb697a877257c5c468e362d6fa3d84c2, type: 3}
+      propertyPath: m_IsActive
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 6555882949220148911, guid: eb697a877257c5c468e362d6fa3d84c2, type: 3}
       propertyPath: m_Enabled
