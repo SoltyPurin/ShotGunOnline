@@ -133,13 +133,13 @@ public class ArmorKnockBack : EnemyKnockBack
             {
                 if (isCrit)
                 {
-                    StartCoroutine(HitStop(_force, _critStiffnessTime));
+                    StartHitStopCoroutine(_force, _critStiffnessTime);
                     _force = 0;
                     _trenble.TrenbleProtocol(_critStiffnessTime);
                 }
                 else if (isUlt)
                 {
-                    StartCoroutine(HitStop(_force, _ultStiffnessTime));
+                    StartHitStopCoroutine(_force, _ultStiffnessTime);
                     _force = 0;
                     _trenble.TrenbleProtocol(_ultStiffnessTime);
                 }

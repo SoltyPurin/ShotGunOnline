@@ -122,9 +122,14 @@ public class MediumArmorTakeDamage : ArmorTakeDamage
     /// </summary>
     public override void FallDamage()
     {
-        if (!IsServer || _isDead || _isFalling) return;
+        if (!LightweightEnemyHandle.IsServerOrOffline || _isDead || _isFalling) return;
 
         _isFalling = true;
+
+        if (TryGetComponent<EnemyKnockBack>(out var knockBack))
+        {
+            knockBack.Fall();
+        }
 
         // 進行中の突進・溜め・後退を即座に Fall ステートへ切り替えて完全停止させる
         if (_enemyMove is ArmorMove armorMove)
@@ -149,7 +154,14 @@ public class MediumArmorTakeDamage : ArmorTakeDamage
             {
                 deadArmor.EnterDeadState();
             }
-            FallSoundClientRpc();
+            if (NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening && IsServer)
+            {
+                FallSoundClientRpc();
+            }
+            else if (_playTheSEManager != null)
+            {
+                _playTheSEManager.PlayDropSound();
+            }
             StartCoroutine(DeathProtocol(1));
         }
         else
@@ -157,11 +169,22 @@ public class MediumArmorTakeDamage : ArmorTakeDamage
             // 生存時は BossFallToCliffAndHole に復帰シーケンスを一任する（二重テレポート防止）
             if (_bossFall != null)
             {
-                _bossFall.BeginFallReturnSequenceServer();
+                bool started = _bossFall.BeginFallReturnSequenceServer();
+                if (!started && !_bossFall.IsFallSequenceActive)
+                {
+                    _isFalling = false;
+                }
             }
             else
             {
-                FallSoundClientRpc();
+                if (NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening && IsServer)
+                {
+                    FallSoundClientRpc();
+                }
+                else if (_playTheSEManager != null)
+                {
+                    _playTheSEManager.PlayDropSound();
+                }
                 StartCoroutine(ReturnStageFallback());
             }
         }

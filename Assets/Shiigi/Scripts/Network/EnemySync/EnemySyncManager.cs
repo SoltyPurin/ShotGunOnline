@@ -623,9 +623,11 @@ public class EnemySyncManager : MonoBehaviour
 
             handle.IsStateDirty = false;
             var td = handle.CachedTakeDamage;
-            if (td != null && td.IsDead) continue;
+            EnemyState currentState = handle.CachedEnemyMove != null ? handle.CachedEnemyMove.EnemyState : EnemyState.move;
+            // 落下死(EnemyState.fall)は1.8秒の落下アニメーション再生のためにクライアントへ必ず同期する
+            if (td != null && td.IsDead && currentState != EnemyState.fall) continue;
 
-            byte stateByte = handle.CachedEnemyMove != null ? (byte)handle.CachedEnemyMove.EnemyState : (byte)EnemyState.move;
+            byte stateByte = (byte)currentState;
             ushort curHp = td != null ? (ushort)Mathf.Clamp(Mathf.RoundToInt(td.CurrentHpValue), 0, ushort.MaxValue) : (ushort)0;
             ushort maxHp = td != null ? (ushort)Mathf.Clamp(Mathf.RoundToInt(td.CurrentMaxHpValue), 1, ushort.MaxValue) : (ushort)1000;
             byte slowByte = handle.CachedEnemyMove != null

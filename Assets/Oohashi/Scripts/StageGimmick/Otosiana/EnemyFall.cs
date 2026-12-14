@@ -38,10 +38,18 @@ public class EnemyFall : MonoBehaviour
 
     private void OnCollisionEnter2D(Collision2D collision)
     {
+        if (!isActiveAndEnabled || !gameObject.activeInHierarchy) return;
+        if (collision == null || collision.gameObject == null) return;
+
         bool cantFallObject = collision.gameObject.CompareTag(ENEMYBULLETNAME) || collision.gameObject.CompareTag(PLAYERTAGNAME);
         if (!cantFallObject)
         {
-            FallCheckAndDoMethod(collision.gameObject.GetComponent<Collider2D>());
+            if (!LightweightEnemyHandle.IsServerOrOffline) return;
+            Collider2D col = collision.gameObject.GetComponent<Collider2D>();
+            if (col != null)
+            {
+                StartCoroutine(FallCheckAndDoMethod(col));
+            }
         }
     }
 
@@ -52,23 +60,21 @@ public class EnemyFall : MonoBehaviour
     private IEnumerator FallCheckAndDoMethod(Collider2D collision)
     {
         // 床の出現・Colliderの更新を待つ
-        yield return new WaitForSeconds(0.1f);
+        yield return new WaitForSeconds(_fallCheckDelay);
 
-        // プレイヤーの現在のCollider情報を取得
+        if (collision == null || !collision || !collision.enabled || !collision.gameObject.activeInHierarchy)
+        {
+            yield break;
+        }
+
+        // 見下ろし2Dのため、コライダー中心で床有無を判定
         Bounds bounds = collision.bounds;
-
-        // 足元を調べるための判定範囲
-        Vector2 checkPosition = new Vector2(
-            bounds.center.x,
-            bounds.min.y - 0.02f
-        );
-
+        Vector2 checkPosition = bounds.center;
         Vector2 checkSize = new Vector2(
             Mathf.Min(bounds.size.x, _groundCheckWidth),
-            _groundCheckHeight
+            Mathf.Min(bounds.size.y, Mathf.Max(_groundCheckHeight, _groundCheckWidth))
         );
 
-        // 現在の足元に床があるか確認
         Collider2D ground = Physics2D.OverlapBox(
             checkPosition,
             checkSize,
@@ -82,61 +88,95 @@ public class EnemyFall : MonoBehaviour
         }
 
         EnemyKnockBack enKnockback = collision.gameObject.GetComponent<EnemyKnockBack>();
-        //吹き飛び中であれば落下させる
-        if (enKnockback.CanKnockBack)
+        EnemyTakeDamage existingTakeDamage = collision.gameObject.GetComponent<EnemyTakeDamage>();
+        if (existingTakeDamage != null && existingTakeDamage.IsDead)
+        {
+            yield break;
+        }
+
+        // 盾持ち・中ボスの落とし穴判定（突進中または吹き飛び中のみ落下させる）
+        if (collision.CompareTag(ARMORTAGNAME) || collision.CompareTag(MEDIUMARMORTAGNAME))
+        {
+            ArmorMove armorMove = collision.gameObject.GetComponent<ArmorMove>();
+            if (armorMove != null && armorMove.IsFallingOrDead)
+            {
+                yield break;
+            }
+
+            bool wasRushing = armorMove != null && armorMove.InitState == ArmorState.Rush;
+            bool wasKnockedBack = enKnockback != null && enKnockback.CanKnockBack;
+
+            if (wasRushing || wasKnockedBack)
+            {
+                if (enKnockback != null) enKnockback.Fall();
+                collision.gameObject.transform.position = this.gameObject.transform.position;
+
+                BossFallToCliffAndHole bossFall = collision.gameObject.GetComponent<BossFallToCliffAndHole>();
+                if (bossFall != null)
+                {
+                    bossFall.Fall();
+                }
+                else
+                {
+                    EnemyFallToCliff enemyFallToCliff = collision.gameObject.GetComponent<EnemyFallToCliff>();
+                    if (enemyFallToCliff != null)
+                    {
+                        enemyFallToCliff.Fall();
+                    }
+                    else if (existingTakeDamage != null)
+                    {
+                        existingTakeDamage.FallDamage();
+                    }
+                }
+            }
+            else if (armorMove != null)
+            {
+                armorMove.ContactWithSomethingDuring();
+            }
+            yield break;
+        }
+
+        // 吹き飛び中であれば落下させる
+        if (enKnockback != null && enKnockback.CanKnockBack)
         {
             enKnockback.Fall();
             collision.gameObject.transform.position = this.gameObject.transform.position;
-            Animator animator = collision.gameObject.GetComponent<Animator>();
-            animator.enabled = true;
-            animator.SetTrigger(FALLTRIGGER);
             if (collision.gameObject.CompareTag(STONETAGNAME))
             {
+                Animator animator = collision.gameObject.GetComponent<Animator>();
+                if (animator != null)
+                {
+                    animator.enabled = true;
+                    animator.SetTrigger(FALLTRIGGER);
+                }
                 StartCoroutine(StoneDestroy(collision.gameObject));
             }
             else if (collision.gameObject.CompareTag(BOSSTAGNAME))
             {
-                EnemyTakeDamage takeDamage = collision.gameObject.GetComponent<EnemyTakeDamage>();
-                _waveGimmick.StartCoroutine(RESPAWNFALLHOLE);
+                if (_waveGimmick != null)
+                {
+                    _waveGimmick.StartCoroutine(RESPAWNFALLHOLE);
+                }
                 BossFallToCliffAndHole bossFall = collision.gameObject.GetComponent<BossFallToCliffAndHole>();
-                bossFall.StartCoroutine(BOSSFALLCOROUTINE);
-                takeDamage.FallDamage();
+                if (bossFall != null)
+                {
+                    bossFall.Fall();
+                }
+                else if (existingTakeDamage != null)
+                {
+                    existingTakeDamage.FallDamage();
+                }
             }
             else
             {
-                EnemyTakeDamage takeDamage = collision.gameObject.GetComponent<EnemyTakeDamage>();
-                takeDamage.FallDamage();
-            }
-        }
-
-        if(collision.CompareTag(ARMORTAGNAME) || collision.CompareTag(MEDIUMARMORTAGNAME))
-        {
-            ArmorMove armorMove = collision.gameObject.GetComponent<ArmorMove>();
-            bool wasRushing = armorMove != null && armorMove.InitState == ArmorState.Rush;
-
-            enKnockback.Fall();
-            collision.gameObject.transform.position = this.gameObject.transform.position;
-            Animator animator = collision.gameObject.GetComponent<Animator>();
-            animator.enabled = true;
-            animator.SetTrigger(FALLTRIGGER);
-
-            if (armorMove != null)
-            {
-                if (wasRushing)
+                EnemyFallToCliff enemyFallToCliff = collision.gameObject.GetComponent<EnemyFallToCliff>();
+                if (enemyFallToCliff != null)
                 {
-                    ArmorTakeDamage takeDamage = collision.gameObject.GetComponent<ArmorTakeDamage>();
-                    if (takeDamage != null)
-                    {
-                        takeDamage.FallDamage();
-                    }
-                    else
-                    {
-                        armorMove.EnterFallState();
-                    }
+                    enemyFallToCliff.Fall();
                 }
-                else
+                else if (existingTakeDamage != null)
                 {
-                    armorMove.ContactWithSomethingDuring();
+                    existingTakeDamage.FallDamage();
                 }
             }
         }

@@ -137,8 +137,56 @@ public class EnemyMove : Unity.Netcode.NetworkBehaviour
 
     internal void ApplyLightweightStateClient(EnemyState state, float slowMultiplier)
     {
+        bool enteredFall = _localEnemyState != EnemyState.fall && state == EnemyState.fall;
         _localEnemyState = state;
         _localSlowSpeedMultiplier = Mathf.Clamp(slowMultiplier, 0.15f, 1f);
+        if (enteredFall)
+        {
+            HandleClientEnteredFallState();
+        }
+    }
+
+    public override void OnNetworkSpawn()
+    {
+        base.OnNetworkSpawn();
+        _enemyState.OnValueChanged += OnEnemyStateChanged;
+        if (!HasServerAuthority && _enemyState.Value == EnemyState.fall)
+        {
+            HandleClientEnteredFallState();
+        }
+    }
+
+    public override void OnNetworkDespawn()
+    {
+        base.OnNetworkDespawn();
+        _enemyState.OnValueChanged -= OnEnemyStateChanged;
+    }
+
+    private void OnEnemyStateChanged(EnemyState previousValue, EnemyState newValue)
+    {
+        if (!HasServerAuthority && newValue == EnemyState.fall && previousValue != EnemyState.fall)
+        {
+            HandleClientEnteredFallState();
+        }
+    }
+
+    private void HandleClientEnteredFallState()
+    {
+        _isClientKnockbackPending = false;
+        _hasKnockbackPrediction = false;
+        if (_rigidBody != null)
+        {
+            _rigidBody.linearVelocity = Vector2.zero;
+            _rigidBody.angularVelocity = 0f;
+        }
+        if (_agent != null)
+        {
+            _agent.ResetPath();
+        }
+        if (TryGetComponent<EnemyFallToCliff>(out var fallToCliff) && !(fallToCliff is BossFallToCliffAndHole))
+        {
+            fallToCliff.PlayFallVisualLocal(playSound: true);
+        }
     }
 
     protected Vector2 _direction = default;
@@ -225,6 +273,7 @@ public class EnemyMove : Unity.Netcode.NetworkBehaviour
     public void OnKnockBackStarted()
     {
         if (HasServerAuthority) return;
+        if (EnemyState == EnemyState.fall) return;
         _isClientKnockbackPending = true;
         _clientKnockbackTimer = CLIENT_KNOCKBACK_TIMEOUT;
         if (_rigidBody != null)
@@ -239,6 +288,7 @@ public class EnemyMove : Unity.Netcode.NetworkBehaviour
     public void OnKnockBackPredicted(Vector2 blowDirection, float initialForce, float deceleration)
     {
         if (HasServerAuthority) return;
+        if (EnemyState == EnemyState.fall) return;
         OnKnockBackStarted();
         _hasKnockbackPrediction = true;
         _predictionElapsed = 0f;
@@ -401,6 +451,13 @@ public class EnemyMove : Unity.Netcode.NetworkBehaviour
         Vector3 curPos = transform.position;
         EnemyState currentState = EnemyState;
 
+        // 落下中はクライアント先行ノックバック予測を完全に破棄する
+        if (currentState == EnemyState.fall)
+        {
+            _isClientKnockbackPending = false;
+            _hasKnockbackPrediction = false;
+        }
+
         // クライアント側の先行ノックバックタイマー更新
         if (_isClientKnockbackPending)
         {
@@ -520,6 +577,18 @@ public class EnemyMove : Unity.Netcode.NetworkBehaviour
         if (_cantMove)
         {
             _wasCantMove = true;
+            if (curState == EnemyState.fall)
+            {
+                if (_rigidBody != null)
+                {
+                    _rigidBody.linearVelocity = Vector2.zero;
+                    _rigidBody.angularVelocity = 0f;
+                }
+                if (_agent != null)
+                {
+                    _agent.ResetPath();
+                }
+            }
             return;
         }
 

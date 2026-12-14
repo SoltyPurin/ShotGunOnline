@@ -506,7 +506,7 @@ public class EnemyTakeDamage : NetworkBehaviour
             {
                 PlayDamageEffectsClientRpc();
             }
-            if (_enemyMove != null)
+            if (_enemyMove != null && _enemyMove.EnemyState != EnemyState.fall)
             {
                 _enemyMove.EnemyState = EnemyState.knockback;
             }
@@ -572,11 +572,40 @@ public class EnemyTakeDamage : NetworkBehaviour
         {
             if (_isDead) return;
             _isDead = true;
-            if (_enemyMove != null) _enemyMove.EnemyState = EnemyState.fall;
+
+            // ノックバック・硬直・物理速度・当たり判定を即座に停止して落下中の再移動や被弾を防止
+            if (TryGetComponent<EnemyKnockBack>(out var knockBack))
+            {
+                knockBack.Fall();
+            }
+            if (_enemyMove != null)
+            {
+                _enemyMove.EnemyState = EnemyState.fall;
+            }
+            if (TryGetComponent<Rigidbody2D>(out var rb))
+            {
+                rb.linearVelocity = Vector2.zero;
+                rb.angularVelocity = 0f;
+            }
+            if (TryGetComponent<Collider2D>(out var col))
+            {
+                col.enabled = false;
+            }
+
             SetCurrentHpServer(0);
+            if (_hpUI != null) _hpUI.UpdateHP(0);
+
+            if (TryGetComponent<EnemyFallToCliff>(out var fallToCliff) && !(fallToCliff is BossFallToCliffAndHole))
+            {
+                fallToCliff.PlayFallVisualLocal(playSound: true);
+            }
+            else if (_playTheSEManager != null)
+            {
+                _playTheSEManager.PlayDropSound();
+            }
+
             if (gameObject.activeInHierarchy)
             {
-                if (_playTheSEManager != null) _playTheSEManager.PlayDropSound();
                 StartCoroutine(FallDeathProtocol());
             }
         }
@@ -648,6 +677,10 @@ public class EnemyTakeDamage : NetworkBehaviour
             {
                 EnemyBatchPositionSync.EnqueueDespawn(NetworkObject);
             }
+            else
+            {
+                Destroy(gameObject);
+            }
         }
     }
 
@@ -716,6 +749,10 @@ public class EnemyTakeDamage : NetworkBehaviour
         else if (NetworkObject != null && NetworkObject.IsSpawned)
         {
             EnemyBatchPositionSync.EnqueueDespawn(NetworkObject);
+        }
+        else
+        {
+            Destroy(gameObject);
         }
     }
 

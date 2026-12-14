@@ -24,6 +24,8 @@ public class RollingShot : NetworkBehaviour
     private float _initRollingWaitTime = 0;
     private GameObject _playerObject = default;
     private GameObject _activeSurvivalBullet = default;
+    private EnemyMove _enemyMove = default;
+    private EnemyTakeDamage _enemyTakeDamage = default;
     private LightweightEnemyHandle _lightweightHandle;
     private bool _lightweightHandleChecked;
 
@@ -49,6 +51,8 @@ public class RollingShot : NetworkBehaviour
     private void Awake()
     {
         _playerObject = FindNearestPlayer();
+        _enemyMove = GetComponent<EnemyMove>();
+        _enemyTakeDamage = GetComponent<EnemyTakeDamage>();
     }
 
     private GameObject FindNearestPlayer()
@@ -61,6 +65,19 @@ public class RollingShot : NetworkBehaviour
         if (!HasServerAuthority)
         {
             return;
+        }
+        // 死亡中・落下中・出現待機中・轢殺中は射撃しない
+        if (_enemyTakeDamage != null && _enemyTakeDamage.IsDead)
+        {
+            return;
+        }
+        if (_enemyMove != null)
+        {
+            EnemyState state = _enemyMove.EnemyState;
+            if (state == EnemyState.fall || state == EnemyState.Wait || state == EnemyState.roadKill)
+            {
+                return;
+            }
         }
         if (_singleBulletInSurvival && SurvivalModeManager.Instance != null)
         {
