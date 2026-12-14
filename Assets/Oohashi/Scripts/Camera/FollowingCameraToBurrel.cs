@@ -104,7 +104,6 @@ public class FollowingCameraToBurrel : MonoBehaviour
 
         if (FindAnyObjectByType<SurvivalModeManager>())
         {
-            Debug.Log("ゾンビモード");
             StartCoroutine(RegisterPlayer());
             _maxSize = 120;
             //_minSize = 10;
@@ -116,18 +115,6 @@ public class FollowingCameraToBurrel : MonoBehaviour
     {
         yield return null;
         _playersList.AddRange(GameObject.FindGameObjectsWithTag("Player"));
-        Debug.Log($"カメラ登録プレイヤー数：{_playersList.Count}");
-
-        foreach (var testPlayer in _playersList)
-        {
-            if (testPlayer == null)
-            {
-                Debug.Log("登録プレイヤー：null");
-                continue;
-            }
-
-            Debug.Log($"登録プレイヤー：{testPlayer.name} / {testPlayer.transform.position}");
-        }
         _isZombiMode = true;
     }
 
