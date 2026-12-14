@@ -1,6 +1,5 @@
 using Unity.Netcode;
 using UnityEngine;
-using UnityEngine.Playables;
 
 /// <summary>
 /// ゲーム開始時の演出を実行するスクリプト

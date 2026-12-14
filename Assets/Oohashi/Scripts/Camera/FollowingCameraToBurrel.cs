@@ -2,7 +2,6 @@
 using System.Collections;
 using Unity.Netcode;
 using UnityEngine;
-using static UnityEditor.ShaderGraph.Internal.KeywordDependentCollection;
 public class FollowingCameraToBurrel : MonoBehaviour
 {
 
