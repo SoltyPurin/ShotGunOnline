@@ -54,9 +54,38 @@ public class SceneTransitionManager : MonoBehaviour
     private bool _sceneLoadTransition = false;
     private int _despawnFrame = -1;
 
+    /// <summary>
+    /// シーン遷移・アンロード処理中かどうか（各コンポーネントが OnDisable/OnDestroy で
+    /// SpriteRenderer 再有効化や手動 Destroy を行わないよう参照する）。
+    /// </summary>
+    public static bool IsSceneTransitioning { get; private set; }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStaticTransitionFlag()
+    {
+        IsSceneTransitioning = false;
+        SceneManager.sceneLoaded -= HandleAnySceneLoaded;
+    }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    private static void SubscribeSceneLoadedReset()
+    {
+        SceneManager.sceneLoaded -= HandleAnySceneLoaded;
+        SceneManager.sceneLoaded += HandleAnySceneLoaded;
+    }
+
+    private static void HandleAnySceneLoaded(UnityEngine.SceneManagement.Scene scene, LoadSceneMode mode)
+    {
+        if (mode == LoadSceneMode.Single)
+        {
+            IsSceneTransitioning = false;
+        }
+    }
+
     private void Start()
     {
         // 値の初期化
+        IsSceneTransitioning = false;
         _score = 0;
         _timer = 0;
         _transition = false;
@@ -268,6 +297,13 @@ public class SceneTransitionManager : MonoBehaviour
     /// </summary>
     public static void DisableAllSceneRenderersAndBehaviours()
     {
+        IsSceneTransitioning = true;
+        EnemySyncManager.PrepareForSceneTransition();
+        if (SurvivalModeManager.Instance != null)
+        {
+            SurvivalModeManager.Instance.PrepareForSceneTransition();
+        }
+
         FreezeGameplayBeforeSceneUnload();
 
         foreach (Wave wave in FindObjectsByType<Wave>(FindObjectsInactive.Include))

@@ -22,7 +22,10 @@ public class WaveObj : NetworkBehaviour
     }
     public override void OnNetworkSpawn()
     {
-        PopAnim();
+        if (IsServer)
+        {
+            PopAnim();
+        }
     }
     public void PopAnim()
     {
@@ -30,9 +33,24 @@ public class WaveObj : NetworkBehaviour
         {
             _enemySpawnAnim = GetComponent<EnemySpawnAnim>();
         }
-        if (_enemySpawnAnim != null)
+        if (_enemySpawnAnim == null) return;
+
+        if (NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening && IsSpawned)
         {
-            _enemySpawnAnim.StartAnimClientRpc();
+            if (IsServer)
+            {
+                _enemySpawnAnim.StartAnimClientRpc();
+                // Dedicated Server (IsServer && !IsClient) では ClientRpc が自身で実行されないため、
+                // サーバー側のコライダー有効化・EnemyState 解除をローカルでも必ず開始する
+                if (!IsClient)
+                {
+                    _enemySpawnAnim.StartAnimLocal();
+                }
+            }
+        }
+        else
+        {
+            _enemySpawnAnim.StartAnimLocal();
         }
     }
 

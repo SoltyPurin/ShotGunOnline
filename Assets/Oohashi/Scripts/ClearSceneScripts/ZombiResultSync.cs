@@ -25,15 +25,18 @@ public class ZombiResultSync : NetworkBehaviour
             _expectedPlayerCount =
                 NetworkManager.Singleton.ConnectedClientsIds.Count;
 
-            // ƒzƒXƒg©g‚ÌƒXƒRƒA‚ğ“o˜^
-            RegisterScore(
-                NetworkManager.ServerClientId,
-                ScoreData._scoreData
-            );
+            // ãƒ›ã‚¹ãƒˆå…¼ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼ã®å ´åˆã®ã¿è‡ªèº«ã®ã‚¹ã‚³ã‚¢ã‚’ç™»éŒ²ï¼ˆå°‚ç”¨ã‚µãƒ¼ãƒãƒ¼ã¯ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼ã§ã¯ãªã„ãŸã‚ç™»éŒ²ã—ãªã„ï¼‰
+            if (IsHost)
+            {
+                RegisterScore(
+                    NetworkManager.ServerClientId,
+                    ScoreData._scoreData
+                );
+            }
         }
         else
         {
-            // ƒNƒ‰ƒCƒAƒ“ƒg©g‚ÌƒXƒRƒA‚ğƒzƒXƒg‚Ö‘—M
+            // ã‚¯ãƒ©ã‚¤ã‚¢ãƒ³ãƒˆè‡ªèº«ã®ã‚¹ã‚³ã‚¢ã‚’ãƒ›ã‚¹ãƒˆã¸é€ä¿¡
             ScoreData data = ScoreData._scoreData;
 
             if (data == null) return;
@@ -116,6 +119,11 @@ public class ZombiResultSync : NetworkBehaviour
             totalDamage += score.totalDamage;
         }
 
+        if (totalEnemy <= 0 && ScoreData._scoreData != null)
+        {
+            totalEnemy = ScoreData._scoreData.TotalEnemyCount;
+        }
+
         SyncZombieScoreClientRpc(
             normal,
             middle,
@@ -148,6 +156,6 @@ public class ZombiResultSync : NetworkBehaviour
             totalDamage
         );
 
-        Debug.Log($"‘SƒvƒŒƒCƒ„[‡Œv“¢”°”: {normal + middle + boss}");
+        Debug.Log($"å…¨ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼åˆè¨ˆè¨ä¼æ•°: {normal + middle + boss}");
     }
 }

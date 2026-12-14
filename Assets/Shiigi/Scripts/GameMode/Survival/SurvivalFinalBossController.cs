@@ -128,13 +128,29 @@ public class SurvivalFinalBossController : NetworkBehaviour
         _isFinalBoss.OnValueChanged -= OnFinalBossFlagChanged;
         StopAllCoroutines();
         _activeSkillCoroutine = null;
-        CleanupActiveProjectilesAndTelegraphsLocal();
+        if (SceneTransitionManager.IsSceneTransitioning)
+        {
+            _activeOrbs.Clear();
+            _activeTelegraphs.Clear();
+        }
+        else
+        {
+            CleanupActiveProjectilesAndTelegraphsLocal();
+        }
         base.OnNetworkDespawn();
     }
 
     public override void OnDestroy()
     {
-        CleanupActiveProjectilesAndTelegraphsLocal();
+        if (SceneTransitionManager.IsSceneTransitioning)
+        {
+            _activeOrbs.Clear();
+            _activeTelegraphs.Clear();
+        }
+        else
+        {
+            CleanupActiveProjectilesAndTelegraphsLocal();
+        }
         for (int i = 0; i < _instancedMaterials.Count; i++)
         {
             if (_instancedMaterials[i] != null)
