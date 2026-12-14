@@ -496,7 +496,8 @@ public class LobbyDiscoverUI : LobbyViewBase
         if (_detailPlayerCountText != null)
         {
             int currentPlayerCount = SessionPlayerPropertyHelper.GetCurrentPlayerCount(session);
-            _detailPlayerCountText.text = $"{currentPlayerCount} / {session.MaxPlayers}";
+            int maxPlayers = SessionPlayerPropertyHelper.GetDisplayMaxPlayers(session);
+            _detailPlayerCountText.text = $"{currentPlayerCount} / {maxPlayers}";
         }
 
         if (_detailGameStatusText != null)

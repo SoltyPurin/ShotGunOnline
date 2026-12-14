@@ -13,6 +13,9 @@ public class RoomCardUI : MonoBehaviour, ISelectHandler, IPointerEnterHandler
     [SerializeField] private Text _gameModeText;
     [SerializeField] private Graphic _statusIndicator;
 
+    [Header("専用サーバータグ（プレハブ上でアサイン）")]
+    [SerializeField] private GameObject _dedicatedServerTag;
+
     [Header("ボタン")]
     [SerializeField] private Button _joinButton;
     [SerializeField] private Button _cardButton;
@@ -231,7 +234,13 @@ public class RoomCardUI : MonoBehaviour, ISelectHandler, IPointerEnterHandler
         if (_playerCountText != null)
         {
             int currentPlayerCount = SessionPlayerPropertyHelper.GetCurrentPlayerCount(sessionInfo);
-            _playerCountText.text = $"{currentPlayerCount} / {sessionInfo.MaxPlayers}";
+            int maxPlayers = SessionPlayerPropertyHelper.GetDisplayMaxPlayers(sessionInfo);
+            _playerCountText.text = $"{currentPlayerCount} / {maxPlayers}";
+        }
+
+        if (_dedicatedServerTag != null)
+        {
+            _dedicatedServerTag.SetActive(SessionPlayerPropertyHelper.IsDedicatedServerSession(sessionInfo));
         }
 
         var status = SessionPlayerPropertyHelper.GetRoomAvailabilityStatus(sessionInfo);

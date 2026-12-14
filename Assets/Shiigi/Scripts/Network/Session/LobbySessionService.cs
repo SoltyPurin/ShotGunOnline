@@ -156,6 +156,99 @@ public class LobbySessionService : ILobbySessionService, IDisposable
         }
     }
 
+    public async UniTask<bool> CreateDedicatedServerSessionAsync(string roomName, int maxPlayers, RelayProtocol protocol = RelayProtocol.DTLS, string gameModeId = null)
+    {
+        if (!_servicesInitializer.IsInitialized)
+        {
+            bool initialized = await _servicesInitializer.InitializeAsync();
+            if (!initialized)
+            {
+                ServerConsoleLog.Error("Failed to initialize Unity Services for lobby publishing.");
+                return false;
+            }
+        }
+
+        if (!CanStartConnectionAttempt("専用サーバールーム作成")) return false;
+
+        roomName = roomName?.Trim();
+        if (string.IsNullOrEmpty(roomName))
+        {
+            roomName = "SuperShotGun Server";
+        }
+        if (roomName.Length > MaxRoomNameLength)
+        {
+            roomName = roomName.Substring(0, MaxRoomNameLength);
+        }
+
+        int playerCapacity = Mathf.Clamp(maxPlayers, 1, 16);
+        // 専用サーバー自身がホストとして 1 枠消費するため、UGS セッションの MaxPlayers は +1 で作成する
+        int sessionMaxPlayers = playerCapacity + 1;
+
+        _isConnecting = true;
+        var cancellationToken = BeginConnectionAttempt(protocol);
+
+        try
+        {
+            var options = new SessionOptions
+            {
+                Name = roomName,
+                MaxPlayers = sessionMaxPlayers,
+                IsPrivate = true,
+                SessionProperties = SessionPlayerPropertyHelper.CreateSessionProperties(
+                    protocol,
+                    isInGame: false,
+                    gameModeId: gameModeId,
+                    isDedicatedServer: true)
+            }
+            .WithRelayNetwork()
+            .WithNetworkOptions(new NetworkOptions { RelayProtocol = protocol })
+            .WithNetworkHandler(new DedicatedServerRelayNetworkHandler());
+
+            var createdSession = await MultiplayerService.Instance.CreateSessionAsync(options);
+
+            if (cancellationToken.IsCancellationRequested)
+            {
+                await LeaveOrphanSessionAsync(createdSession);
+                return false;
+            }
+
+            _currentSession = createdSession;
+            SubscribeSessionEvents(_currentSession);
+
+            // NGO 専用サーバー起動および Relay サーバーとの疎通確立を待機
+            if (!await _relayConnectionHandler.StartServerAndVerifyAsync(cancellationToken))
+            {
+                await LeaveRoomSessionAsync();
+                return false;
+            }
+
+            if (cancellationToken.IsCancellationRequested || _currentSession == null)
+            {
+                return false;
+            }
+
+            CompleteConnectionAttempt($"専用サーバーとして Relay 接続完了 ({protocol})");
+
+            // Relay 接続が確立したのでルーム一覧に公開する
+            var hostSession = _currentSession.AsHost();
+            hostSession.IsPrivate = false;
+            await hostSession.SavePropertiesAsync();
+
+            ServerConsoleLog.Info($"Published Dedicated Server to Lobby '{roomName}' (Relay={protocol}, MaxPlayers={playerCapacity})");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            ServerConsoleLog.Error($"Failed to publish Dedicated Server to Lobby: {ex.Message}");
+            await LeaveRoomSessionAsync();
+            return false;
+        }
+        finally
+        {
+            _isConnecting = false;
+        }
+    }
+
     public async UniTask<List<ISessionInfo>> SearchRoomSessionsAsync()
     {
         if (!EnsureServicesInitialized())

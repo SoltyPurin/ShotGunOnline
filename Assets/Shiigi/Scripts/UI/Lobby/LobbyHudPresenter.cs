@@ -128,11 +128,7 @@ public sealed class LobbyHudPresenter : IDisposable
                 !isEditingPlayerName &&
                 !LobbyViewBase.IsModalOpen;
 
-            if (currentSession != null)
-            {
-                _partyHudUI.Refresh(canShowHud, currentSession);
-            }
-            else if (DirectLobbyReadySync.IsDirectReadyActive)
+            if (DirectLobbyReadySync.IsDirectReadyActive)
             {
                 _partyHudUI.RefreshDirect(
                     canShowHud,
@@ -141,6 +137,10 @@ public sealed class LobbyHudPresenter : IDisposable
                     DirectLobbyReadySync.Members,
                     DirectLobbyReadySync.IsLocalReady,
                     DirectLobbyReadySync.CountdownSeconds);
+            }
+            else if (currentSession != null)
+            {
+                _partyHudUI.Refresh(canShowHud, currentSession);
             }
             else
             {
@@ -157,15 +157,15 @@ public sealed class LobbyHudPresenter : IDisposable
     {
         bool canShow = currentState != LobbyUIState.Connecting;
         bool canInteract = canShow && !LobbyViewBase.IsModalOpen && !isEditingPlayerName;
-        bool isDirectRoom = currentState == LobbyUIState.InRoom && currentSession == null && DirectLobbyReadySync.IsDirectReadyActive;
+        bool isDirectRoom = currentState == LobbyUIState.InRoom && DirectLobbyReadySync.IsDirectReadyActive;
         bool isInRoom = currentState == LobbyUIState.InRoom && (currentSession != null || isDirectRoom);
 
-        int playerCount = currentSession != null
-            ? currentSession.Players.Count
-            : (isDirectRoom ? DirectLobbyReadySync.TotalCount : 0);
-        int maxPlayers = currentSession != null
-            ? currentSession.MaxPlayers
-            : (isDirectRoom ? DirectLobbyReadySync.MaxPlayers : 0);
+        int playerCount = isDirectRoom
+            ? DirectLobbyReadySync.TotalCount
+            : (currentSession != null ? SessionPlayerPropertyHelper.GetCurrentPlayerCount(currentSession) : 0);
+        int maxPlayers = isDirectRoom
+            ? DirectLobbyReadySync.MaxPlayers
+            : (currentSession != null ? SessionPlayerPropertyHelper.GetDisplayMaxPlayers(currentSession) : 0);
 
         if (_hamburgerMenuUI != null)
         {
@@ -200,10 +200,14 @@ public sealed class LobbyHudPresenter : IDisposable
         ISession session)
     {
         bool isAnyMenuOpen = isHamburgerOpen || isMenuOpen;
-        bool isDirectRoom = state == LobbyUIState.InRoom && session == null && DirectLobbyReadySync.IsDirectReadyActive;
+        bool isDirectRoom = state == LobbyUIState.InRoom && DirectLobbyReadySync.IsDirectReadyActive;
         bool hasRoomCount = state == LobbyUIState.InRoom && (session != null || isDirectRoom);
-        int count = session != null ? session.Players.Count : (isDirectRoom ? DirectLobbyReadySync.TotalCount : 0);
-        int max = session != null ? session.MaxPlayers : (isDirectRoom ? DirectLobbyReadySync.MaxPlayers : 0);
+        int count = isDirectRoom
+            ? DirectLobbyReadySync.TotalCount
+            : (session != null ? SessionPlayerPropertyHelper.GetCurrentPlayerCount(session) : 0);
+        int max = isDirectRoom
+            ? DirectLobbyReadySync.MaxPlayers
+            : (session != null ? SessionPlayerPropertyHelper.GetDisplayMaxPlayers(session) : 0);
 
         if (hasCustomIcons)
         {

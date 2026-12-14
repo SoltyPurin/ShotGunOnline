@@ -1035,11 +1035,7 @@ public class LobbyUIManager : MonoBehaviour
     {
         if (_currentState == LobbyUIState.InRoom)
         {
-            if (_sessionService?.CurrentSession != null)
-            {
-                _roomUI?.Refresh(_sessionService.CurrentSession);
-            }
-            else if (DirectLobbyReadySync.IsDirectReadyActive)
+            if (DirectLobbyReadySync.IsDirectReadyActive)
             {
                 _roomUI?.RefreshDirect(
                     DirectLobbyReadySync.RoomName,
@@ -1049,6 +1045,10 @@ public class LobbyUIManager : MonoBehaviour
                     DirectLobbyReadySync.IsLocalReady,
                     DirectLobbyReadySync.CountdownSeconds);
             }
+            else if (_sessionService?.CurrentSession != null)
+            {
+                _roomUI?.Refresh(_sessionService.CurrentSession);
+            }
         }
         RefreshHudVisuals();
     }
@@ -1057,12 +1057,13 @@ public class LobbyUIManager : MonoBehaviour
     {
         if (_isUpdatingReady || _isBusyOperation || _isStartingGame) return;
 
-        var session = _sessionService?.CurrentSession;
-        if (session == null && DirectLobbyReadySync.IsDirectReadyActive)
+        if (DirectLobbyReadySync.IsDirectReadyActive)
         {
             DirectLobbyReadySync.ToggleLocalReadyClient();
             return;
         }
+
+        var session = _sessionService?.CurrentSession;
         if (session?.CurrentPlayer == null) return;
 
         _isUpdatingReady = true;
