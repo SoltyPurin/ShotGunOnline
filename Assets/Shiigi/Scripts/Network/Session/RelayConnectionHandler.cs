@@ -111,6 +111,34 @@ public class RelayConnectionHandler
     }
 
     /// <summary>
+    /// 専用サーバー（StartServer）として NetworkManager を起動し、Relayサーバーとの双方向接続確立 (Established) を待機する。
+    /// </summary>
+    public async UniTask<bool> StartServerAndVerifyAsync(CancellationToken cancellationToken = default)
+    {
+        var networkManager = NetworkManager.Singleton;
+        if (networkManager == null)
+        {
+            Debug.LogError("[MSM]: NetworkManager.Singleton が存在しません。");
+            return false;
+        }
+
+        // DedicatedServerRelayNetworkHandler 側で既に StartServer されている場合はそのまま接続検証へ進む
+        if (!networkManager.IsListening && !networkManager.StartServer())
+        {
+            Debug.LogError("[MSM]: NetworkManager.StartServer() の実行に失敗しました。");
+            return false;
+        }
+
+        var isConnected = await WaitForConnectionAsync(isHost: true, cancellationToken);
+        if (!isConnected)
+        {
+            Debug.LogError("[MSM]: Relay専用サーバー接続待機または疎通確認に失敗しました。ロビーを破棄します。");
+        }
+
+        return isConnected;
+    }
+
+    /// <summary>
     /// クライアントとして NetworkManager を起動し、Relay経由でのホスト接続確立を待機する。
     /// </summary>
     public async UniTask<bool> StartClientAndVerifyAsync(CancellationToken cancellationToken = default)

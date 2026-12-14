@@ -23,6 +23,7 @@ public static class SessionPlayerPropertyHelper
     public const string GameStatusPropertyKey = "GameStatus";
     public const string GameModeIdPropertyKey = "GameModeId";
     public const string AppVersionPropertyKey = "AppVersion";
+    public const string DedicatedServerPropertyKey = "IsDedicatedServer";
     public const PropertyIndex AppVersionPropertyIndex = PropertyIndex.String1;
     public const FilterField AppVersionFilterField = FilterField.StringIndex1;
     public const string GameStatusWaitingValue = "Waiting";
@@ -51,7 +52,8 @@ public static class SessionPlayerPropertyHelper
         RelayProtocol protocol,
         bool isInGame = false,
         string gameModeId = null,
-        string appVersion = null)
+        string appVersion = null,
+        bool isDedicatedServer = false)
     {
         var gameStatusValue = isInGame ? GameStatusInGameValue : GameStatusWaitingValue;
         var resolvedMode = GameModeCatalogSO.Instance.GetModeById(gameModeId);
@@ -62,13 +64,50 @@ public static class SessionPlayerPropertyHelper
             ? GetCurrentAppVersion()
             : appVersion.Trim();
 
-        return new Dictionary<string, SessionProperty>
+        var properties = new Dictionary<string, SessionProperty>
         {
             { RelayProtocolPropertyKey, new SessionProperty(protocol.ToString(), VisibilityPropertyOptions.Public) },
             { GameStatusPropertyKey, new SessionProperty(gameStatusValue, VisibilityPropertyOptions.Public) },
             { GameModeIdPropertyKey, new SessionProperty(resolvedModeId, VisibilityPropertyOptions.Public) },
             { AppVersionPropertyKey, new SessionProperty(resolvedAppVersion, VisibilityPropertyOptions.Public, AppVersionPropertyIndex) }
         };
+
+        if (isDedicatedServer)
+        {
+            properties[DedicatedServerPropertyKey] = new SessionProperty(TrueValue, VisibilityPropertyOptions.Public);
+        }
+
+        return properties;
+    }
+
+    /// <summary>
+    /// ルーム情報（ISessionInfo）が専用サーバーかどうかを返す
+    /// </summary>
+    public static bool IsDedicatedServerSession(ISessionInfo sessionInfo)
+    {
+        if (sessionInfo?.Properties != null &&
+            sessionInfo.Properties.TryGetValue(DedicatedServerPropertyKey, out var prop) &&
+            !string.IsNullOrWhiteSpace(prop?.Value))
+        {
+            return string.Equals(prop.Value, TrueValue, StringComparison.OrdinalIgnoreCase);
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// 参加中セッション（ISession）が専用サーバーかどうかを返す
+    /// </summary>
+    public static bool IsDedicatedServerSession(ISession session)
+    {
+        if (session?.Properties != null &&
+            session.Properties.TryGetValue(DedicatedServerPropertyKey, out var prop) &&
+            !string.IsNullOrWhiteSpace(prop?.Value))
+        {
+            return string.Equals(prop.Value, TrueValue, StringComparison.OrdinalIgnoreCase);
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -166,12 +205,60 @@ public static class SessionPlayerPropertyHelper
     }
 
     /// <summary>
-    /// ルーム情報（ISessionInfo）の現在参加人数を取得する
+    /// ルーム情報（ISessionInfo）の表示用最大参加人数を取得する（専用サーバーはサーバー自身の1枠を除外）
+    /// </summary>
+    public static int GetDisplayMaxPlayers(ISessionInfo sessionInfo)
+    {
+        if (sessionInfo == null) return 0;
+        return IsDedicatedServerSession(sessionInfo)
+            ? Math.Max(1, sessionInfo.MaxPlayers - 1)
+            : Math.Max(1, sessionInfo.MaxPlayers);
+    }
+
+    /// <summary>
+    /// 参加中セッション（ISession）の表示用最大参加人数を取得する（専用サーバーはサーバー自身の1枠を除外）
+    /// </summary>
+    public static int GetDisplayMaxPlayers(ISession session)
+    {
+        if (session == null) return 0;
+        return IsDedicatedServerSession(session)
+            ? Math.Max(1, session.MaxPlayers - 1)
+            : Math.Max(1, session.MaxPlayers);
+    }
+
+    /// <summary>
+    /// ルーム情報（ISessionInfo）の現在参加人数を取得する（専用サーバーはサーバー自身の1枠を除外）
     /// </summary>
     public static int GetCurrentPlayerCount(ISessionInfo sessionInfo)
     {
         if (sessionInfo == null) return 0;
-        return Math.Max(0, sessionInfo.MaxPlayers - sessionInfo.AvailableSlots);
+        int rawCount = Math.Max(0, sessionInfo.MaxPlayers - sessionInfo.AvailableSlots);
+        return IsDedicatedServerSession(sessionInfo)
+            ? Math.Max(0, rawCount - 1)
+            : rawCount;
+    }
+
+    /// <summary>
+    /// 参加中セッション（ISession）の現在参加人数を取得する（専用サーバーはサーバー自身を除外）
+    /// </summary>
+    public static int GetCurrentPlayerCount(ISession session)
+    {
+        if (session?.Players == null) return 0;
+        if (!IsDedicatedServerSession(session))
+        {
+            return session.Players.Count;
+        }
+
+        int count = 0;
+        var players = session.Players;
+        for (int i = 0; i < players.Count; i++)
+        {
+            if (players[i] != null && players[i].Id != session.Host)
+            {
+                count++;
+            }
+        }
+        return count;
     }
 
     /// <summary>

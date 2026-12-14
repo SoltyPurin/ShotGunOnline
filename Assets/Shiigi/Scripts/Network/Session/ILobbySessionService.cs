@@ -9,6 +9,7 @@ using Unity.Services.Multiplayer;
 public interface IRoomMatchmakingService
 {
     UniTask<bool> CreateRoomSessionAsync(string roomName, int maxPlayers, RelayProtocol protocol = RelayProtocol.DTLS, string gameModeId = null);
+    UniTask<bool> CreateDedicatedServerSessionAsync(string roomName, int maxPlayers, RelayProtocol protocol = RelayProtocol.DTLS, string gameModeId = null);
     UniTask<List<ISessionInfo>> SearchRoomSessionsAsync();
     UniTask<bool> JoinRoomSessionAsync(ISessionInfo targetRoom);
 }

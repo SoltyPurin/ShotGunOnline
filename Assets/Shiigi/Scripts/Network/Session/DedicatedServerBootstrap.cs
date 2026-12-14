@@ -5,6 +5,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Unity.Netcode;
+using Unity.Services.Multiplayer;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -26,6 +27,8 @@ using UnityEngine.SceneManagement;
 ///   -countdown <seconds>   : 全員Ready後の開始カウントダウン秒数（既定: 3.0）
 ///   -target-fps <fps>      : Dedicated Server のフレームレート上限（既定: 60）
 ///   -lobby-scene <name>    : NetworkManager が不在時に読み込む待機シーン名（既定: MultiplayerLobbyScene）
+///   -publish-lobby         : ロビー一覧へ公開する（自動で Unity Relay を有効化し、ポート開放不要で参加可能にする）
+///   -no-publish-lobby      : server.cfg の publish-to-lobby=true を上書きして非公開（Direct）にする
 /// </summary>
 public class DedicatedServerBootstrap : MonoBehaviour
 {
@@ -55,6 +58,7 @@ public class DedicatedServerBootstrap : MonoBehaviour
     private bool _autoStartOnConnect = false;
     private float _readyCountdownSeconds = 3.0f;
     private int _targetFps = 60;
+    private bool _publishToLobby = false;
     private bool _matchStarted = false;
     private bool _isResettingToLobby = false;
     private bool _isShuttingDown = false;
@@ -122,6 +126,7 @@ public class DedicatedServerBootstrap : MonoBehaviour
         _readyCountdownSeconds = cfg.ReadyCountdownSeconds;
         _autoStartOnConnect = cfg.AutoStartOnConnect;
         _targetFps = cfg.TargetFps;
+        _publishToLobby = cfg.PublishToLobby;
 
         if (createdNew)
         {
@@ -224,6 +229,18 @@ public class DedicatedServerBootstrap : MonoBehaviour
                 _autoStartOnConnect = true;
                 continue;
             }
+            if (string.Equals(arg, "-publish-lobby", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(arg, "-publish-to-lobby", StringComparison.OrdinalIgnoreCase))
+            {
+                _publishToLobby = true;
+                continue;
+            }
+            if (string.Equals(arg, "-no-publish-lobby", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(arg, "-no-publish-to-lobby", StringComparison.OrdinalIgnoreCase))
+            {
+                _publishToLobby = false;
+                continue;
+            }
 
             if (i + 1 >= args.Length) continue;
             string next = args[i + 1];
@@ -287,7 +304,15 @@ public class DedicatedServerBootstrap : MonoBehaviour
             Application.targetFrameRate = _targetFps;
             Application.runInBackground = true;
             QualitySettings.vSyncCount = 0;
-            ServerConsoleLog.Info($"Starting Dedicated Server (port={_port}, proto={(_useWebSockets ? "WS/TCP" : "UDP")}, mode={_gameModeId ?? "Default"}, minPlayers={_minPlayersToStart})");
+            if (_publishToLobby)
+            {
+                RelayProtocol relayProto = _useWebSockets ? RelayProtocol.WSS : RelayProtocol.DTLS;
+                ServerConsoleLog.Info($"Starting Dedicated Server with Lobby Publish (Relay={relayProto}, name='{_serverName}', mode={_gameModeId ?? "Default"}, maxPlayers={_maxPlayers}, minPlayers={_minPlayersToStart})");
+            }
+            else
+            {
+                ServerConsoleLog.Info($"Starting Dedicated Server (port={_port}, proto={(_useWebSockets ? "WS/TCP" : "UDP")}, mode={_gameModeId ?? "Default"}, minPlayers={_minPlayersToStart})");
+            }
         }
 
         // NetworkManager / MultiplayerSessionManager が現在シーンに無い場合は待機シーン（ロビー）を読み込む
@@ -320,19 +345,35 @@ public class DedicatedServerBootstrap : MonoBehaviour
         switch (_launchMode)
         {
             case LaunchMode.DedicatedServer:
-                started = await directService.StartDedicatedServerAsync(_port, _address, _gameModeId, _useWebSockets);
+                if (_publishToLobby)
+                {
+                    RelayProtocol relayProtocol = _useWebSockets ? RelayProtocol.WSS : RelayProtocol.DTLS;
+                    started = await MultiplayerSessionManager.Instance.CreateDedicatedServerSessionAsync(
+                        _serverName,
+                        _maxPlayers,
+                        relayProtocol,
+                        _gameModeId);
+                }
+                else
+                {
+                    started = await directService.StartDedicatedServerAsync(_port, _address, _gameModeId, _useWebSockets);
+                }
+
                 if (started)
                 {
                     SubscribeServerEvents();
                     StartConsoleReader();
+                    string endpointSummary = _publishToLobby
+                        ? $"Relay Lobby ({(_useWebSockets ? "WSS" : "DTLS")})"
+                        : $"{_address}:{_port} ({(_useWebSockets ? "WS/TCP" : "UDP")})";
                     if (!_autoStartOnConnect)
                     {
                         BeginReadyWaiting();
-                        ServerConsoleLog.Info($"Listening on {_address}:{_port} ({(_useWebSockets ? "WS/TCP" : "UDP")}). Waiting for >= {_minPlayersToStart} player(s) to Ready (countdown {_readyCountdownSeconds:F0}s).");
+                        ServerConsoleLog.Info($"Listening on {endpointSummary}. Waiting for >= {_minPlayersToStart} player(s) to Ready (countdown {_readyCountdownSeconds:F0}s).");
                     }
                     else
                     {
-                        ServerConsoleLog.Info($"Listening on {_address}:{_port} ({(_useWebSockets ? "WS/TCP" : "UDP")}). Auto-start when >= {_minPlayersToStart} player(s) join.");
+                        ServerConsoleLog.Info($"Listening on {endpointSummary}. Auto-start when >= {_minPlayersToStart} player(s) join.");
                     }
                     ServerConsoleLog.Info("Commands: help | status | start [Survival|Standard] | lobby | kick <id> | stop");
                 }
@@ -349,7 +390,10 @@ public class DedicatedServerBootstrap : MonoBehaviour
 
         if (!started)
         {
-            ServerConsoleLog.Error($"Failed to start (mode={_launchMode}, endpoint={_address}:{_port}). Port may already be in use.");
+            string failDetail = _publishToLobby
+                ? $"mode={_launchMode}, relayLobby=true, proto={(_useWebSockets ? "WSS" : "DTLS")}"
+                : $"mode={_launchMode}, endpoint={_address}:{_port}";
+            ServerConsoleLog.Error($"Failed to start ({failDetail}).");
             if (_launchMode == LaunchMode.DedicatedServer)
             {
                 await UniTask.Delay(TimeSpan.FromSeconds(0.2f), ignoreTimeScale: true);
@@ -390,6 +434,7 @@ public class DedicatedServerBootstrap : MonoBehaviour
                 var msm = MultiplayerSessionManager.Instance;
                 if (msm != null)
                 {
+                    SyncLobbyGameStatus(isInGame: true);
                     msm.StartDirectGameScene(_gameModeId, _targetSceneName);
                 }
             },
@@ -433,6 +478,7 @@ public class DedicatedServerBootstrap : MonoBehaviour
         }
 
         ServerConsoleLog.Info($"Starting match (mode={_gameModeId ?? "Default"}, scene={_targetSceneName ?? "ModeDefault"})");
+        SyncLobbyGameStatus(isInGame: true);
         msm.StartDirectGameScene(_gameModeId, _targetSceneName);
     }
 
@@ -474,8 +520,19 @@ public class DedicatedServerBootstrap : MonoBehaviour
             {
                 BeginReadyWaiting();
             }
+            SyncLobbyGameStatus(isInGame: false);
         }
         _isResettingToLobby = false;
+    }
+
+    private void SyncLobbyGameStatus(bool isInGame)
+    {
+        if (!_publishToLobby) return;
+        var msm = MultiplayerSessionManager.Instance;
+        if (msm != null && msm.CurrentSession != null)
+        {
+            msm.UpdateSessionGameStatusAsync(isInGame).Forget();
+        }
     }
 
     private void StartConsoleReader()
@@ -582,11 +639,21 @@ public class DedicatedServerBootstrap : MonoBehaviour
             {
                 ushort prevPort = _port;
                 bool prevWs = _useWebSockets;
+                bool prevPublish = _publishToLobby;
+                string prevMode = _gameModeId;
                 LoadConfigFile(_configPath);
                 Application.targetFrameRate = _targetFps;
-                if (_port != prevPort || _useWebSockets != prevWs)
+                if (_port != prevPort || _useWebSockets != prevWs || _publishToLobby != prevPublish)
                 {
-                    ServerConsoleLog.Warn("Note: server-port and protocol changes require a server restart.");
+                    ServerConsoleLog.Warn("Note: server-port, protocol, and publish-to-lobby changes require a server restart.");
+                }
+                if (_publishToLobby && !string.Equals(prevMode, _gameModeId, StringComparison.OrdinalIgnoreCase))
+                {
+                    var msm = MultiplayerSessionManager.Instance;
+                    if (msm != null && msm.CurrentSession != null)
+                    {
+                        msm.UpdateSessionGameModeAsync(_gameModeId).Forget();
+                    }
                 }
                 if (!_matchStarted && !_autoStartOnConnect)
                 {
@@ -607,6 +674,7 @@ public class DedicatedServerBootstrap : MonoBehaviour
                 _matchStarted = true;
                 DirectLobbyReadySync.StopServerReadyWaiting();
                 ServerConsoleLog.Info($"Starting match manually (mode={mode ?? "Default"})");
+                SyncLobbyGameStatus(isInGame: true);
                 msm.StartDirectGameScene(mode, _targetSceneName);
                 break;
             }
@@ -623,6 +691,7 @@ public class DedicatedServerBootstrap : MonoBehaviour
                     {
                         BeginReadyWaiting();
                     }
+                    SyncLobbyGameStatus(isInGame: false);
                 }
                 break;
             }
@@ -676,7 +745,10 @@ public class DedicatedServerBootstrap : MonoBehaviour
 
         var sb = new StringBuilder();
         var clients = nm.ConnectedClientsList;
-        sb.Append($"Status: Listening (:{_port} {(_useWebSockets ? "WS" : "UDP")}) | Scene={sceneName} | Clients={clients.Count} | Ready={DirectLobbyReadySync.GetServerReadySummary()} | LwEnemy={EnemySyncManager.ActiveLightweightEnemyCount}");
+        string modeLabel = _publishToLobby
+            ? $"RelayLobby {(_useWebSockets ? "WSS" : "DTLS")}"
+            : $":{_port} {(_useWebSockets ? "WS" : "UDP")}";
+        sb.Append($"Status: Listening ({modeLabel}) | Scene={sceneName} | Clients={clients.Count} | Ready={DirectLobbyReadySync.GetServerReadySummary()} | LwEnemy={EnemySyncManager.ActiveLightweightEnemyCount}");
         if (clients.Count > 0)
         {
             sb.Append(" | IDs=[");
@@ -701,6 +773,12 @@ public class DedicatedServerBootstrap : MonoBehaviour
 
         try
         {
+            var msm = MultiplayerSessionManager.Instance;
+            if (msm != null && msm.CurrentSession != null)
+            {
+                await msm.LeaveRoomSessionAsync();
+            }
+
             var nm = NetworkManager.Singleton;
             if (nm != null && nm.IsListening)
             {

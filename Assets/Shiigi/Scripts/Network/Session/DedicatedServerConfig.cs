@@ -25,6 +25,7 @@ public sealed class DedicatedServerConfig
     public float ReadyCountdownSeconds = 3.0f;
     public bool AutoStartOnConnect = false;
     public int TargetFps = 60;
+    public bool PublishToLobby = false;
 
     /// <summary>
     /// 実行ファイルと同じディレクトリ（Editor 実行時はプロジェクトルート）の server.cfg パスを返す。
@@ -188,6 +189,14 @@ public sealed class DedicatedServerConfig
                     config.TargetFps = Mathf.Clamp(fps, 20, 240);
                 }
                 break;
+
+            case "publish-to-lobby":
+            case "publish-lobby":
+                if (bool.TryParse(value, out bool publishToLobby))
+                {
+                    config.PublishToLobby = publishToLobby;
+                }
+                break;
         }
     }
 
@@ -228,6 +237,9 @@ public sealed class DedicatedServerConfig
         sb.AppendLine();
         sb.AppendLine("# Server tick rate cap");
         sb.AppendLine($"target-fps={d.TargetFps}");
+        sb.AppendLine();
+        sb.AppendLine("# Publish server to Unity Lobby browser (automatically enables Unity Relay; no port forwarding required)");
+        sb.AppendLine($"publish-to-lobby={(d.PublishToLobby ? "true" : "false")}");
 
         File.WriteAllText(path, sb.ToString(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
     }

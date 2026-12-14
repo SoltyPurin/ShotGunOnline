@@ -278,6 +278,26 @@ public class MultiplayerSessionManager : MonoBehaviour, ILobbySessionService, ID
     }
 
     /// <summary>
+    /// 専用サーバー（StartServer）として Relay 経由の公開ルームセッションを作成する
+    /// </summary>
+    public async UniTask<bool> CreateDedicatedServerSessionAsync(string roomName, int maxPlayers, RelayProtocol protocol = RelayProtocol.DTLS, string gameModeId = null)
+    {
+        EnsureSubsystemsInitialized();
+        if (!string.IsNullOrWhiteSpace(gameModeId))
+        {
+            GameModeRuntimeContext.SetActiveMode(gameModeId);
+        }
+
+        bool ok = await _sessionService.CreateDedicatedServerSessionAsync(roomName, maxPlayers, protocol, gameModeId);
+        if (ok)
+        {
+            _isDirectConnectionMode = false;
+            _directEndpointLabel = string.Empty;
+        }
+        return ok;
+    }
+
+    /// <summary>
     /// 公開されているルームを検索
     /// </summary>
     public UniTask<List<ISessionInfo>> SearchRoomSessionsAsync()

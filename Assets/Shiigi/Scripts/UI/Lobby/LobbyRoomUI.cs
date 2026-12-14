@@ -111,8 +111,14 @@ public class LobbyRoomUI : LobbyViewBase
     {
         if (session == null) return;
 
+        bool isDedicated = SessionPlayerPropertyHelper.IsDedicatedServerSession(session);
         if (_roomNameText != null) _roomNameText.text = session.Name;
-        if (_playerCountText != null) _playerCountText.text = $"{session.Players.Count} / {session.MaxPlayers}";
+        if (_playerCountText != null)
+        {
+            int currentCount = SessionPlayerPropertyHelper.GetCurrentPlayerCount(session);
+            int maxPlayers = SessionPlayerPropertyHelper.GetDisplayMaxPlayers(session);
+            _playerCountText.text = $"{currentCount} / {maxPlayers}";
+        }
 
         ClearPlayerList();
         if (_playerEntryPrefab != null && _playerContainer != null)
@@ -121,8 +127,10 @@ public class LobbyRoomUI : LobbyViewBase
             for (int i = 0; i < players.Count; i++)
             {
                 var player = players[i];
-                var entry = Instantiate(_playerEntryPrefab, _playerContainer);
                 bool isHost = session.Host == player.Id;
+                if (isDedicated && isHost) continue;
+
+                var entry = Instantiate(_playerEntryPrefab, _playerContainer);
                 int fallbackSkinId = isHost ? 0 : i;
 
                 entry.Setup(player, isHost, fallbackSkinId);
@@ -130,7 +138,7 @@ public class LobbyRoomUI : LobbyViewBase
             }
         }
 
-        _isLocalHost = session.IsHost;
+        _isLocalHost = !isDedicated && session.IsHost;
         if (_startButton != null) _startButton.gameObject.SetActive(_isLocalHost);
         if (_readyButton != null) _readyButton.gameObject.SetActive(!_isLocalHost);
 
