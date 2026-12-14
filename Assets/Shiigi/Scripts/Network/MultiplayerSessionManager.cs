@@ -1,6 +1,7 @@
 using Cysharp.Threading.Tasks;
 using System;
 using System.Collections.Generic;
+using System.Threading;
 using Unity.Netcode;
 using Unity.Services.Multiplayer;
 using UnityEngine;
@@ -8,7 +9,7 @@ using UnityEngine;
 /// <summary>
 /// マルチプレイセッション関連機能（認証・ルーム管理・ハートビート・シーン遷移・切断処理）のエントリポイント。
 /// </summary>
-public class MultiplayerSessionManager : MonoBehaviour, ILobbySessionService
+public class MultiplayerSessionManager : MonoBehaviour, ILobbySessionService, IDirectConnectionService
 {
     private const string GameSceneName = "MP_GameScene";
     private const float HeartbeatInterval = 2f;
@@ -21,14 +22,19 @@ public class MultiplayerSessionManager : MonoBehaviour, ILobbySessionService
 
     private IUnityServicesInitializer _servicesInitializer;
     private ILobbySessionService _sessionService;
+    private DirectConnectionHandler _directConnectionHandler;
     private SessionHeartbeatMonitor _heartbeatMonitor;
     private NetworkSceneTransitionHandler _sceneTransitionHandler;
     private SessionDisconnectHandler _disconnectHandler;
     private bool _isDisconnecting;
     private UniTask? _disconnectTask;
+    private bool _isDirectConnectionMode;
+    private string _directEndpointLabel = string.Empty;
 
     public ISession CurrentSession => _sessionService?.CurrentSession;
     public bool IsInitialized => _servicesInitializer != null && _servicesInitializer.IsInitialized;
+    public bool IsDirectConnectionMode => _isDirectConnectionMode;
+    public string DirectEndpointLabel => _directEndpointLabel;
 
     public event Action OnSessionChanged
     {
@@ -84,6 +90,7 @@ public class MultiplayerSessionManager : MonoBehaviour, ILobbySessionService
         if (_servicesInitializer != null) return;
 
         _servicesInitializer = new UnityServicesInitializer();
+        _directConnectionHandler = new DirectConnectionHandler();
         _sceneTransitionHandler = new NetworkSceneTransitionHandler(GameSceneName);
         _disconnectHandler = new SessionDisconnectHandler(
             transform,
@@ -228,6 +235,8 @@ public class MultiplayerSessionManager : MonoBehaviour, ILobbySessionService
         }
         finally
         {
+            _isDirectConnectionMode = false;
+            _directEndpointLabel = string.Empty;
             _isDisconnecting = false;
             _disconnectTask = null;
         }
@@ -266,6 +275,26 @@ public class MultiplayerSessionManager : MonoBehaviour, ILobbySessionService
     {
         EnsureSubsystemsInitialized();
         return _sessionService.CreateRoomSessionAsync(roomName, maxPlayers, protocol, gameModeId);
+    }
+
+    /// <summary>
+    /// 専用サーバー（StartServer）として Relay 経由の公開ルームセッションを作成する
+    /// </summary>
+    public async UniTask<bool> CreateDedicatedServerSessionAsync(string roomName, int maxPlayers, RelayProtocol protocol = RelayProtocol.DTLS, string gameModeId = null)
+    {
+        EnsureSubsystemsInitialized();
+        if (!string.IsNullOrWhiteSpace(gameModeId))
+        {
+            GameModeRuntimeContext.SetActiveMode(gameModeId);
+        }
+
+        bool ok = await _sessionService.CreateDedicatedServerSessionAsync(roomName, maxPlayers, protocol, gameModeId);
+        if (ok)
+        {
+            _isDirectConnectionMode = false;
+            _directEndpointLabel = string.Empty;
+        }
+        return ok;
     }
 
     /// <summary>
@@ -365,7 +394,130 @@ public class MultiplayerSessionManager : MonoBehaviour, ILobbySessionService
         string targetSceneName = activeMode != null ? activeMode.SceneName : GameSceneName;
         string modeId = activeMode != null ? activeMode.ModeId : GameModeCatalogSO.DefaultWaveModeId;
 
-        _sessionService.UpdateSessionGameStatusAsync(true).Forget();
+        if (CurrentSession != null)
+        {
+            _sessionService.UpdateSessionGameStatusAsync(true).Forget();
+        }
         _sceneTransitionHandler.StartMultiplayGame(NetworkManager.Singleton, targetSceneName, modeId);
+    }
+
+    /// <summary>
+    /// Relay を使用せず、専用サーバー（Dedicated Server / StartServer）として指定ポートで待受を開始する。
+    /// </summary>
+    public async UniTask<bool> StartDedicatedServerAsync(
+        ushort port = DirectConnectionHandler.DefaultPort,
+        string listenAddress = DirectConnectionHandler.DefaultListenAddress,
+        string gameModeId = null,
+        bool useWebSockets = false,
+        CancellationToken cancellationToken = default)
+    {
+        EnsureSubsystemsInitialized();
+        if (CurrentSession != null)
+        {
+            await _sessionService.LeaveRoomSessionAsync();
+        }
+
+        if (!string.IsNullOrWhiteSpace(gameModeId))
+        {
+            GameModeRuntimeContext.SetActiveMode(gameModeId);
+        }
+
+        bool ok = await _directConnectionHandler.StartDedicatedServerAsync(port, listenAddress, useWebSockets, cancellationToken);
+        if (!ok)
+        {
+            _isDirectConnectionMode = false;
+            _directEndpointLabel = string.Empty;
+            return false;
+        }
+
+        _isDirectConnectionMode = true;
+        _directEndpointLabel = $"{(useWebSockets ? "ws://" : "")}{listenAddress}:{port}";
+        SubscribeNetworkEvents();
+        return true;
+    }
+
+    /// <summary>
+    /// Relay を使用せず、直接接続ホスト（StartHost）として指定ポートで待受を開始する。
+    /// </summary>
+    public async UniTask<bool> StartDirectHostAsync(
+        ushort port = DirectConnectionHandler.DefaultPort,
+        string listenAddress = DirectConnectionHandler.DefaultListenAddress,
+        string gameModeId = null,
+        bool useWebSockets = false,
+        CancellationToken cancellationToken = default)
+    {
+        EnsureSubsystemsInitialized();
+        if (CurrentSession != null)
+        {
+            await _sessionService.LeaveRoomSessionAsync();
+        }
+
+        if (!string.IsNullOrWhiteSpace(gameModeId))
+        {
+            GameModeRuntimeContext.SetActiveMode(gameModeId);
+        }
+
+        bool ok = await _directConnectionHandler.StartDirectHostAsync(port, listenAddress, useWebSockets, cancellationToken);
+        if (!ok)
+        {
+            _isDirectConnectionMode = false;
+            _directEndpointLabel = string.Empty;
+            return false;
+        }
+
+        _isDirectConnectionMode = true;
+        _directEndpointLabel = $"{(useWebSockets ? "ws://" : "")}{listenAddress}:{port}";
+        SubscribeNetworkEvents();
+        return true;
+    }
+
+    /// <summary>
+    /// Relay を使用せず、指定 IP:Port へ直接クライアント接続（StartClient）する。
+    /// </summary>
+    public async UniTask<bool> StartDirectClientAsync(
+        string address,
+        ushort port = DirectConnectionHandler.DefaultPort,
+        bool useWebSockets = false,
+        CancellationToken cancellationToken = default)
+    {
+        EnsureSubsystemsInitialized();
+        if (CurrentSession != null)
+        {
+            await _sessionService.LeaveRoomSessionAsync();
+        }
+
+        bool ok = await _directConnectionHandler.StartDirectClientAsync(address, port, useWebSockets, cancellationToken);
+        if (!ok)
+        {
+            _isDirectConnectionMode = false;
+            _directEndpointLabel = string.Empty;
+            return false;
+        }
+
+        _isDirectConnectionMode = true;
+        _directEndpointLabel = $"{(useWebSockets ? "ws://" : "")}{address}:{port}";
+        SubscribeNetworkEvents();
+        return true;
+    }
+
+    /// <summary>
+    /// 直接接続／専用サーバー稼働中に、指定ゲームモードまたはシーンへ全クライアントを一斉遷移させる。
+    /// </summary>
+    public void StartDirectGameScene(string gameModeId = null, string targetSceneName = null)
+    {
+        EnsureSubsystemsInitialized();
+
+        if (!string.IsNullOrWhiteSpace(gameModeId))
+        {
+            GameModeRuntimeContext.SetActiveMode(gameModeId);
+        }
+
+        var activeMode = GameModeRuntimeContext.CurrentMode;
+        string resolvedScene = !string.IsNullOrWhiteSpace(targetSceneName)
+            ? targetSceneName.Trim()
+            : (activeMode != null ? activeMode.SceneName : GameSceneName);
+        string resolvedModeId = activeMode != null ? activeMode.ModeId : GameModeCatalogSO.DefaultWaveModeId;
+
+        _sceneTransitionHandler.StartMultiplayGame(NetworkManager.Singleton, resolvedScene, resolvedModeId);
     }
 }

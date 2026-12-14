@@ -141,6 +141,8 @@ public class Wave : MonoBehaviour
 
     #region 定数
     private readonly string WAVE_MANAGER = "WaveManager";
+    // 1 FixedUpdate あたりの最大ネットワークスポーン数（一斉SpawnによるTCP送信バッファ溢れ・切断を防止）
+    private const int MAX_NETWORK_SPAWNS_PER_STEP = 3;
     #endregion
 
     /// <summary>
@@ -308,9 +310,16 @@ public class Wave : MonoBehaviour
         // タイマーを加算
         _gimmickFrame++;
 
+        bool isNetworked = NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening;
+        int spawnedThisStep = 0;
+
         // generateFrame分時間が経ったら有効化して次へ
         while (_gimmickFrame >= _gimmickList[_nowGimmick]._generateFrame)
         {
+            if (isNetworked && spawnedThisStep >= MAX_NETWORK_SPAWNS_PER_STEP)
+            {
+                break;
+            }
             WaveGimmick waveGimmickObj = _gimmickList[_nowGimmick]._waveGimmick;
 
             if (waveGimmickObj != null)
@@ -365,6 +374,7 @@ public class Wave : MonoBehaviour
                     {
                         netObj.transform.SetParent(null); // 親子関係を解消
                         netObj.Spawn();
+                        spawnedThisStep++;
                     }
 
                     // 4. 生成された本物のギミックの出現アニメーションを再生
@@ -532,9 +542,13 @@ public class Wave : MonoBehaviour
     private void ObjSetTrue()
     {
         // 敵が存在しないならウェーブ終了可能、ステートを変更し早期リターン
+        // （サバイバル/ゾンビモードは動的スポナー管理のため _objList が空でも終了扱いにはしない）
         if (_objList == null || _objList.Count <= 0)
         {
-            _isWaveEnd = true;
+            if (_waveType != WaveEnemyType.Survival)
+            {
+                _isWaveEnd = true;
+            }
             _nowState = Transition.End;
             return;
         }
@@ -542,9 +556,16 @@ public class Wave : MonoBehaviour
         // タイマーを加算
         _objFrame++;
 
+        bool isNetworked = NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening;
+        int spawnedThisStep = 0;
+
         // generateFrame以上の時間が経ったらオブジェクトを有効化
         while (_objFrame >= _objList[_nowObj]._generateFrame)
         {
+            if (isNetworked && spawnedThisStep >= MAX_NETWORK_SPAWNS_PER_STEP)
+            {
+                break;
+            }
             WaveObj waveChildEnemy = _objList[_nowObj]._waveObj;
 
             if (waveChildEnemy != null)
@@ -574,25 +595,44 @@ public class Wave : MonoBehaviour
                 // 3. 本物のプレハブが見つかったら、ダミーと同じ位置に生成してSpawn
                 if (prefabToSpawn != null)
                 {
-                    GameObject spawnedEnemy = Instantiate(
-                        prefabToSpawn,
-                        waveChildEnemy.transform.position,
-                        waveChildEnemy.transform.rotation
-                    );
+                    GameObject spawnedEnemy = null;
+                    bool spawnedLightweight = false;
 
-                    // ネットワーク上に一斉スポーン（クライアント側にも自動出現）
-                    NetworkObject netObj = spawnedEnemy.GetComponent<NetworkObject>();
-                    if (netObj != null && NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening)
+                    if (EnemySyncManager.CanUseLightweightEnemySync(prefabToSpawn))
                     {
-                        netObj.transform.SetParent(null); // 親子関係を切る
-                        netObj.Spawn();
+                        spawnedEnemy = EnemySyncManager.SpawnLightweightEnemyServer(
+                            prefabToSpawn,
+                            waveChildEnemy.transform.position,
+                            waveChildEnemy.transform.rotation);
+                        spawnedLightweight = spawnedEnemy != null;
                     }
 
-                    // 生成された本物の敵の出現アニメーションを再生
+                    if (!spawnedLightweight)
+                    {
+                        spawnedEnemy = Instantiate(
+                            prefabToSpawn,
+                            waveChildEnemy.transform.position,
+                            waveChildEnemy.transform.rotation
+                        );
+
+                        // ネットワーク上にスポーン（クライアント側にも自動出現）
+                        NetworkObject netObj = spawnedEnemy.GetComponent<NetworkObject>();
+                        if (netObj != null && NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening)
+                        {
+                            netObj.transform.SetParent(null); // 親子関係を切る
+                            netObj.Spawn();
+                            spawnedThisStep++;
+                        }
+                    }
+
+                    // 生成された本物の敵の出現アニメーションを再生（軽量モード時は SpawnLightweightEnemyServer 内で再生済み）
                     WaveObj newWaveObj = spawnedEnemy.GetComponent<WaveObj>();
                     if (newWaveObj != null)
                     {
-                        newWaveObj.PopAnim();
+                        if (!spawnedLightweight)
+                        {
+                            newWaveObj.PopAnim();
+                        }
 
                         // 既存のリストの参照を、新しく生まれた本物の敵に差し替える
                         _objList[_nowObj] = new ObjData
@@ -691,7 +731,7 @@ public class Wave : MonoBehaviour
     /// 全ての敵が消えたかどうかの判定用メソッド
     /// </summary>
     /// <returns>敵がまだ存在するならfalse,しなかったらtrue</returns>
-    public bool IsDelete()
+    public virtual bool IsDelete()
     {
         for (int i = 0; i < _objList.Count; i++)
         {

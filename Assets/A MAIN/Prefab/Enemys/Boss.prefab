@@ -33,6 +33,7 @@ GameObject:
   - component: {fileID: 2474157595412469175}
   - component: {fileID: -3929704095953251194}
   - component: {fileID: -6449568535450904417}
+  - component: {fileID: 7710101010101010104}
   m_Layer: 6
   m_Name: Boss
   m_TagString: Boss
@@ -434,8 +435,8 @@ CircleCollider2D:
   m_UsedByEffector: 0
   m_CompositeOperation: 0
   m_CompositeOrder: 0
-  m_Offset: {x: 0, y: 1.2}
-  m_Radius: 3.0917795
+  m_Offset: {x: 0, y: -0.3}
+  m_Radius: 2.3
 --- !u!50 &8104424340517015094
 Rigidbody2D:
   serializedVersion: 5
@@ -1780,7 +1781,7 @@ Transform:
   m_GameObject: {fileID: 5799600748158442091}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0.7071068, w: 0.7071068}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalPosition: {x: 0, y: -1.5, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -1820,8 +1821,8 @@ CapsuleCollider2D:
   m_UsedByEffector: 0
   m_CompositeOperation: 0
   m_CompositeOrder: 0
-  m_Offset: {x: -0.15844962, y: 0}
-  m_Size: {x: 7.8699546, y: 13.733663}
+  m_Offset: {x: 0, y: 0}
+  m_Size: {x: 3.2, y: 7.6}
   m_Direction: 0
 --- !u!1 &6600155313467951033
 GameObject:
@@ -4422,3 +4423,25 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 1705742295884858979, guid: 7dfe4c8b2d9c8ca45996d15ad18a3744, type: 3}
   m_PrefabInstance: {fileID: 9046959697906077801}
   m_PrefabAsset: {fileID: 0}
+--- !u!114 &7710101010101010104
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 896013826991222920}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a1010000000040008000000000000104, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SurvivalFinalBossController
+  _finalBossAuraMaterial: {fileID: 2100000, guid: a1010000000040008000000000000102, type: 2}
+  _orbitOrbSprite: {fileID: 21300000, guid: a1010000000040008000000000000103, type: 3}
+  _finalBossScaleMultiplier: 1.28
+  _orbitOrbCount: 4
+  _orbitRadius: 2.15
+  _orbitSpeedDeg: 115
+  _shockwaveIntervalNormal: 5.4
+  _shockwaveIntervalEnraged: 3.8
+  _shockwaveTelegraphSeconds: 2.1
+  _shockwaveRadius: 5.4

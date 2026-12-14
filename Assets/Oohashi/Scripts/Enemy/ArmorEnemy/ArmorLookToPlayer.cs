@@ -12,7 +12,7 @@ public class ArmorLookToPlayer : EnemyLookToPlayer
     }
     public override void TurnLeft()
     {
-        if(_armorMove.InitState == ArmorState.Stop)
+        if (_armorMove.InitState == ArmorState.Stop || _armorMove.IsFallingOrDead)
         {
             return;
         }
@@ -22,7 +22,7 @@ public class ArmorLookToPlayer : EnemyLookToPlayer
 
     public override void TurnRight()
     {
-        if (_armorMove.InitState == ArmorState.Stop)
+        if (_armorMove.InitState == ArmorState.Stop || _armorMove.IsFallingOrDead)
         {
             return;
         }

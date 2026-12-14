@@ -1,5 +1,6 @@
 using Cysharp.Threading.Tasks;
 using System;
+using System.Threading.Tasks;
 using Unity.Services.Authentication;
 using Unity.Services.Core;
 using Unity.Services.Core.Environments;
@@ -14,7 +15,8 @@ public class UnityServicesInitializer : IUnityServicesInitializer
     public const string DevelopmentEnvironment = "development";
     public const string ProductEnvironment = "production";
 
-    private UniTask<bool>? _initializeTask;
+    // UniTask.Preserve() は Pending 中の同時複数 await に対応できないため、Task<bool> で進行中タスクを共有する
+    private Task<bool> _initializeTask;
 
     public bool IsInitialized { get; private set; }
 
@@ -22,21 +24,20 @@ public class UnityServicesInitializer : IUnityServicesInitializer
     {
         if (IsInitialized) return UniTask.FromResult(true);
 
-        // 多重初期化・多重匿名サインインによる競合を防ぐため、進行中タスクを共有する
-        if (_initializeTask.HasValue)
+        if (_initializeTask != null)
         {
-            return _initializeTask.Value;
+            return _initializeTask.AsUniTask();
         }
 
-        var task = InitializeCoreAsync().Preserve();
-        if (task.Status == UniTaskStatus.Pending)
+        var task = InitializeCoreAsync();
+        if (!task.IsCompleted)
         {
             _initializeTask = task;
         }
-        return task;
+        return task.AsUniTask();
     }
 
-    private async UniTask<bool> InitializeCoreAsync()
+    private async Task<bool> InitializeCoreAsync()
     {
         try
         {

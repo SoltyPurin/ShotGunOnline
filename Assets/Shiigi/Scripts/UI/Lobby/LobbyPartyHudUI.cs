@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Unity.Services.Multiplayer;
 using UnityEngine;
 using UnityEngine.UI;
@@ -28,6 +29,7 @@ public class LobbyPartyHudUI : MonoBehaviour
 
     private bool _showReadyHint;
     private bool _isLocalReady;
+    private float _countdownSeconds = -1f;
 
     private void Awake()
     {
@@ -106,6 +108,70 @@ public class LobbyPartyHudUI : MonoBehaviour
 
         _showReadyHint = !session.IsHost && session.CurrentPlayer != null;
         _isLocalReady = _showReadyHint && SessionPlayerPropertyHelper.IsPlayerReady(session.CurrentPlayer);
+        _countdownSeconds = -1f;
+        RefreshReadyHintVisuals();
+    }
+
+    /// <summary>
+    /// Dedicated Server（直接接続・ISession 不在）時の簡易パーティHUDを更新する。
+    /// </summary>
+    public void RefreshDirect(
+        bool visible,
+        string roomTitle,
+        int maxPlayers,
+        IReadOnlyList<DirectLobbyReadySync.DirectLobbyMember> members,
+        bool localIsReady,
+        float countdownSeconds)
+    {
+        bool shouldShow = visible;
+        if (gameObject.activeSelf != shouldShow)
+        {
+            gameObject.SetActive(shouldShow);
+        }
+
+        if (!shouldShow) return;
+
+        string baseTitle = string.IsNullOrWhiteSpace(roomTitle) ? "Dedicated Server" : roomTitle;
+        if (_roomNameText != null)
+        {
+            _roomNameText.text = countdownSeconds >= 0f
+                ? $"{baseTitle} ({Mathf.CeilToInt(countdownSeconds)}秒後開始)"
+                : baseTitle;
+        }
+
+        int memberCount = members != null ? members.Count : 0;
+        if (_playerCountText != null)
+        {
+            _playerCountText.text = $"{memberCount} / {Mathf.Max(1, maxPlayers)}";
+        }
+
+        if (_memberEntries != null)
+        {
+            for (int i = 0; i < _memberEntries.Length; i++)
+            {
+                var entry = _memberEntries[i];
+                if (entry == null) continue;
+
+                if (members != null && i < memberCount)
+                {
+                    if (!entry.gameObject.activeSelf)
+                    {
+                        entry.gameObject.SetActive(true);
+                    }
+
+                    var member = members[i];
+                    entry.RefreshDirect(member.PlayerName, member.SkinId, member.IsReady);
+                }
+                else if (entry.gameObject.activeSelf)
+                {
+                    entry.gameObject.SetActive(false);
+                }
+            }
+        }
+
+        _showReadyHint = true;
+        _isLocalReady = localIsReady;
+        _countdownSeconds = countdownSeconds;
         RefreshReadyHintVisuals();
     }
 
@@ -148,7 +214,10 @@ public class LobbyPartyHudUI : MonoBehaviour
 
         if (_readyHintActionText != null)
         {
-            _readyHintActionText.text = _isLocalReady ? "準備を取り消す" : "準備完了";
+            string baseLabel = _isLocalReady ? "準備を取り消す" : "準備完了";
+            _readyHintActionText.text = _countdownSeconds >= 0f
+                ? $"{baseLabel} ({Mathf.CeilToInt(_countdownSeconds)}s)"
+                : baseLabel;
         }
     }
 }

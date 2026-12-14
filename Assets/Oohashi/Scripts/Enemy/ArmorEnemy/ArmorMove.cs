@@ -8,7 +8,9 @@ public enum ArmorState
     Rush,
     Rotate,
     Back,
-    Reservoir
+    Reservoir,
+    Fall,
+    Dead
 }
 public class ArmorMove : EnemyMove
 {
@@ -32,6 +34,11 @@ public class ArmorMove : EnemyMove
         NetworkVariableReadPermission.Everyone,
         NetworkVariableWritePermission.Server
     );
+
+    // 回転中の方向同期の間引き設定（毎FixedUpdate送信を防止）
+    private const float DIRECTION_SYNC_DOT_THRESHOLD = 0.998f; // 約3.6度以上の変化時のみ同期
+    private const float DIRECTION_SYNC_INTERVAL = 0.08f;       // 最大でも約12.5Hzで同期
+    private float _nextDirectionSyncTime = 0f;
 
     private ArmorState _clientPrevState = ArmorState.Stop;
     [SerializeField, Header("突進後の後隙")] 
@@ -82,12 +89,44 @@ public class ArmorMove : EnemyMove
     [SerializeField, Header("後退後の溜め")]
     private float _reservoirTime = 0.5f;
 
+    [SerializeField, Header("プレイヤーを吹き飛ばす威力")]
+    private float _playerKnockBackValue = 3;
+    public float PlayerKnockBackValue
+    {
+        get { return _playerKnockBackValue; }
+    }
+
     private SEManager _seManager = default;
 
 
 
     //後退開始してどれくらい経過したか
     private float _initBackTime = 0;
+
+    // 溜めコルーチン参照（落下・死亡・中断時に確実に停止するため）
+    private Coroutine _reservoirCoroutine = null;
+
+    public bool IsFallingOrDead => InitState == ArmorState.Fall || InitState == ArmorState.Dead;
+
+    private void Awake()
+    {
+        // 標準 NetworkTransform の不要な軸（Z・回転・スケール）同期をカットし、HalfFloat + Unreliable で帯域を節約する
+        if (TryGetComponent<Unity.Netcode.Components.NetworkTransform>(out var netTransform))
+        {
+            netTransform.UseUnreliableDeltas = true;
+            netTransform.UseHalfFloatPrecision = true;
+            netTransform.SyncPositionX = true;
+            netTransform.SyncPositionY = true;
+            netTransform.SyncPositionZ = false;
+            netTransform.SyncRotAngleX = false;
+            netTransform.SyncRotAngleY = false;
+            netTransform.SyncRotAngleZ = false;
+            netTransform.SyncScaleX = false;
+            netTransform.SyncScaleY = false;
+            netTransform.SyncScaleZ = false;
+            netTransform.PositionThreshold = 0.03f;
+        }
+    }
 
     public override void Start()
     {
@@ -100,21 +139,196 @@ public class ArmorMove : EnemyMove
         }
         _originBackSpeed = _backSpeed;
     }
-    private void SetArmorState(ArmorState nextState)
+
+    private void CancelReservoirCoroutine()
     {
+        if (_reservoirCoroutine != null)
+        {
+            StopCoroutine(_reservoirCoroutine);
+            _reservoirCoroutine = null;
+        }
+    }
+
+    private void ResetActionTimers()
+    {
+        _initStopTime = 0f;
+        _initWaitTime = 0f;
+        _initBackTime = 0f;
+        _initRushTime = 0f;
+        _backSpeed = _originBackSpeed;
+    }
+
+    /// <summary>
+    /// すべてのステート遷移をここを通すことで、タイマー・コルーチン・同期変数の不整合を防ぐ
+    /// </summary>
+    private void EnterState(ArmorState nextState)
+    {
+        if (_initState == ArmorState.Dead && nextState != ArmorState.Dead)
+        {
+            return;
+        }
+
+        if (_initState == ArmorState.Reservoir && nextState != ArmorState.Reservoir)
+        {
+            CancelReservoirCoroutine();
+        }
+
         _initState = nextState;
         if (IsServer && IsSpawned)
         {
             _syncedArmorState.Value = nextState;
         }
+
+        switch (nextState)
+        {
+            case ArmorState.Stop:
+                CancelReservoirCoroutine();
+                ResetActionTimers();
+                break;
+
+            case ArmorState.Rotate:
+                _initWaitTime = 0f;
+                _nextDirectionSyncTime = 0f;
+                break;
+
+            case ArmorState.Back:
+                _initBackTime = 0f;
+                _backSpeed = _originBackSpeed;
+                // 突進方向が確定する瞬間に最終方向を確実に同期する
+                if (IsServer && IsSpawned && _direction.sqrMagnitude > 0.0001f)
+                {
+                    _syncedDirection.Value = _direction;
+                }
+                if (_seManager != null)
+                {
+                    _seManager.ShieldBackSE();
+                }
+                break;
+
+            case ArmorState.Reservoir:
+                CancelReservoirCoroutine();
+                _initBackTime = 0f;
+                _backSpeed = _originBackSpeed;
+                if (gameObject.activeInHierarchy)
+                {
+                    _reservoirCoroutine = StartCoroutine(Reservoir());
+                }
+                break;
+
+            case ArmorState.Rush:
+                _initRushTime = 0f;
+                break;
+
+            case ArmorState.Fall:
+                CancelReservoirCoroutine();
+                ResetActionTimers();
+                _cantMove = true;
+                if (TryGetComponent<Rigidbody2D>(out var fallRb))
+                {
+                    fallRb.linearVelocity = Vector2.zero;
+                    fallRb.angularVelocity = 0f;
+                }
+                if (TryGetComponent<EnemyKnockBack>(out var fallKb))
+                {
+                    fallKb.Fall();
+                }
+                if (LightweightEnemyHandle.IsServerOrOffline)
+                {
+                    _enemyState.Value = EnemyState.fall;
+                }
+                break;
+
+            case ArmorState.Dead:
+                CancelReservoirCoroutine();
+                ResetActionTimers();
+                _cantMove = true;
+                if (TryGetComponent<Rigidbody2D>(out var deadRb))
+                {
+                    deadRb.linearVelocity = Vector2.zero;
+                    deadRb.angularVelocity = 0f;
+                }
+                if (TryGetComponent<EnemyKnockBack>(out var deadKb))
+                {
+                    deadKb.Fall();
+                }
+                break;
+        }
+    }
+
+    /// <summary>
+    /// 落下開始時に呼び出し、進行中の突進・溜め・後退を即座に完全中断する
+    /// </summary>
+    public void EnterFallState()
+    {
+        if (!LightweightEnemyHandle.IsServerOrOffline) return;
+        if (_initState == ArmorState.Dead) return;
+        EnterState(ArmorState.Fall);
+    }
+
+    /// <summary>
+    /// 落下からのステージ復帰完了時に呼び出し、必ず安全な待機(Stop)状態から再開する
+    /// </summary>
+    public void OnReturnFromFall()
+    {
+        if (!LightweightEnemyHandle.IsServerOrOffline) return;
+        if (_initState == ArmorState.Dead) return;
+
+        Rigidbody2D rb = GetComponent<Rigidbody2D>();
+        if (rb != null)
+        {
+            rb.linearVelocity = Vector2.zero;
+            rb.angularVelocity = 0f;
+        }
+
+        if (TryGetComponent<EnemyKnockBack>(out var kb))
+        {
+            kb.Fall();
+        }
+
+        _cantMove = false;
+        _enemyState.Value = EnemyState.move;
+        EnterState(ArmorState.Stop);
+    }
+
+    /// <summary>
+    /// 死亡時に呼び出し、以降の行動・ステート遷移を完全に停止する
+    /// </summary>
+    public void EnterDeadState()
+    {
+        if (!LightweightEnemyHandle.IsServerOrOffline) return;
+        EnterState(ArmorState.Dead);
     }
 
     public override void FixedUpdate()
     {
         // クライアント側：移動自体はサーバー(NetworkTransform)に任せ、同期されたステートと方向から演出・回転・タイマーを更新する
-        if (!IsServer)
+        if (!LightweightEnemyHandle.IsServerOrOffline)
         {
             UpdateClientVisualState();
+            return;
+        }
+
+        // 死亡中は一切処理しない
+        if (_initState == ArmorState.Dead)
+        {
+            return;
+        }
+
+        UpdateSlowStatusServer();
+
+        // EnemyState.fall と ArmorState.Fall の同期崩れを自動補正
+        if (_enemyState.Value == EnemyState.fall)
+        {
+            if (_initState != ArmorState.Fall)
+            {
+                EnterFallState();
+            }
+            return;
+        }
+
+        // 落下ステート中は明示的な OnReturnFromFall() まで行動しない
+        if (_initState == ArmorState.Fall)
+        {
             return;
         }
 
@@ -124,61 +338,57 @@ public class ArmorMove : EnemyMove
             FindPlayer();
             _findPlayerTimer = 0;
         }
+
+        bool isKnockedBack = _enemyState.Value == EnemyState.knockback;
+
         switch (_initState)
         {
             case ArmorState.Stop:
-                //現在の停止時間を測る(後隙)
+                // 現在の停止時間を測る(後隙)
                 _initStopTime += Time.fixedDeltaTime;
-                //後隙が終わったらまたプレイヤーの方に回転して溜め開始
-                if(_initStopTime>= _recoveryTime)
+                if (_initStopTime >= _recoveryTime)
                 {
-                    SetArmorState(ArmorState.Rotate);
-                    _initStopTime = 0;
+                    EnterState(ArmorState.Rotate);
                 }
                 break;
+
             case ArmorState.Rotate:
                 if (_playerObject == null)
                 {
                     break;
                 }
-                //狙いを定めてる時間を測る(溜め)
+                // 狙いを定めてる時間を測る(溜め)
                 _initWaitTime += Time.fixedDeltaTime;
-                //プレイヤーの座標から自分の座標を引くことで方向を取得
                 _direction = (_playerObject.transform.position - transform.position).normalized;
-                if (IsSpawned)
+                if (IsSpawned && Time.unscaledTime >= _nextDirectionSyncTime &&
+                    Vector2.Dot(_syncedDirection.Value, _direction) < DIRECTION_SYNC_DOT_THRESHOLD)
                 {
                     _syncedDirection.Value = _direction;
+                    _nextDirectionSyncTime = Time.unscaledTime + DIRECTION_SYNC_INTERVAL;
                 }
-                //回転させる
                 if (_armorRotation != null)
                 {
                     _armorRotation.ChangeRotate(_direction);
                 }
-                //溜め時間が来たら後退させる
-                if(_initWaitTime>= _waitLimitTime)
+                if (_initWaitTime >= _waitLimitTime)
                 {
-                    SetArmorState(ArmorState.Back);
-                    if (_seManager != null)
-                    {
-                        _seManager.ShieldBackSE();
-                    }
-                    _initWaitTime = 0;
+                    EnterState(ArmorState.Back);
                 }
                 break;
 
             case ArmorState.Back:
-                //現在の後退した時間が指定の後退時間まで来たら実行
-                if(_initBackTime >= _backTime )
+                if (isKnockedBack)
                 {
-                    //ステートをReservoirにして動かないようにする
-                    SetArmorState(ArmorState.Reservoir);
-                    //コルーチン作動
-                    StartCoroutine(Reservoir());
+                    break;
+                }
+                if (_initBackTime >= _backTime)
+                {
+                    EnterState(ArmorState.Reservoir);
                 }
                 else
                 {
-                    //後退の処理、徐々に後退速度が下がる
-                    transform.position -= (Vector3)_direction * _backSpeed * Time.fixedDeltaTime;
+                    // 後退の処理、徐々に後退速度が下がる
+                    transform.position -= (Vector3)_direction * (_backSpeed * SlowSpeedMultiplier) * Time.fixedDeltaTime;
                     _initBackTime += Time.fixedDeltaTime;
                     _backSpeed -= _decSpeed;
                     _backSpeed = Mathf.Clamp(_backSpeed, 0, _originBackSpeed);
@@ -186,20 +396,17 @@ public class ArmorMove : EnemyMove
                 break;
 
             case ArmorState.Reservoir:
-                //コルーチンで処理してるのでなにもしない
+                // コルーチンで待機中
                 break;
 
-
             case ArmorState.Rush:
-                _cantMove = _enemyState.Value == EnemyState.knockback || _enemyState.Value == EnemyState.fall;
-                //ノックバック中または落下中は移動しないようにする
+                _cantMove = isKnockedBack;
                 if (_cantMove)
                 {
                     return;
                 }
                 Moving();
                 break;
-
         }
     }
 
@@ -224,6 +431,11 @@ public class ArmorMove : EnemyMove
             else if (currentState == ArmorState.Back && _seManager != null)
             {
                 _seManager.ShieldBackSE();
+            }
+            else if (currentState == ArmorState.Fall || currentState == ArmorState.Dead)
+            {
+                _initStopTime = 0f;
+                _initWaitTime = 0f;
             }
             _clientPrevState = currentState;
         }
@@ -258,19 +470,21 @@ public class ArmorMove : EnemyMove
     }
 
     /// <summary>
-    ///　後退してから少し待って突撃させるコルーチン
+    /// 後退してから少し待って突撃させるコルーチン
     /// </summary>
     /// <returns>指定時間分待機</returns>
     private IEnumerator Reservoir()
     {
-        //突撃待機時間分待つ
         yield return new WaitForSeconds(_reservoirTime);
-        //突撃ステートに変更、後退時間及び後退速度を変更
-        SetArmorState(ArmorState.Rush);
-        _initBackTime = 0;
-        _initRushTime = 0;
-        _backSpeed = _originBackSpeed;
+        _reservoirCoroutine = null;
 
+        // 待機中に落下・死亡・他ステートへ遷移していたら突進に移行しない
+        if (!LightweightEnemyHandle.IsServerOrOffline || _initState != ArmorState.Reservoir || _enemyState.Value == EnemyState.fall)
+        {
+            yield break;
+        }
+
+        EnterState(ArmorState.Rush);
     }
 
     /// <summary>
@@ -278,29 +492,29 @@ public class ArmorMove : EnemyMove
     /// </summary>
     public override void Moving()
     {
-        //移動方向に速度と時間を掛けて移動させる
-        transform.position += (Vector3)_direction * _moveSpeed * Time.fixedDeltaTime;
-        //突撃時間計測
+        // 移動方向に速度と時間を掛けて移動させる
+        transform.position += (Vector3)_direction * (_moveSpeed * SlowSpeedMultiplier) * Time.fixedDeltaTime;
+        // 突撃時間計測
         _initRushTime += Time.fixedDeltaTime;
-        //効果音再生
+        // 効果音再生
         if (_seManager != null)
         {
             _seManager.ShieldRushSE();
         }
-        //指定時間分突撃したら停止
-        if(_initRushTime>= _rushTime)
+        // 指定時間分突撃したら停止
+        if (_initRushTime >= _rushTime)
         {
-            _initRushTime = 0;
-            SetArmorState(ArmorState.Stop);
+            EnterState(ArmorState.Stop);
         }
     }
 
     /// <summary>
-    /// 突撃してるときに落とし穴や岩に触れた時のメソッド
+    /// 突撃してるときに岩などに触れた時のメソッド（即座に突進を終了して Stop へ遷移）
     /// </summary>
     public void ContactWithSomethingDuring()
     {
-        //突撃時間を強制的に最大にして突進停止
-        _initRushTime = _rushTime;
+        if (!LightweightEnemyHandle.IsServerOrOffline) return;
+        if (_initState == ArmorState.Fall || _initState == ArmorState.Dead) return;
+        EnterState(ArmorState.Stop);
     }
 }

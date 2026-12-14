@@ -12,7 +12,6 @@ public class PlayerDamageKnockBack : NetworkBehaviour
     [Header("吹き飛ぶ力")]
     [SerializeField] private float _force = 2;
 
-    [SerializeField, Header("盾持ちに突撃されたときの吹き飛び")]
     private float _armorRushForce = 5;
     [SerializeField, Header("盾持ちに突撃された時のヒットストップ")]
     private float _armorHitStopTime = 0.2f;
@@ -285,6 +284,7 @@ public class PlayerDamageKnockBack : NetworkBehaviour
             {
                 //ぶつかってきた方向を代入
                 _contactNormal = collision.contacts != null && collision.contacts.Length > 0 ? collision.contacts[0].normal : Vector2.up;
+                _armorRushForce = armorMove.PlayerKnockBackValue;
                 if (_hitStopCoroutine != null) StopCoroutine(_hitStopCoroutine);
                 _hitStopCoroutine = StartCoroutine(HitStop(collision, _contactNormal));
                 //ダメージのレバブルを設定
@@ -353,17 +353,17 @@ public class PlayerDamageKnockBack : NetworkBehaviour
 
 
     /// <summary>
-    /// サーバー側で敵の爆発等が命中した際、対象プレイヤーのOwner端末へ確実に被弾ノックバックを適用する
+    /// サーバー側で敵の爆発やボス範囲攻撃等が命中した際、対象プレイヤーのOwner端末へ確実に被弾ノックバックを適用する
     /// </summary>
-    public void ApplyServerExplosionHit(Vector3 direction, float power)
+    public void ApplyServerExplosionHit(Vector3 direction, float power, EnemyAttackType attackType = EnemyAttackType.Explosion)
     {
         if (IsOwner || !IsSpawned)
         {
-            SetDirection(direction, power, null, EnemyAttackType.Explosion);
+            SetDirection(direction, power, null, attackType);
         }
         else if (IsServer)
         {
-            TakeDamageOwnerRpc(direction, power);
+            TakeDamageWithTypeOwnerRpc(direction, power, (byte)attackType);
         }
     }
 
@@ -371,6 +371,12 @@ public class PlayerDamageKnockBack : NetworkBehaviour
     private void TakeDamageOwnerRpc(Vector3 direction, float power)
     {
         SetDirection(direction, power, null, EnemyAttackType.Explosion);
+    }
+
+    [Rpc(SendTo.Owner)]
+    private void TakeDamageWithTypeOwnerRpc(Vector3 direction, float power, byte attackTypeByte)
+    {
+        SetDirection(direction, power, null, (EnemyAttackType)attackTypeByte);
     }
 
     /// <summary>

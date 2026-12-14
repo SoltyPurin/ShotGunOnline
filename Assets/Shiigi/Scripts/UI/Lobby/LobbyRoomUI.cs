@@ -111,8 +111,14 @@ public class LobbyRoomUI : LobbyViewBase
     {
         if (session == null) return;
 
+        bool isDedicated = SessionPlayerPropertyHelper.IsDedicatedServerSession(session);
         if (_roomNameText != null) _roomNameText.text = session.Name;
-        if (_playerCountText != null) _playerCountText.text = $"{session.Players.Count} / {session.MaxPlayers}";
+        if (_playerCountText != null)
+        {
+            int currentCount = SessionPlayerPropertyHelper.GetCurrentPlayerCount(session);
+            int maxPlayers = SessionPlayerPropertyHelper.GetDisplayMaxPlayers(session);
+            _playerCountText.text = $"{currentCount} / {maxPlayers}";
+        }
 
         ClearPlayerList();
         if (_playerEntryPrefab != null && _playerContainer != null)
@@ -121,8 +127,10 @@ public class LobbyRoomUI : LobbyViewBase
             for (int i = 0; i < players.Count; i++)
             {
                 var player = players[i];
-                var entry = Instantiate(_playerEntryPrefab, _playerContainer);
                 bool isHost = session.Host == player.Id;
+                if (isDedicated && isHost) continue;
+
+                var entry = Instantiate(_playerEntryPrefab, _playerContainer);
                 int fallbackSkinId = isHost ? 0 : i;
 
                 entry.Setup(player, isHost, fallbackSkinId);
@@ -130,7 +138,7 @@ public class LobbyRoomUI : LobbyViewBase
             }
         }
 
-        _isLocalHost = session.IsHost;
+        _isLocalHost = !isDedicated && session.IsHost;
         if (_startButton != null) _startButton.gameObject.SetActive(_isLocalHost);
         if (_readyButton != null) _readyButton.gameObject.SetActive(!_isLocalHost);
 
@@ -155,6 +163,59 @@ public class LobbyRoomUI : LobbyViewBase
         }
 
         RebuildControllerNavigation(_isLocalHost);
+    }
+
+    /// <summary>
+    /// Dedicated Server（直接接続・ISession 不在）時のルーム情報を表示更新する。
+    /// </summary>
+    public void RefreshDirect(
+        string roomTitle,
+        int maxPlayers,
+        string gameModeId,
+        IReadOnlyList<DirectLobbyReadySync.DirectLobbyMember> members,
+        bool localIsReady,
+        float countdownSeconds)
+    {
+        string baseTitle = string.IsNullOrWhiteSpace(roomTitle) ? "Dedicated Server" : roomTitle;
+        if (_roomNameText != null)
+        {
+            _roomNameText.text = countdownSeconds >= 0f
+                ? $"{baseTitle} (開始まで {Mathf.CeilToInt(countdownSeconds)}秒)"
+                : baseTitle;
+        }
+
+        int memberCount = members != null ? members.Count : 0;
+        if (_playerCountText != null)
+        {
+            _playerCountText.text = $"{memberCount} / {Mathf.Max(1, maxPlayers)}";
+        }
+
+        ClearPlayerList();
+        if (_playerEntryPrefab != null && _playerContainer != null && members != null)
+        {
+            for (int i = 0; i < members.Count; i++)
+            {
+                var member = members[i];
+                var entry = Instantiate(_playerEntryPrefab, _playerContainer);
+                entry.SetupDirect(member.PlayerName, member.SkinId, member.IsReady);
+                _spawnedEntries.Add(entry);
+            }
+        }
+
+        _isLocalHost = false;
+        _canHostStartGame = false;
+        if (_startButton != null) _startButton.gameObject.SetActive(false);
+        if (_readyButton != null) _readyButton.gameObject.SetActive(true);
+
+        RefreshGameModeUIById(gameModeId, isLocalHost: false);
+
+        _localIsReady = localIsReady;
+        if (_readyButtonText != null)
+        {
+            _readyButtonText.text = _localIsReady ? "取り消し" : "準備完了";
+        }
+
+        RebuildControllerNavigation(isLocalHost: false);
     }
 
     protected override void OnShowCompleted()
@@ -249,6 +310,17 @@ public class LobbyRoomUI : LobbyViewBase
     private void RefreshGameModeUI(ISession session, bool isLocalHost)
     {
         var mode = SessionPlayerPropertyHelper.GetSessionGameMode(session);
+        ApplyGameModeEntry(mode, isLocalHost);
+    }
+
+    private void RefreshGameModeUIById(string gameModeId, bool isLocalHost)
+    {
+        var mode = GameModeCatalogSO.Instance.GetModeById(gameModeId);
+        ApplyGameModeEntry(mode, isLocalHost);
+    }
+
+    private void ApplyGameModeEntry(GameModeEntry mode, bool isLocalHost)
+    {
         _currentGameModeId = mode != null ? mode.ModeId : GameModeCatalogSO.DefaultWaveModeId;
 
         if (_gameModeNameText != null)

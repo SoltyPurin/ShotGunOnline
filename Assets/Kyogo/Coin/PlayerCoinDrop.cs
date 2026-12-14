@@ -13,7 +13,15 @@ public class PlayerCoinDrop : NetworkBehaviour
     /// <param name="targetPlayer">ソウルが向かうターゲットプレイヤー（未指定の場合は最寄りプレイヤー）</param>
     public void CoinDrop(int coinDrops, bool isPlayerSoulGot, GameObject targetPlayer = null)
     {
-        if (!IsServer)
+        // 軽量同期（EnemySyncManager）の雑魚敵は NetworkObject が未スポーンのため、NetworkManager.Singleton.IsServer も許容する
+        bool hasServerAuthority = IsServer ||
+            (NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening && NetworkManager.Singleton.IsServer);
+        if (!hasServerAuthority)
+        {
+            return;
+        }
+        // サバイバルモードではアルティメットゲージはアップグレードのみで溜めるため、敵撃破・落下時のソウルドロップを無効化
+        if (SurvivalModeManager.Instance != null)
         {
             return;
         }

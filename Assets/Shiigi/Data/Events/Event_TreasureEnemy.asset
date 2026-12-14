@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a1010000000040008000000000000052, type: 3}
+  m_Name: Event_TreasureEnemy
+  m_EditorClassIdentifier: Assembly-CSharp::TreasureEnemyEventSO
+  _eventId: treasure_enemy
+  _eventType: 3
+  _displayTitle: "\u30C8\u30EC\u30B8\u30E3\u30FC\u3066\u304D \u3057\u3085\u3064\u3052\u3093!"
+  _displaySubTitle: "\u304A\u3044\u304B\u3051\u3066 \u30BD\u30A6\u30EB\u3092\u3046\u3070\u3048!"
+  _themeColor: {r: 1, g: 0.84, b: 0.24, a: 1}
+  _viewPrefab: {fileID: 11400000, guid: a1010000000040008000000000000072, type: 3}
+  _enabled: 1
+  _weight: 10
+  _minWaveNumber: 1
+  _minStandingPlayers: 1
+  _maxPlayersLimit: 0
+  _treasureEnemyPrefab: {fileID: 7256754549358920131, guid: ff4a2ca87682717429a58049636dc4bc, type: 3}
+  _durationSeconds: 30
+  _hpMultiplier: 3.2
+  _fleeSpeed: 4.6
+  _maxArenaRadius: 11.5
+  _auraRadius: 1.6
+  _soulsPerHitDrop: 3
+  _hitDropCooldownSeconds: 0.45
+  _soulsOnKillBurst: 14
+  _expPerSoul: 2

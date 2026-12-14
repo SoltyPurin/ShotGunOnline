@@ -119,9 +119,15 @@ public class SEManager : MonoBehaviour
     {
         _shield_audioSource.PlayOneShot(_guardSE);
     }
-    public void PlayBombSound()
+    private float _lastBombSeTime = -10f;
+    private const float BOMB_SE_MIN_INTERVAL = 0.14f;
+
+    public void PlayBombSound(float volumeScale = 1f)
     {
-        _audioSource.PlayOneShot(_bombSE);
+        if (_bombSE == null || _audioSource == null) return;
+        if (Time.unscaledTime - _lastBombSeTime < BOMB_SE_MIN_INTERVAL) return;
+        _lastBombSeTime = Time.unscaledTime;
+        _audioSource.PlayOneShot(_bombSE, Mathf.Clamp01(volumeScale));
     }
 
     public void PlayRoadKill()

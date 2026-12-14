@@ -87,7 +87,18 @@ public class SurvivalWaveHudUI : MonoBehaviour
 
         if (_waveNumberText != null)
         {
-            _waveNumberText.text = $"WAVE {currentWave:00}";
+            var survival = SurvivalModeManager.Instance;
+            if (survival != null && survival.EnableFinalWaveClear)
+            {
+                int finalWave = survival.FinalBossWaveNumber;
+                _waveNumberText.text = currentWave >= finalWave
+                    ? "FINAL WAVE"
+                    : $"WAVE {currentWave:00} / {finalWave:00}";
+            }
+            else
+            {
+                _waveNumberText.text = $"WAVE {currentWave:00}";
+            }
         }
 
         if (_bestWaveText != null)
@@ -99,7 +110,9 @@ public class SurvivalWaveHudUI : MonoBehaviour
         {
             if (_phaseLabelText != null)
             {
-                _phaseLabelText.text = "BOSS BATTLE";
+                var survival = SurvivalModeManager.Instance;
+                bool isFinalBoss = survival != null && survival.IsFinalBossWave(currentWave);
+                _phaseLabelText.text = isFinalBoss ? "FINAL BOSS" : "BOSS BATTLE";
                 _phaseLabelText.color = BossPausedColor;
             }
             if (_timerText != null)

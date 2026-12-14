@@ -33,6 +33,12 @@ public class MiddleBossCharacterSpawner : NetworkBehaviour
             {
                 waveObj.PopAnim();
             }
+
+            if (SurvivalModeManager.Instance != null && _spawnBoss.TryGetComponent<EnemyTakeDamage>(out var takeDamage))
+            {
+                takeDamage.SetZombiMode();
+                takeDamage.ApplySurvivalWaveScaling(SurvivalModeManager.Instance.GetEnemyHpMultiplier(isBossOrMidBoss: true));
+            }
         }
 
         if (!_isSpawnWithZako)

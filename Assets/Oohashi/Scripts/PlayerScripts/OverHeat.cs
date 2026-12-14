@@ -71,6 +71,11 @@ public class OverHeat : MonoBehaviour
             _overHeatAnimator.SetTrigger("Start");
             //オバヒの効果音を再生
             _seScript.PlayTheOverHeat();
+
+            if (SurvivalModeManager.Instance != null && _playerInput != null && _playerInput.IsLocalControl)
+            {
+                SurvivalModeManager.Instance.ReportLocalOverHeat(transform.position);
+            }
         }
         //オバヒのゲージが0以下になってなおかつオバヒ中で合った場合実行
         else if(_initHeatGage <= 0 && _isOverHeating)
@@ -89,6 +94,16 @@ public class OverHeat : MonoBehaviour
             //オバヒのアニメーションのWaitを再生
             _overHeatAnimator.SetTrigger("Wait");
         }
+    }
+
+    /// <summary>
+    /// オーバーヒートゲージを指定割合（0〜1）だけ即座に冷却する（ヒートベント等の強化用）。
+    /// </summary>
+    public void CoolDownByRatio(float ratio01)
+    {
+        float clamped = Mathf.Clamp01(ratio01);
+        if (clamped <= 0f) return;
+        _initHeatGage = Mathf.Max(0f, _initHeatGage - _maxHeatValue * clamped);
     }
 
     /// <summary>

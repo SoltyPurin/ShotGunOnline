@@ -166,9 +166,20 @@ public class StageController : MonoBehaviour, ISpawnPointProvider
 
     /// <summary>
     /// プレイヤー番号とステージ内進行インデックスに応じたリスポーン・テレポート先座標を返します。
+    /// ステージ遷移直後や初期状態 (subStageIndex == 0) はステージに配置されたスポーン地点 (p1〜p4) を優先し、
+    /// 同一ステージ内チェックポイント進行後 (subStageIndex > 0: ボス第二形態等) は _respawnPoints を使用します。
     /// </summary>
     public Vector2 GetRespawnPosition(int playerNumber, int subStageIndex = 0)
     {
+        if (subStageIndex <= 0 && _initialPlayerSpawns != null)
+        {
+            Transform initial = _initialPlayerSpawns.GetSpawnPoint(playerNumber);
+            if (initial != null)
+            {
+                return initial.position;
+            }
+        }
+
         if (_respawnPoints != null && _respawnPoints.Count > 0)
         {
             int clamped = Mathf.Clamp(subStageIndex, 0, _respawnPoints.Count - 1);
@@ -176,8 +187,12 @@ public class StageController : MonoBehaviour, ISpawnPointProvider
             if (target != null)
             {
                 Vector2 basePos = target.position;
-                float offsetX = (playerNumber % 2 == 0 ? -1f : 1f) * (playerNumber < 2 ? 0.8f : 1.6f);
-                return basePos + new Vector2(offsetX, 0f);
+                int slot = ((playerNumber % 8) + 8) % 8;
+                int col = slot % 4;
+                int row = slot / 4;
+                float offsetX = (col % 2 == 0 ? -1f : 1f) * (col < 2 ? 0.8f : 1.8f);
+                float offsetY = row == 0 ? 0.6f : -0.6f;
+                return basePos + new Vector2(offsetX, offsetY);
             }
         }
 

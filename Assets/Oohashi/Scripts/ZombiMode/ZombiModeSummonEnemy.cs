@@ -51,6 +51,17 @@ public class ZombiModeSummonEnemy : NetworkBehaviour
     private float _clearAllDelayTimer = 0f;
     private bool _isWaitingForClearAll = false;
 
+    // 1 FixedUpdate あたりの最大ネットワークスポーン数（一斉SpawnによるTCP送信バッファ溢れ・切断を防止）
+    private const int MAX_NETWORK_SPAWNS_PER_STEP = 2;
+
+    private struct PendingSpawnEntry
+    {
+        public GameObject Prefab;
+        public Vector3 Position;
+    }
+
+    private readonly Queue<PendingSpawnEntry> _pendingSpawns = new Queue<PendingSpawnEntry>();
+
     // --- サバイバルモード用: ポップのタイミング通知・生存数上限管理 ---
     private static readonly List<ZombiModeSummonEnemy> s_instances = new List<ZombiModeSummonEnemy>();
     private static readonly List<GameObject> s_spawnedEnemies = new List<GameObject>();
@@ -118,13 +129,21 @@ public class ZombiModeSummonEnemy : NetworkBehaviour
         return total;
     }
 
-    /// <summary>このスポナーが生成して現在フィールドに残っている敵の総数</summary>
+    /// <summary>このスポナーが生成して現在フィールドに残っている敵（およびスポーン待機キュー）の総数</summary>
     public static int AliveSpawnedCount
     {
         get
         {
             s_spawnedEnemies.RemoveAll(e => e == null);
-            return s_spawnedEnemies.Count;
+            int pendingTotal = 0;
+            for (int i = 0; i < s_instances.Count; i++)
+            {
+                if (s_instances[i] != null)
+                {
+                    pendingTotal += s_instances[i]._pendingSpawns.Count;
+                }
+            }
+            return s_spawnedEnemies.Count + pendingTotal;
         }
     }
 
@@ -156,6 +175,7 @@ public class ZombiModeSummonEnemy : NetworkBehaviour
 
     private void OnDisable()
     {
+        _pendingSpawns.Clear();
         s_instances.Remove(this);
     }
 
@@ -200,6 +220,10 @@ public class ZombiModeSummonEnemy : NetworkBehaviour
             _isWaitingForClearAll = false;
             return;
         }
+
+        // フレーム分散キューに溜まっている敵を少しずつスポーンする
+        ProcessPendingSpawns();
+
         if (SurvivalModeManager.Instance != null && SurvivalModeManager.Instance.IsWaitingForStartBanner)
         {
             return;
@@ -256,6 +280,7 @@ public class ZombiModeSummonEnemy : NetworkBehaviour
     public void SpawnStop()
     {
         _isSpawnStop = true;
+        _pendingSpawns.Clear();
         Debug.Log("スポーン停止");
     }
 
@@ -277,9 +302,9 @@ public class ZombiModeSummonEnemy : NetworkBehaviour
             int spawnNum = _spawnPositions.Count;
             if (survival != null)
             {
-                // サバイバルモードでは 1 回のポップ数と同時生存数に上限を設けて過剰スポーン（クラッシュ）を防ぐ
-                int maxAlive = useWaveConfig ? tier.MaxAliveEnemies : survival.MaxAliveEnemies;
-                int maxPerPop = useWaveConfig ? tier.MaxEnemiesPerPop : survival.MaxEnemiesPerPop;
+                // サバイバルモードでは人数別スケーリング反映済みのポップ数・同時生存数上限を使用
+                int maxAlive = survival.MaxAliveEnemies;
+                int maxPerPop = survival.MaxEnemiesPerPop;
                 int room = Mathf.Max(0, maxAlive - AliveSpawnedCount);
                 spawnNum = Mathf.Min(spawnNum, maxPerPop, room);
             }
@@ -288,16 +313,33 @@ public class ZombiModeSummonEnemy : NetworkBehaviour
                 ShufflePositions();
             }
 
+            bool isNetworked = NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening;
+            int spawnedImmediately = 0;
+            int capBonus = survival != null ? survival.SpecialEnemyCapBonus : 0;
             for (int i = 0; i < spawnNum; i++)
             {
                 GameObject spawnEnemy = hasConfigEnemies
-                    ? SurvivalWaveConfig.PickEnemyPrefab(tier.EnemyTable)
+                    ? SurvivalWaveConfig.PickEnemyPrefab(tier.EnemyTable, CountAliveAcrossSurvivalByPrefab, capBonus)
                     : OddsLotteryGameObjectReturn();
-                if (spawnEnemy == null && _enemyList != null && _enemyList.Count > 0)
+                if (spawnEnemy == null && !hasConfigEnemies && _enemyList != null && _enemyList.Count > 0)
                 {
                     spawnEnemy = _enemyList[0].enemy;
                 }
-                SpawnEnemy(spawnEnemy, _spawnPositions[i]);
+                if (spawnEnemy == null) continue;
+
+                if (isNetworked && spawnedImmediately >= MAX_NETWORK_SPAWNS_PER_STEP)
+                {
+                    _pendingSpawns.Enqueue(new PendingSpawnEntry
+                    {
+                        Prefab = spawnEnemy,
+                        Position = _spawnPositions[i]
+                    });
+                }
+                else
+                {
+                    SpawnEnemy(spawnEnemy, _spawnPositions[i]);
+                    spawnedImmediately++;
+                }
                 _spawnCount++;
             }
         }
@@ -347,9 +389,93 @@ public class ZombiModeSummonEnemy : NetworkBehaviour
 
         return null;
     }
+    /// <summary>
+    /// 指定プレハブ由来で現在フィールド上に生存している通常ウェーブ敵＋イベント敵の合計数を返す。
+    /// </summary>
+    public static int CountAliveAcrossSurvivalByPrefab(GameObject prefab)
+    {
+        if (prefab == null) return 0;
+
+        string baseName = prefab.name;
+        string cloneName = baseName + "(Clone)";
+        int count = 0;
+
+        for (int i = s_spawnedEnemies.Count - 1; i >= 0; i--)
+        {
+            var go = s_spawnedEnemies[i];
+            if (go == null)
+            {
+                s_spawnedEnemies.RemoveAt(i);
+                continue;
+            }
+            if (go.name == baseName || go.name == cloneName)
+            {
+                count++;
+            }
+        }
+
+        for (int i = 0; i < s_instances.Count; i++)
+        {
+            var inst = s_instances[i];
+            if (inst == null || inst._pendingSpawns.Count == 0) continue;
+            foreach (var entry in inst._pendingSpawns)
+            {
+                if (entry.Prefab != null && (entry.Prefab.name == baseName || entry.Prefab.name == cloneName))
+                {
+                    count++;
+                }
+            }
+        }
+
+        var survival = SurvivalModeManager.Instance;
+        if (survival != null && survival.EnemySpawnerService != null)
+        {
+            count += survival.EnemySpawnerService.CountAliveByPrefab(prefab);
+        }
+
+        return count;
+    }
+
+    private void ProcessPendingSpawns()
+    {
+        if (_pendingSpawns.Count == 0) return;
+
+        int spawned = 0;
+        while (_pendingSpawns.Count > 0 && spawned < MAX_NETWORK_SPAWNS_PER_STEP)
+        {
+            PendingSpawnEntry entry = _pendingSpawns.Dequeue();
+            SpawnEnemy(entry.Prefab, entry.Position);
+            spawned++;
+        }
+    }
+
     private void SpawnEnemy(GameObject prefab, Vector3 pos)
     {
         if (prefab == null) return;
+
+        // 雑魚敵（EnemyNetworkTransform持ち・非ボス・非アーマー）は軽量統合同期モードで生成し、
+        // NGO NetworkObject.Spawn() の通信負荷を完全に回避する
+        if (EnemySyncManager.CanUseLightweightEnemySync(prefab))
+        {
+            GameObject lwEnemy = EnemySyncManager.SpawnLightweightEnemyServer(prefab, pos, Quaternion.identity, enemy =>
+            {
+                EnemyTakeDamage takeDamage = enemy.GetComponent<EnemyTakeDamage>();
+                if (takeDamage != null)
+                {
+                    takeDamage.SetZombiMode();
+                    if (SurvivalModeManager.Instance != null)
+                    {
+                        bool isBossOrMidBoss = takeDamage is MediumArmorTakeDamage || takeDamage is BossHP;
+                        takeDamage.ApplySurvivalWaveScaling(SurvivalModeManager.Instance.GetEnemyHpMultiplier(isBossOrMidBoss));
+                    }
+                }
+            });
+            if (lwEnemy != null)
+            {
+                s_spawnedEnemies.Add(lwEnemy);
+                return;
+            }
+        }
 
         GameObject enemy = Instantiate(prefab, pos, Quaternion.identity);
         NetworkObject nEnemy = enemy.GetComponent<NetworkObject>();
@@ -361,12 +487,13 @@ public class ZombiModeSummonEnemy : NetworkBehaviour
             s_spawnedEnemies.Add(enemy);
 
             EnemyTakeDamage takeDamage = enemy.GetComponent<EnemyTakeDamage>();
-            if(takeDamage != null)
+            if (takeDamage != null)
             {
                 takeDamage.SetZombiMode();
                 if (SurvivalModeManager.Instance != null)
                 {
-                    takeDamage.ApplySurvivalWaveScaling(SurvivalModeManager.Instance.GetEnemyHpMultiplier());
+                    bool isBossOrMidBoss = takeDamage is MediumArmorTakeDamage || takeDamage is BossHP;
+                    takeDamage.ApplySurvivalWaveScaling(SurvivalModeManager.Instance.GetEnemyHpMultiplier(isBossOrMidBoss));
                 }
             }
         }
@@ -377,8 +504,16 @@ public class ZombiModeSummonEnemy : NetworkBehaviour
 
     private void CalcAndSetSpawnPos()
     {
-        _divisionValueIncludeValue = _enemySpawnRadius / _enemyApartSpawnMeters;
         _spawnPositions.Clear();
+
+        var survival = SurvivalModeManager.Instance;
+        if (survival != null)
+        {
+            BuildSurvivalFormationPositions(survival);
+            return;
+        }
+
+        _divisionValueIncludeValue = _enemySpawnRadius / Mathf.Max(1, _enemyApartSpawnMeters);
         for (int i = 1; i <= _divisionValueIncludeValue; i++)
         {
             int calcValue = _enemyApartSpawnMeters * i;
@@ -391,7 +526,70 @@ public class ZombiModeSummonEnemy : NetworkBehaviour
             //西
             _spawnPositions.Add(new Vector2(_center.x - calcValue, _center.y));
         }
+    }
 
+    /// <summary>
+    /// サバイバルモード専用: ウェーブ・ティアの進行に応じて配置パターン（4方向→8方向→多重包囲リング→群れ包囲）と候補地点数を段階的に拡大する。
+    /// </summary>
+    private void BuildSurvivalFormationPositions(SurvivalModeManager survival)
+    {
+        int wave = Mathf.Max(1, survival.CurrentWaveNumber);
+        int desiredPerPop = Mathf.Max(4, survival.MaxEnemiesPerPop);
+        float maxRadius = Mathf.Max(3f, _enemySpawnRadius);
+        float minRadius = Mathf.Max(2.2f, maxRadius * 0.45f);
+
+        // ウェーブが上がるほど全方位化・多重化
+        int directions = wave <= 2 ? 4 : (wave <= 5 ? 8 : (wave <= 9 ? 12 : 16));
+        int ringCount = wave <= 3 ? 1 : (wave <= 8 ? 2 : 3);
+        int candidateCount = Mathf.Max(desiredPerPop, directions * ringCount);
+
+        var locator = survival.ArenaLocator;
+        if (locator != null)
+        {
+            var sampled = new List<Vector3>(candidateCount);
+            Vector3 ringCenter = new Vector3(_center.x, _center.y, 0f);
+
+            // 中盤以降（WAVE 6+）は3回に1回、生存プレイヤー群の周囲を包囲するフォーメーションを混ぜる
+            if (wave >= 6 && (wave % 3 == 0) && SurvivalPlayerAgent.ActiveAgents.Count > 0)
+            {
+                Vector3 playerSum = Vector3.zero;
+                int standing = 0;
+                var agents = SurvivalPlayerAgent.ActiveAgents;
+                for (int i = 0; i < agents.Count; i++)
+                {
+                    if (agents[i] == null) continue;
+                    var st = agents[i].State;
+                    if (st != null && st.IsIncapacitated) continue;
+                    playerSum += agents[i].transform.position;
+                    standing++;
+                }
+                if (standing > 0)
+                {
+                    ringCenter = playerSum / standing;
+                    minRadius = Mathf.Max(4.5f, minRadius);
+                    maxRadius = Mathf.Max(minRadius + 2.5f, maxRadius);
+                }
+            }
+
+            locator.SampleBurstPositionsAround(ringCenter, candidateCount, minRadius, maxRadius, sampled);
+            for (int i = 0; i < sampled.Count; i++)
+            {
+                _spawnPositions.Add(new Vector2(sampled[i].x, sampled[i].y));
+            }
+            return;
+        }
+
+        // フォールバック（Locator 不在時）
+        float angleOffset = Random.Range(0f, Mathf.PI * 2f);
+        for (int r = 1; r <= ringCount; r++)
+        {
+            float rad = Mathf.Lerp(minRadius, maxRadius, ringCount == 1 ? 1f : (float)(r - 1) / (ringCount - 1));
+            for (int d = 0; d < directions; d++)
+            {
+                float angle = angleOffset + (Mathf.PI * 2f * d) / directions + (r * 0.25f);
+                _spawnPositions.Add(new Vector2(_center.x + Mathf.Cos(angle) * rad, _center.y + Mathf.Sin(angle) * rad));
+            }
+        }
     }
 
     public void AdditionBossInList(GameObject bossObj, int odds)

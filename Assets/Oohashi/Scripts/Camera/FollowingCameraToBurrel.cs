@@ -1,8 +1,12 @@
-﻿using UnityEngine;
+﻿using System.Collections.Generic;
+using System.Collections;
 using Unity.Netcode;
-
+using UnityEngine;
+using static UnityEditor.ShaderGraph.Internal.KeywordDependentCollection;
 public class FollowingCameraToBurrel : MonoBehaviour
 {
+
+    //ゾンビモードの時は全プレイヤーを検索し、全員の中心地点にカメラを置き、視野角を広げる
     #region 変数
     [SerializeField] private GameObject _burrel = default;
     [SerializeField] private GameObject _player = default;
@@ -45,6 +49,10 @@ public class FollowingCameraToBurrel : MonoBehaviour
     {
         set { _isMidiumBoss = value; }
     }
+
+    private List<GameObject> _playersList = new List<GameObject>();
+
+    private bool _isZombiMode = false;
 
     #endregion
     private void OnEnable()
@@ -93,6 +101,21 @@ public class FollowingCameraToBurrel : MonoBehaviour
         transform.position = initialPos;
 
         Debug.Log($"[FollowingCameraToBurrel] 自プレイヤー ({_player.name}) をカメラターゲットに設定しました (初期位置: {initialPos})");
+
+        if (FindAnyObjectByType<SurvivalModeManager>())
+        {
+            StartCoroutine(RegisterPlayer());
+            _maxSize = 120;
+            //_minSize = 10;
+        }
+
+    }
+
+    private IEnumerator RegisterPlayer()
+    {
+        yield return null;
+        _playersList.AddRange(GameObject.FindGameObjectsWithTag("Player"));
+        _isZombiMode = true;
     }
 
     private void GetPlayer()
@@ -158,21 +181,6 @@ public class FollowingCameraToBurrel : MonoBehaviour
 
             transform.position = Vector3.Lerp(transform.position, targetPosition, _bossFollowSpeed * Time.deltaTime);
         }
-        //else if (_isMovie)
-        //{
-        //    _boss = GameObject.FindGameObjectWithTag("BossSprite");
-
-        //    if (_boss == null)
-        //    {
-        //        return;
-        //    }
-
-        //    Vector3 targetPosition = _boss.transform.position;
-        //    targetPosition.z = transform.position.z;
-
-        //    transform.position = Vector3.Lerp(transform.position, targetPosition, _bossFollowSpeed * Time.deltaTime);
-
-        //}
         else if (_isBossWave && !_isMovie) // ボスのウェーブであればボスとプレイヤーにカメラを合わせる
         {
             if (_boss == null)
@@ -202,16 +210,7 @@ public class FollowingCameraToBurrel : MonoBehaviour
                 return;
             }
 
-            // ボスとプレイヤーの中心点を探す
-            Vector3 targetPosition = (_player.transform.position + _boss.transform.position) / 2f;
-            targetPosition.z = transform.position.z;
-
-            transform.position = Vector3.Lerp(transform.position, targetPosition, _bossFollowSpeed * Time.deltaTime);
-
-            // ボスとプレイヤーとの距離に応じてカメラの描画の大きさを変える
-            float distance = Vector3.Distance(_player.transform.position, _boss.transform.position);
-            float targetSize = Mathf.Clamp(distance * _zoomFactor, _minSize, _maxSize);
-            _camera.orthographicSize = Mathf.Lerp(_camera.orthographicSize, targetSize, Time.deltaTime * _zoomSpeed);
+            UpdateBossSharedCameraTarget(_boss.transform.position);
         }
         else if (_isMidiumBoss)
         {
@@ -225,16 +224,11 @@ public class FollowingCameraToBurrel : MonoBehaviour
                 _isMidiumBoss = false;
                 return;
             }
-            //ボスとプレイヤーの中心点を探す
-            Vector3 targetPosition = (_player.transform.position + _midiumBoss.transform.position) / 2f;
-            targetPosition.z = transform.position.z;
-
-            transform.position = Vector3.Lerp(transform.position, targetPosition, _bossFollowSpeed * Time.deltaTime);
-
-            //ボスとプレイヤーとの距離に応じてカメラの描画の大きさを変える
-            float distance = Vector3.Distance(_player.transform.position, _midiumBoss.transform.position);
-            float targetSize = Mathf.Clamp(distance * _zoomFactor, _minSize, _maxSize);
-            _camera.orthographicSize = Mathf.Lerp(_camera.orthographicSize, targetSize, Time.deltaTime * _zoomSpeed);
+            UpdateBossSharedCameraTarget(_midiumBoss.transform.position);
+        }
+        else if (_isZombiMode)
+        {
+            UpdateZombiModeCameraTarget();
         }
         else
         {
@@ -249,6 +243,90 @@ public class FollowingCameraToBurrel : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// ボス／中ボスとプレイヤーの中間点を追従する（ステージ外へ飛んでもカメラが暗闇へ外れないよう距離・異常値をクランプ）
+    /// </summary>
+    private void UpdateBossSharedCameraTarget(Vector3 bossPos)
+    {
+        if (float.IsNaN(bossPos.x) || float.IsNaN(bossPos.y) || float.IsInfinity(bossPos.x) || float.IsInfinity(bossPos.y))
+        {
+            bossPos = _player.transform.position;
+        }
+
+        Vector3 toBoss = bossPos - _player.transform.position;
+        toBoss.z = 0f;
+        float distance = toBoss.magnitude;
+        Vector3 clampedHalfOffset = Vector3.ClampMagnitude(toBoss * 0.5f, 9.5f);
+        Vector3 targetPosition = _player.transform.position + clampedHalfOffset;
+        targetPosition.z = transform.position.z;
+
+        transform.position = Vector3.Lerp(transform.position, targetPosition, _bossFollowSpeed * Time.deltaTime);
+
+        if (_camera != null)
+        {
+            float targetSize = Mathf.Clamp(Mathf.Min(distance, 24f) * _zoomFactor, _minSize, _maxSize);
+            _camera.orthographicSize = Mathf.Lerp(_camera.orthographicSize, targetSize, Time.deltaTime * _zoomSpeed);
+        }
+    }
+
+    /// <summary>
+    /// サバイバルモードの時のカメラ、全部のプレイヤーの中心地点にカメラを置き、視野角を広げる
+    /// </summary>
+    private void UpdateZombiModeCameraTarget()
+    {
+        Vector3 targetPosition = ReturnAllPlayersCenter();
+        targetPosition.z = transform.position.z;
+        transform.position = Vector3.Lerp(transform.position, targetPosition, _bossFollowSpeed * Time.deltaTime);
+        Vector3 toCamera = transform.position - MostFarPlayerPos();
+        toCamera.z = 0f;
+        float distance = toCamera.magnitude;
+        if( _camera != null)
+        {
+            float targetSize = Mathf.Clamp(distance/* * _zoomFactor*/, _minSize, _maxSize);
+            _camera.orthographicSize = Mathf.Lerp(_camera.orthographicSize, targetSize, Time.deltaTime * _zoomSpeed);
+        }
+    }
+
+    private Vector3 MostFarPlayerPos()
+    {
+        Vector3 mostFar = _player.transform.position;
+        float distance = (transform.position - _player.transform.position).magnitude;
+        foreach(var player in _playersList)
+        {
+            if(player == null)
+            {
+                continue;
+            }
+
+            Vector3 temp = player.transform.position;
+            float tempDistance = (transform.position -  player.transform.position).magnitude;
+            if(tempDistance > distance)
+            {
+                distance = tempDistance;
+                mostFar = temp;
+            }
+        }
+
+        return mostFar;
+    }
+
+    private Vector3 ReturnAllPlayersCenter()
+    {
+        Vector3 centerPos = Vector3.zero;
+        foreach(GameObject player in _playersList)
+        {
+            if(player == null)
+            {
+                continue;
+            }
+            centerPos += player.transform.position;
+        }
+
+        centerPos /= _playersList.Count;
+
+        return centerPos;
+        
+    }
     public void MovieMove(Vector2 pos)
     {
         Vector3 targetPosition = pos;

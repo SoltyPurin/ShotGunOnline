@@ -94,7 +94,7 @@ public class BossHP : EnemyTakeDamage
         Scene currentScene = SceneManager.GetActiveScene();
 
         SetMaxHP(JsonSaver.Instance.EnemyJson.BossHP);
-        _firstHP = JsonSaver.Instance.EnemyJson.BossHP;
+        _firstHP = Mathf.RoundToInt(_maxHP.Value);
         _halfFirstHP = _firstHP / 2;
 
         _isInvincible = false;
@@ -149,7 +149,29 @@ public class BossHP : EnemyTakeDamage
         BossTakeDamageEffectClientRpc();
 
         float damage = (state == PlayerState.Ultimate) ? _ultMultiplier : Mathf.Max(chargeTime * _damageMultiplier, _minDamage);
+        if (state != PlayerState.Ultimate && SurvivalModeManager.Instance != null && _lastAttackerPlayer != null)
+        {
+            damage *= SurvivalModeManager.Instance.GetPlayerAttackMultiplier(_lastAttackerPlayer);
+        }
         _enemyHP.Value = (_enemyHP.Value - (int)damage);
+
+        if (_enemyHP.Value <= 0)
+        {
+            DeadBossProcess(true);
+        }
+    }
+
+    public override void ApplySurvivalSkillDamageServer(float rawDamage, ulong attackerClientId)
+    {
+        if (!IsServer || _isDead || _isInvincible || rawDamage <= 0f) return;
+
+        ResolveAttacker(attackerClientId);
+        BossTakeDamageEffectClientRpc();
+
+        int dmg = Mathf.Max(1, Mathf.RoundToInt(rawDamage));
+        _enemyHP.Value = _enemyHP.Value - dmg;
+        if (_hpUI != null) _hpUI.UpdateHP(_enemyHP.Value);
+        if (_playTheSEManager != null) _playTheSEManager.PlayEnemyDamageSound();
 
         if (_enemyHP.Value <= 0)
         {
@@ -217,6 +239,15 @@ public class BossHP : EnemyTakeDamage
     private void SafeDespawnOrDestroy(GameObject target)
     {
         if (target == null) return;
+        if (target.TryGetComponent<LightweightEnemyHandle>(out var lwHandle) && lwHandle.IsLightweightActive)
+        {
+            if (IsServer)
+            {
+                EnemySyncManager.ReportEnemyDeathServer(lwHandle, playMoneySound: false, isRoadKill: false, isFall: false);
+            }
+            Destroy(target);
+            return;
+        }
         if (target.TryGetComponent<NetworkObject>(out var netObj) && netObj.IsSpawned)
         {
             if (IsServer)
@@ -252,6 +283,15 @@ public class BossHP : EnemyTakeDamage
         }
         DeathObjectClientRpc();
         GetComponent<BossStateManagement>().SetBossState(BossStateManagement.BossState.Death);
+
+        if (IsServer && SurvivalModeManager.Instance != null)
+        {
+            GameObject attacker = _lastAttackerPlayer != null ? _lastAttackerPlayer : GetTargetPlayer();
+            Vector3 safeDropPos = GetSafeExpDropPositionServer();
+            SurvivalModeManager.Instance.RecordPlayerKillServer(attacker, gameObject, safeDropPos, EnemyType.Boss);
+            SurvivalModeManager.Instance.SpawnExpSoulServer(safeDropPos, EnemyType.Boss);
+        }
+
         FreezeWatchdogLogger.Checkpoint("BossHP.DeathProtocol: Despawn 直前");
         // ネットワークオブジェクトの場合は Despawn、ローカルの場合は Destroy
         if (NetworkObject != null && NetworkObject.IsSpawned)
@@ -342,6 +382,8 @@ public class BossHP : EnemyTakeDamage
             _stateManagement.SetBossState(BossStateManagement.BossState.Death);
             _stateManagement.enabled = false;
         }
+        if (_summonEnemy != null) _summonEnemy.enabled = false;
+        if (_bossEffects != null) _bossEffects.SetActive(false);
 
         DeactivateBossClientRpc();
         if (_collider != null) _collider.isTrigger = true;

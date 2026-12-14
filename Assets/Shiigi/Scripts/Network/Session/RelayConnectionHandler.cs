@@ -17,6 +17,13 @@ public class RelayConnectionHandler
     private const int MaxConnectAttempts = 15;
     private const float CheckIntervalSeconds = 0.1f;
     private const float ClientListenGracePeriodSeconds = 1.0f;
+    private const uint UdpTickRate = 60;
+    private const uint WssTickRate = 20;
+    private const int UdpMaxPacketQueueSize = 1024;
+    private const int WssMaxPacketQueueSize = 2048;
+    private const int UdpHeartbeatTimeoutMs = 500;
+    // WSS(TCP)は一時的な遅延・再送で1.5秒(500ms×3)以上受信が空くことがあるため、Relayキープアライブ猶予を2000ms(再バインド6秒)へ緩和
+    private const int WssHeartbeatTimeoutMs = 2000;
 
     private readonly float _timeoutSeconds;
 
@@ -33,18 +40,44 @@ public class RelayConnectionHandler
         var networkManager = NetworkManager.Singleton;
         if (networkManager == null || networkManager.NetworkConfig == null) return;
 
-        // 位置補間やNetworkVariableのティック遅延を半減させるため 60Hz を設定（起動前のみ変更可）
-        if (!networkManager.IsListening && networkManager.NetworkConfig.TickRate < 60)
+        bool isWebSocket = protocol == RelayProtocol.WSS;
+
+        // WSS(TCP)は全パケットがドロップされずキューに滞留しやすいため20Hzに抑え、UDP(DTLS)時のみ60Hzを使用（起動前のみ変更可）
+        if (!networkManager.IsListening)
         {
-            networkManager.NetworkConfig.TickRate = 60;
+            networkManager.NetworkConfig.TickRate = isWebSocket ? WssTickRate : UdpTickRate;
+            EnsureThrottledTransport(networkManager);
         }
 
         if (networkManager.NetworkConfig.NetworkTransport is UnityTransport transport)
         {
-            transport.UseWebSockets = protocol == RelayProtocol.WSS;
+            transport.UseWebSockets = isWebSocket;
             transport.ConnectTimeoutMS = ConnectTimeoutMs;
             transport.MaxConnectAttempts = MaxConnectAttempts;
-            transport.MaxPacketQueueSize = 1024;
+            transport.HeartbeatTimeoutMS = isWebSocket ? WssHeartbeatTimeoutMs : UdpHeartbeatTimeoutMs;
+            transport.MaxPacketQueueSize = isWebSocket ? WssMaxPacketQueueSize : UdpMaxPacketQueueSize;
+        }
+    }
+
+    /// <summary>
+    /// 起動前の NetworkManager に付いている標準 UnityTransport を ThrottledUnityTransport へ安全に差し替える。
+    /// </summary>
+    private static void EnsureThrottledTransport(NetworkManager networkManager)
+    {
+        if (networkManager == null || networkManager.IsListening || networkManager.NetworkConfig == null) return;
+        if (networkManager.NetworkConfig.NetworkTransport is ThrottledUnityTransport) return;
+
+        if (networkManager.NetworkConfig.NetworkTransport is UnityTransport oldTransport)
+        {
+            var go = oldTransport.gameObject;
+            var throttled = go.GetComponent<ThrottledUnityTransport>();
+            if (throttled == null)
+            {
+                throttled = go.AddComponent<ThrottledUnityTransport>();
+            }
+            throttled.CopySettingsFrom(oldTransport);
+            networkManager.NetworkConfig.NetworkTransport = throttled;
+            UnityEngine.Object.DestroyImmediate(oldTransport);
         }
     }
 
@@ -72,6 +105,34 @@ public class RelayConnectionHandler
         if (!isConnected)
         {
             Debug.LogError("[MSM]: Relayホスト接続待機または疎通確認に失敗しました。ロビーを破棄します。");
+        }
+
+        return isConnected;
+    }
+
+    /// <summary>
+    /// 専用サーバー（StartServer）として NetworkManager を起動し、Relayサーバーとの双方向接続確立 (Established) を待機する。
+    /// </summary>
+    public async UniTask<bool> StartServerAndVerifyAsync(CancellationToken cancellationToken = default)
+    {
+        var networkManager = NetworkManager.Singleton;
+        if (networkManager == null)
+        {
+            Debug.LogError("[MSM]: NetworkManager.Singleton が存在しません。");
+            return false;
+        }
+
+        // DedicatedServerRelayNetworkHandler 側で既に StartServer されている場合はそのまま接続検証へ進む
+        if (!networkManager.IsListening && !networkManager.StartServer())
+        {
+            Debug.LogError("[MSM]: NetworkManager.StartServer() の実行に失敗しました。");
+            return false;
+        }
+
+        var isConnected = await WaitForConnectionAsync(isHost: true, cancellationToken);
+        if (!isConnected)
+        {
+            Debug.LogError("[MSM]: Relay専用サーバー接続待機または疎通確認に失敗しました。ロビーを破棄します。");
         }
 
         return isConnected;
