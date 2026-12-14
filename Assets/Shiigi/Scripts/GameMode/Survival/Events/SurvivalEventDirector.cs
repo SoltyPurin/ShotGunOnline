@@ -145,6 +145,15 @@ public class SurvivalEventDirector
         _localViews.Clear();
     }
 
+    /// <summary>
+    /// シーンアンロード時用：手動 Destroy を行わず参照のみクリアする（Unity のシーン破棄に任せる）。
+    /// </summary>
+    public void ClearReferencesOnly()
+    {
+        _localViews.Clear();
+        _activeRuntimes.Clear();
+    }
+
     private bool TryTriggerRandomEventServer(SurvivalEventCatalogConfig catalog, SurvivalEventContext context)
     {
         int chosenIndex = catalog.PickEligibleEventIndex(context, _lastTriggeredCatalogIndex);

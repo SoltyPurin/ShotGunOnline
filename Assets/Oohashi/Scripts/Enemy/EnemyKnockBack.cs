@@ -301,14 +301,8 @@ public class EnemyKnockBack : NetworkBehaviour
             yield return new WaitForSecondsRealtime(waitTime);
             _hitStopCoroutine = null;
 
-            // 硬直中に落下・死亡していたらノックバックを再開しない
+            // 硬直中に落下していたらノックバックを再開しない（地上での一撃死時は DeathProtocol 中に吹き飛ばすため継続する）
             if (_enemyMove != null && _enemyMove.EnemyState == EnemyState.fall)
-            {
-                _force = 0f;
-                _canKnockBack = false;
-                yield break;
-            }
-            if (TryGetComponent<EnemyTakeDamage>(out var takeDamageCheck) && takeDamageCheck.IsDead)
             {
                 _force = 0f;
                 _canKnockBack = false;

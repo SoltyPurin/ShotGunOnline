@@ -4,6 +4,7 @@ using Unity.Collections;
 using Unity.Netcode;
 using Unity.Netcode.Transports.UTP;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 /// <summary>
 /// 全雑魚敵（Slow/FatSlow/CockRoach/Bomb/LockOn/Turret 等）と敵弾の同期を
@@ -120,6 +121,7 @@ public class EnemySyncManager : MonoBehaviour
     private static bool s_prefabTableBuilt = false;
     private static ushort s_nextEnemyId = 1;
     private static int s_posSlotCounter = 0;
+    private static bool s_isSceneTransitioning = false;
 
     private readonly List<PendingSpawnEntry> _pendingSpawns = new List<PendingSpawnEntry>(64);
     private readonly List<PendingStateEntry> _pendingStates = new List<PendingStateEntry>(64);
@@ -158,6 +160,36 @@ public class EnemySyncManager : MonoBehaviour
         s_prefabTableBuilt = false;
         s_nextEnemyId = 1;
         s_posSlotCounter = 0;
+        s_isSceneTransitioning = false;
+    }
+
+    /// <summary>
+    /// シーン遷移直前に呼び出し、アンロード中の軽量敵 OnDestroy による消滅通知暴発や
+    /// クライアント側でのシーン切替中 Destroy/Spawn によるデッドロックを防止する。
+    /// </summary>
+    public static void PrepareForSceneTransition()
+    {
+        s_isSceneTransitioning = true;
+
+        for (int i = 0; i < s_activeHandles.Count; i++)
+        {
+            var handle = s_activeHandles[i];
+            if (handle != null)
+            {
+                handle.DeathReportedToClients = true;
+            }
+        }
+
+        if (s_instance != null)
+        {
+            s_instance.ClearRuntimeState();
+        }
+        else
+        {
+            s_handlesById.Clear();
+            s_activeHandles.Clear();
+            s_nextEnemyId = 1;
+        }
     }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -366,6 +398,7 @@ public class EnemySyncManager : MonoBehaviour
     /// </summary>
     internal static void ReportEnemySilentDespawnServer(LightweightEnemyHandle handle)
     {
+        if (s_isSceneTransitioning) return;
         if (handle == null || !handle.IsLightweightActive || handle.DeathReportedToClients) return;
         var nm = NetworkManager.Singleton;
         if (nm == null || !nm.IsListening || !nm.IsServer || s_instance == null) return;
@@ -500,7 +533,24 @@ public class EnemySyncManager : MonoBehaviour
 
         for (int i = 0; i < count; i++)
         {
-            writer.WriteValueSafe(hitEnemyIds[i]);
+            ushort enemyId = hitEnemyIds[i];
+            writer.WriteValueSafe(enemyId);
+
+            // ウルト等を含め、送信した全軽量敵にクライアント側の先行ノックバック・接触ダメージ抑止を確実に立てる
+            if (s_handlesById.TryGetValue(enemyId, out var handle) && handle != null)
+            {
+                if (handle.CachedEnemyMove != null && !handle.CachedEnemyMove.IsClientKnockbackPending)
+                {
+                    if (handle.CachedKnockBack != null)
+                    {
+                        handle.CachedKnockBack.PredictLocalKnockBack(playerPos, chargeTime, state, isCrit, isUlt);
+                    }
+                    else
+                    {
+                        handle.CachedEnemyMove.OnKnockBackStarted();
+                    }
+                }
+            }
         }
 
         nm.CustomMessagingManager.SendNamedMessage(
@@ -542,6 +592,16 @@ public class EnemySyncManager : MonoBehaviour
         {
             DontDestroyOnLoad(gameObject);
         }
+        SceneManager.sceneLoaded -= HandleSceneLoaded;
+        SceneManager.sceneLoaded += HandleSceneLoaded;
+    }
+
+    private void HandleSceneLoaded(Scene scene, LoadSceneMode mode)
+    {
+        if (mode == LoadSceneMode.Single)
+        {
+            s_isSceneTransitioning = false;
+        }
     }
 
     private void OnDisable()
@@ -551,6 +611,7 @@ public class EnemySyncManager : MonoBehaviour
 
     private void OnDestroy()
     {
+        SceneManager.sceneLoaded -= HandleSceneLoaded;
         UnregisterHandlers();
         if (s_instance == this)
         {
@@ -560,6 +621,11 @@ public class EnemySyncManager : MonoBehaviour
 
     private void LateUpdate()
     {
+        if (s_isSceneTransitioning)
+        {
+            return;
+        }
+
         var nm = NetworkManager.Singleton;
         if (nm == null || !nm.IsListening)
         {
@@ -929,6 +995,7 @@ public class EnemySyncManager : MonoBehaviour
 
     private void OnReceiveReliableBatch(ulong senderClientId, FastBufferReader reader)
     {
+        if (s_isSceneTransitioning) return;
         var nm = NetworkManager.Singleton;
         if (nm == null || nm.IsServer || senderClientId != NetworkManager.ServerClientId) return;
         EnsurePrefabTableBuilt(nm);
@@ -1027,6 +1094,7 @@ public class EnemySyncManager : MonoBehaviour
 
     private void OnReceiveUnreliableBatch(ulong senderClientId, FastBufferReader reader)
     {
+        if (s_isSceneTransitioning) return;
         var nm = NetworkManager.Singleton;
         if (nm == null || nm.IsServer || senderClientId != NetworkManager.ServerClientId) return;
         EnsurePrefabTableBuilt(nm);

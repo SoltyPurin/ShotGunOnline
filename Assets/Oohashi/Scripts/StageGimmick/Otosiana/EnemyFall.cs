@@ -48,7 +48,13 @@ public class EnemyFall : MonoBehaviour
             Collider2D col = collision.gameObject.GetComponent<Collider2D>();
             if (col != null)
             {
-                StartCoroutine(FallCheckAndDoMethod(col));
+                // 0.1秒の待機中に突進終了・ノックバック終了しても取りこぼさないよう接触瞬間の状態を記録
+                ArmorMove armorAtContact = collision.gameObject.GetComponent<ArmorMove>();
+                EnemyKnockBack kbAtContact = collision.gameObject.GetComponent<EnemyKnockBack>();
+                bool wasRushingAtContact = armorAtContact != null && armorAtContact.InitState == ArmorState.Rush;
+                bool wasKnockedBackAtContact = (kbAtContact != null && kbAtContact.CanKnockBack)
+                    || (armorAtContact != null && armorAtContact.EnemyState == EnemyState.knockback);
+                StartCoroutine(FallCheckAndDoMethod(col, wasRushingAtContact, wasKnockedBackAtContact));
             }
         }
     }
@@ -57,7 +63,7 @@ public class EnemyFall : MonoBehaviour
     /// 受け取ったオブジェクトを落下させる
     /// </summary>
     /// <param name="collision">落下させるオブジェクト</param>
-    private IEnumerator FallCheckAndDoMethod(Collider2D collision)
+    private IEnumerator FallCheckAndDoMethod(Collider2D collision, bool wasRushingAtContact = false, bool wasKnockedBackAtContact = false)
     {
         // 床の出現・Colliderの更新を待つ
         yield return new WaitForSeconds(_fallCheckDelay);
@@ -103,8 +109,10 @@ public class EnemyFall : MonoBehaviour
                 yield break;
             }
 
-            bool wasRushing = armorMove != null && armorMove.InitState == ArmorState.Rush;
-            bool wasKnockedBack = enKnockback != null && enKnockback.CanKnockBack;
+            bool wasRushing = wasRushingAtContact || (armorMove != null && armorMove.InitState == ArmorState.Rush);
+            bool wasKnockedBack = wasKnockedBackAtContact
+                || (enKnockback != null && enKnockback.CanKnockBack)
+                || (armorMove != null && armorMove.EnemyState == EnemyState.knockback);
 
             if (wasRushing || wasKnockedBack)
             {

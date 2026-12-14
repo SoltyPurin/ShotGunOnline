@@ -21,7 +21,7 @@ public class EnemyFallToCliff : EntityFall
     private bool _hasPlayedFallVisual = false;
 
     // OnTriggerExit2D 取りこぼし時のサーバー側オフフロア安全チェック
-    private const float OFF_FLOOR_CHECK_INTERVAL = 0.25f;
+    private const float OFF_FLOOR_CHECK_INTERVAL = 0.15f;
     private float _nextOffFloorCheckTime = 0f;
     private bool _wasOffFloorLastCheck = false;
 
@@ -84,26 +84,35 @@ public class EnemyFallToCliff : EntityFall
         if (_cachedEnemyMove == null) _cachedEnemyMove = GetComponent<EnemyMove>();
         if (_cachedEnemyMove != null)
         {
-            EnemyState st = _cachedEnemyMove.EnemyState;
-            if (st == EnemyState.fall || st == EnemyState.roadKill || st == EnemyState.Wait)
+            if (_cachedEnemyMove is ArmorMove armorMove)
             {
-                _wasOffFloorLastCheck = false;
-                return;
+                // 中ボスは ArmorState で行動するため、EnemyState.Wait 残留による誤スキップを防ぎ ArmorState 側で判定する
+                if (armorMove.IsFallingOrDead)
+                {
+                    _wasOffFloorLastCheck = false;
+                    return;
+                }
             }
-            if (_cachedEnemyMove is ArmorMove armorMove && armorMove.IsFallingOrDead)
+            else
             {
-                _wasOffFloorLastCheck = false;
-                return;
+                EnemyState st = _cachedEnemyMove.EnemyState;
+                if (st == EnemyState.fall || st == EnemyState.roadKill || st == EnemyState.Wait)
+                {
+                    _wasOffFloorLastCheck = false;
+                    return;
+                }
             }
         }
 
         if (_cachedBombProtocol != null && _cachedBombProtocol.IsExplosion) return;
 
+        // m_AutoSyncTransforms=0 環境で transform.position 直接移動（ArmorMove等）が bounds 同期ズレを起こさないよう transform.position を基準にする
+        Vector2 checkPos = (Vector2)transform.position + _cachedCollider.offset;
         Bounds bounds = _cachedCollider.bounds;
         bool hasGround = FallToCliff.HasGroundAt(
-            bounds.center,
-            Mathf.Min(bounds.size.x, 0.5f),
-            Mathf.Min(bounds.size.y, 0.5f));
+            checkPos,
+            Mathf.Min(bounds.size.x > 0.01f ? bounds.size.x : 0.5f, 0.5f),
+            Mathf.Min(bounds.size.y > 0.01f ? bounds.size.y : 0.5f, 0.5f));
 
         if (hasGround)
         {

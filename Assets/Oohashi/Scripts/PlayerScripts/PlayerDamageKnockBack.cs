@@ -302,6 +302,20 @@ public class PlayerDamageKnockBack : NetworkBehaviour
         }
         else
         {
+            // クライアント側で既に撃ってノックバック/死亡予測中の敵・落下中/死亡済みの敵からのラグ接触ダメージを防ぐ
+            GameObject enemyRoot = LightweightEnemyHandle.ResolveRootObject(collision.collider);
+            if (enemyRoot != null)
+            {
+                if (enemyRoot.TryGetComponent<EnemyTakeDamage>(out var enemyDamage) && enemyDamage.IsDead)
+                {
+                    return;
+                }
+                if (enemyRoot.TryGetComponent<EnemyMove>(out var enemyMove) && enemyMove.IsSuppressingPlayerContactDamage)
+                {
+                    return;
+                }
+            }
+
             //ぶつかってきた方向を代入
             _contactNormal = collision.contacts != null && collision.contacts.Length > 0 ? collision.contacts[0].normal : Vector2.up;
             //吹き飛ぶ方向のメソッド呼び出し

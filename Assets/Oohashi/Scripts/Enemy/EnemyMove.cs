@@ -283,6 +283,19 @@ public class EnemyMove : Unity.Netcode.NetworkBehaviour
     }
 
     /// <summary>
+    /// クライアント側で先行ヒット予測中（ノックバック/死亡のサーバー応答待ち）かどうか。
+    /// </summary>
+    public bool IsClientKnockbackPending => _isClientKnockbackPending;
+
+    /// <summary>
+    /// ノックバック中・落下中・先行ヒット予測中など、プレイヤーへ接触ダメージを与えてはいけない状態か。
+    /// </summary>
+    public bool IsSuppressingPlayerContactDamage =>
+        _isClientKnockbackPending ||
+        EnemyState == EnemyState.knockback ||
+        EnemyState == EnemyState.fall;
+
+    /// <summary>
     /// 攻撃したクライアント端末上でRTT待機なしにノックバック初速・硬直を即時予測反映する
     /// </summary>
     public void OnKnockBackPredicted(Vector2 blowDirection, float initialForce, float deceleration)

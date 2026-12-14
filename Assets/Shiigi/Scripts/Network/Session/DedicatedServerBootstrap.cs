@@ -29,6 +29,7 @@ using UnityEngine.SceneManagement;
 ///   -lobby-scene <name>    : NetworkManager が不在時に読み込む待機シーン名（既定: MultiplayerLobbyScene）
 ///   -publish-lobby         : ロビー一覧へ公開する（自動で Unity Relay を有効化し、ポート開放不要で参加可能にする）
 ///   -no-publish-lobby      : server.cfg の publish-to-lobby=true を上書きして非公開（Direct）にする
+///   -profile <name>        : UGS 認証プロファイル名を明示指定（未指定時は専用サーバー起動ごとに固有プロファイルを自動割当）
 /// </summary>
 public class DedicatedServerBootstrap : MonoBehaviour
 {
