@@ -38,6 +38,7 @@ public class EnemyKnockBack : NetworkBehaviour
     // RequestHitServerRpc 経由時にノックバック演出RPCへダメージ演出も統合するか
     protected virtual bool CombinesDamageEffectsInKnockBackRpc => true;
     private bool _includeDamageEffectsInNextRpc = false;
+    private Coroutine _hitStopCoroutine = null;
 
     private LightweightEnemyHandle _lightweightHandle;
     protected LightweightEnemyHandle LightweightHandle
@@ -155,6 +156,16 @@ public class EnemyKnockBack : NetworkBehaviour
     /// <param name="isUlt">ウルト</param>
     public virtual void SetDirectionAndForce(Vector2 playerPos, float chargeTime, bool isCrit, bool isUlt)
     {
+        // 落下中・死亡中はノックバックで EnemyState.fall を上書きしない
+        if (_enemyMove != null && _enemyMove.EnemyState == EnemyState.fall)
+        {
+            return;
+        }
+        if (TryGetComponent<EnemyTakeDamage>(out var takeDamageCheck) && takeDamageCheck.IsDead)
+        {
+            return;
+        }
+
         //if (IsServer)
         //{
             _blowAwayDirection = ((playerPos - (Vector2)this.transform.position) * -1).normalized;
@@ -177,13 +188,13 @@ public class EnemyKnockBack : NetworkBehaviour
             {
                 if (isCrit)
                 {
-                    StartCoroutine(HitStop(_force, _critStiffnessTime));
+                    StartHitStopCoroutine(_force, _critStiffnessTime);
                     _force = 0;
                     _trenble.TrenbleProtocol(_critStiffnessTime);
                 }
                 else if (isUlt)
                 {
-                    StartCoroutine(HitStop(_force, _ultStiffnessTime));
+                    StartHitStopCoroutine(_force, _ultStiffnessTime);
                     _force = 0;
                     _trenble.TrenbleProtocol(_ultStiffnessTime);
                 }
@@ -270,11 +281,40 @@ public class EnemyKnockBack : NetworkBehaviour
             damageEffect.PlayAnim();
         }
     }
+    protected void StartHitStopCoroutine(float force, float waitTime)
+    {
+        if (_hitStopCoroutine != null)
+        {
+            StopCoroutine(_hitStopCoroutine);
+            _hitStopCoroutine = null;
+        }
+        if (gameObject.activeInHierarchy)
+        {
+            _hitStopCoroutine = StartCoroutine(HitStop(force, waitTime));
+        }
+    }
+
     public IEnumerator HitStop(float force, float waitTime)
     {
         if (HasServerAuthority)
         {
             yield return new WaitForSecondsRealtime(waitTime);
+            _hitStopCoroutine = null;
+
+            // 硬直中に落下・死亡していたらノックバックを再開しない
+            if (_enemyMove != null && _enemyMove.EnemyState == EnemyState.fall)
+            {
+                _force = 0f;
+                _canKnockBack = false;
+                yield break;
+            }
+            if (TryGetComponent<EnemyTakeDamage>(out var takeDamageCheck) && takeDamageCheck.IsDead)
+            {
+                _force = 0f;
+                _canKnockBack = false;
+                yield break;
+            }
+
             _force = force;
             _canKnockBack = true;
         }
@@ -302,7 +342,13 @@ public class EnemyKnockBack : NetworkBehaviour
     /// </summary>
     public virtual void Fall()
     {
-        _force = 0;
+        if (_hitStopCoroutine != null)
+        {
+            StopCoroutine(_hitStopCoroutine);
+            _hitStopCoroutine = null;
+        }
+        _force = 0f;
+        _canKnockBack = false;
     }
 
     public void CollisionWall()
@@ -316,30 +362,28 @@ public class EnemyKnockBack : NetworkBehaviour
     /// </summary>
     public virtual void KnockBackMethod()
     {
-        //落下中でなければ実行
-        if(_enemyMove.EnemyState != EnemyState.fall)
+        // 落下中・死亡中はノックバックを完全停止し、move へ戻さない
+        if (_enemyMove == null || _enemyMove.EnemyState == EnemyState.fall)
         {
-            //力が0以上だったら減速
-            if (_force >= 0)
-            {
-                //吹き飛び力から減算
-                _force -= _decelerationValue;
-                //ノックバックのステートを継続
-                _enemyMove.EnemyState = EnemyState.knockback;
-            }
-            else
-            {
-                //ノックバックのフラグをノックバックしてない判定にする
-                    _canKnockBack = false;
-                //現在のステートを移動ステートに切り替える
-                    _enemyMove.EnemyState = EnemyState.move;
-            }
+            _force = 0f;
+            _canKnockBack = false;
+            return;
+        }
+
+        //力が0以上だったら減速
+        if (_force >= 0)
+        {
+            //吹き飛び力から減算
+            _force -= _decelerationValue;
+            //ノックバックのステートを継続
+            _enemyMove.EnemyState = EnemyState.knockback;
         }
         else
         {
-            //落下中だったらforceを0にする
-            _force=0;
-
+            //ノックバックのフラグをノックバックしてない判定にする
+            _canKnockBack = false;
+            //現在のステートを移動ステートに切り替える
+            _enemyMove.EnemyState = EnemyState.move;
         }
         //実際に吹き飛ばす
         transform.position += (Vector3)_blowAwayDirection * _force * Time.fixedDeltaTime;

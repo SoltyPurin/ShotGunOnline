@@ -123,11 +123,16 @@ public class EnemySpawnAnim : NetworkBehaviour
         //タイマーの値が_enableColliderTime以上になったら敵出現アニメーションの方に遷移
         if (_timer >= _enableColliderTime)
         {
-            _enemyCollider.enabled = true;
-            _enemyMove.EnemyState = EnemyState.move;
-            if(_spriteCanvas != null)
+            bool isAlreadyDeadOrFalling = (_enemyMove != null && _enemyMove.EnemyState == EnemyState.fall)
+                || (TryGetComponent<EnemyTakeDamage>(out var td) && td.IsDead);
+            if (!isAlreadyDeadOrFalling)
             {
-                _spriteCanvas.enabled = true;
+                _enemyCollider.enabled = true;
+                _enemyMove.EnemyState = EnemyState.move;
+                if(_spriteCanvas != null)
+                {
+                    _spriteCanvas.enabled = true;
+                }
             }
             _timer = 0.0f;
             _state = AnimState.Wait;

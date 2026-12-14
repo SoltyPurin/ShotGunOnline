@@ -166,7 +166,7 @@ public class PlayerHoleFall : EntityFall
             {
                 return numberSave.MyNumber;
             }
-            return (int)(netObj.OwnerClientId % 4);
+            return (int)netObj.OwnerClientId;
         }
         return 0;
     }

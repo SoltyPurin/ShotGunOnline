@@ -166,7 +166,7 @@ public class PlayerRespawn : NetworkBehaviour
             }
             else
             {
-                playerNumber = (int)(netObj.OwnerClientId % 4);
+                playerNumber = (int)netObj.OwnerClientId;
             }
         }
 
@@ -197,9 +197,13 @@ public class PlayerRespawn : NetworkBehaviour
             if (_respawnPoints[clampedIndex] != null)
             {
                 Vector2 basePos = _respawnPoints[clampedIndex].transform.position;
-                // プレイヤー同士が重なりすぎないよう、プレイヤー番号に応じて左右に少しオフセット
-                float offsetX = (playerNumber % 2 == 0 ? -1f : 1f) * (playerNumber < 2 ? 0.8f : 1.6f);
-                return basePos + new Vector2(offsetX, 0f);
+                // プレイヤー同士が重なりすぎないよう、最大8人まで2列×4人でオフセット配置
+                int slot = ((playerNumber % 8) + 8) % 8;
+                int col = slot % 4;
+                int row = slot / 4;
+                float offsetX = (col % 2 == 0 ? -1f : 1f) * (col < 2 ? 0.8f : 1.8f);
+                float offsetY = row == 0 ? 0.6f : -0.6f;
+                return basePos + new Vector2(offsetX, offsetY);
             }
         }
 

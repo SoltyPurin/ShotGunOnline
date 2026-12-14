@@ -259,11 +259,10 @@ public class WaveManager : Unity.Netcode.NetworkBehaviour
 
         if (NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening && IsServer)
         {
-            // Dedicated Server (IsServer && !IsClient) では ClientRpc が自端末で実行されないため、サーバー側も直接次ステージをロードする
-            if (!IsClient)
-            {
-                LoadStageLocal(stageIndex);
-            }
+            // Host / Dedicated Server どちらでも直後の _respawn.Respawn() より前に
+            // ActiveStage と _intraStageRespawnIndex = 0 を確定させるため、サーバー側で即時ロードする
+            // （LoadStageClientRpc が Host に届いても LoadStageLocal 内の重複ガードで安全にスキップされる）
+            LoadStageLocal(stageIndex);
             LoadStageClientRpc(stageIndex);
         }
         else

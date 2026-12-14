@@ -216,7 +216,16 @@ public class ArmorMove : EnemyMove
                 CancelReservoirCoroutine();
                 ResetActionTimers();
                 _cantMove = true;
-                if (IsServer)
+                if (TryGetComponent<Rigidbody2D>(out var fallRb))
+                {
+                    fallRb.linearVelocity = Vector2.zero;
+                    fallRb.angularVelocity = 0f;
+                }
+                if (TryGetComponent<EnemyKnockBack>(out var fallKb))
+                {
+                    fallKb.Fall();
+                }
+                if (LightweightEnemyHandle.IsServerOrOffline)
                 {
                     _enemyState.Value = EnemyState.fall;
                 }
@@ -226,6 +235,15 @@ public class ArmorMove : EnemyMove
                 CancelReservoirCoroutine();
                 ResetActionTimers();
                 _cantMove = true;
+                if (TryGetComponent<Rigidbody2D>(out var deadRb))
+                {
+                    deadRb.linearVelocity = Vector2.zero;
+                    deadRb.angularVelocity = 0f;
+                }
+                if (TryGetComponent<EnemyKnockBack>(out var deadKb))
+                {
+                    deadKb.Fall();
+                }
                 break;
         }
     }
@@ -235,7 +253,7 @@ public class ArmorMove : EnemyMove
     /// </summary>
     public void EnterFallState()
     {
-        if (!IsServer) return;
+        if (!LightweightEnemyHandle.IsServerOrOffline) return;
         if (_initState == ArmorState.Dead) return;
         EnterState(ArmorState.Fall);
     }
@@ -245,7 +263,7 @@ public class ArmorMove : EnemyMove
     /// </summary>
     public void OnReturnFromFall()
     {
-        if (!IsServer) return;
+        if (!LightweightEnemyHandle.IsServerOrOffline) return;
         if (_initState == ArmorState.Dead) return;
 
         Rigidbody2D rb = GetComponent<Rigidbody2D>();
@@ -253,6 +271,11 @@ public class ArmorMove : EnemyMove
         {
             rb.linearVelocity = Vector2.zero;
             rb.angularVelocity = 0f;
+        }
+
+        if (TryGetComponent<EnemyKnockBack>(out var kb))
+        {
+            kb.Fall();
         }
 
         _cantMove = false;
@@ -265,14 +288,14 @@ public class ArmorMove : EnemyMove
     /// </summary>
     public void EnterDeadState()
     {
-        if (!IsServer) return;
+        if (!LightweightEnemyHandle.IsServerOrOffline) return;
         EnterState(ArmorState.Dead);
     }
 
     public override void FixedUpdate()
     {
         // クライアント側：移動自体はサーバー(NetworkTransform)に任せ、同期されたステートと方向から演出・回転・タイマーを更新する
-        if (!IsServer)
+        if (!LightweightEnemyHandle.IsServerOrOffline)
         {
             UpdateClientVisualState();
             return;
@@ -449,7 +472,7 @@ public class ArmorMove : EnemyMove
         _reservoirCoroutine = null;
 
         // 待機中に落下・死亡・他ステートへ遷移していたら突進に移行しない
-        if (!IsServer || _initState != ArmorState.Reservoir || _enemyState.Value == EnemyState.fall)
+        if (!LightweightEnemyHandle.IsServerOrOffline || _initState != ArmorState.Reservoir || _enemyState.Value == EnemyState.fall)
         {
             yield break;
         }
@@ -483,7 +506,7 @@ public class ArmorMove : EnemyMove
     /// </summary>
     public void ContactWithSomethingDuring()
     {
-        if (!IsServer) return;
+        if (!LightweightEnemyHandle.IsServerOrOffline) return;
         if (_initState == ArmorState.Fall || _initState == ArmorState.Dead) return;
         EnterState(ArmorState.Stop);
     }
