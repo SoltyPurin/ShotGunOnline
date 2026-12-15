@@ -44,9 +44,15 @@ public class WaveUIManager : NetworkBehaviour
         }
     }
 
+    [ClientRpc]
+    public void HiddenTextClientRpc(int count)
+    {
+        HiddenText(count);
+    }
+
     public void HiddenText(int count)
     {
-        if (_animators[count] != null)
+        if (_animators != null && count >= 0 && count < _animators.Length && _animators[count] != null)
         {
             _animators[count].SetTrigger("Hidden");
         }
