@@ -13,6 +13,7 @@ public class DirectConnectionHandler
     public const ushort DefaultPort = 7777;
     public const string DefaultConnectAddress = "127.0.0.1";
     public const string DefaultListenAddress = "0.0.0.0";
+    public const uint DefaultTickRate = RelayConnectionHandler.DefaultTickRate;
 
     private const float DefaultTimeoutSeconds = 12f;
     private const float AutoFallbackUdpTimeoutSeconds = 3.0f;
@@ -21,8 +22,6 @@ public class DirectConnectionHandler
     private const int AutoFallbackTcpMaxConnectAttempts = 8;
     private const float CheckIntervalSeconds = 0.05f;
     private const float ClientListenGracePeriodSeconds = 0.8f;
-    private const uint DirectUdpTickRate = 60;
-    private const uint DirectWsTickRate = 20;
     private const int DirectUdpMaxPacketQueueSize = 1024;
     private const int DirectWsMaxPacketQueueSize = 2048;
     private const int DirectUdpHeartbeatTimeoutMs = 500;
@@ -226,7 +225,8 @@ public class DirectConnectionHandler
 
         if (metaOk && metadata.TryGetUseWebSockets(out bool detectedUseWs))
         {
-            Debug.Log($"[DirectConn] サーバーメタデータからプロトコルを判別しました: {(detectedUseWs ? "WS/TCP" : "UDP")} (Server='{metadata.name}', Mode={metadata.mode}, Players={metadata.players}/{metadata.maxPlayers})");
+            uint resolvedTickRate = metadata.ResolveTickRate(DefaultTickRate);
+            Debug.Log($"[DirectConn] サーバーメタデータからプロトコルを判別しました: {(detectedUseWs ? "WS/TCP" : "UDP")}, TickRate={resolvedTickRate}Hz (Server='{metadata.name}', Mode={metadata.mode}, Players={metadata.players}/{metadata.maxPlayers})");
             onProtocolAttempt?.Invoke(detectedUseWs);
             bool directOk = await StartDirectClientInternalAsync(
                 address,
@@ -234,7 +234,8 @@ public class DirectConnectionHandler
                 useWebSockets: detectedUseWs,
                 _timeoutSeconds,
                 DirectMaxConnectAttempts,
-                cancellationToken);
+                cancellationToken,
+                resolvedTickRate);
             return (directOk, detectedUseWs);
         }
 
@@ -276,7 +277,8 @@ public class DirectConnectionHandler
         bool useWebSockets,
         float timeoutSeconds,
         int maxConnectAttempts,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        uint tickRate = DefaultTickRate)
     {
         var nm = NetworkManager.Singleton;
         if (nm == null)
@@ -287,7 +289,7 @@ public class DirectConnectionHandler
 
         string safeAddress = string.IsNullOrWhiteSpace(address) ? DefaultConnectAddress : address.Trim();
         await ShutdownIfRunningAsync(nm, cancellationToken);
-        ConfigureDirectTransport(nm, safeAddress, port, null, useWebSockets, maxConnectAttempts);
+        ConfigureDirectTransport(nm, safeAddress, port, null, useWebSockets, maxConnectAttempts, tickRate);
 
         if (!nm.StartClient())
         {
@@ -347,13 +349,15 @@ public class DirectConnectionHandler
         ushort port,
         string listenAddress,
         bool useWebSockets,
-        int maxConnectAttempts = DirectMaxConnectAttempts)
+        int maxConnectAttempts = DirectMaxConnectAttempts,
+        uint tickRate = DefaultTickRate)
     {
         if (nm == null || nm.NetworkConfig == null) return;
 
         if (!nm.IsListening)
         {
-            nm.NetworkConfig.TickRate = useWebSockets ? DirectWsTickRate : DirectUdpTickRate;
+            uint safeTickRate = tickRate >= 10 && tickRate <= 120 ? tickRate : DefaultTickRate;
+            nm.NetworkConfig.TickRate = safeTickRate;
             EnsureThrottledTransport(nm);
         }
 

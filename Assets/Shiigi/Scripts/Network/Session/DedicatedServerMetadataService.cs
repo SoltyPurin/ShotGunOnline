@@ -15,12 +15,18 @@ public struct DedicatedServerMetadata
 {
     public string protocol;
     public int port;
+    public int tickRate;
     public string name;
     public string mode;
     public int players;
     public int maxPlayers;
     public bool inGame;
     public string version;
+
+    public uint ResolveTickRate(uint fallback = RelayConnectionHandler.DefaultTickRate)
+    {
+        return tickRate >= 10 && tickRate <= 120 ? (uint)tickRate : fallback;
+    }
 
     public bool TryGetUseWebSockets(out bool useWebSockets)
     {
