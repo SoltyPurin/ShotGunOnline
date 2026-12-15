@@ -60,11 +60,12 @@ public class BloomScript : MonoBehaviour
         {
             _bloom.scatter.value = _strangthBloomValue;
             _strangthBloomValue -= _decBloomEffectValue;
+            _urp.weight -= _decBloomEffectValue;
             if(_strangthBloomValue <= 0)
             {
                 _bloom.clamp.value = 0;
                 _bloom.scatter.value = 0;
-                _urp.weight = 0 ;
+                _urp.weight = 0;
                 _canSizeDownUltEffect = false;
             }
         }
