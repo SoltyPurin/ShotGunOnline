@@ -12,13 +12,12 @@ using UnityEngine;
 /// </summary>
 public class RelayConnectionHandler
 {
+    public const uint DefaultTickRate = 30;
     private const float DefaultTimeoutSeconds = 15f;
     private const int ConnectTimeoutMs = 1000;
     private const int MaxConnectAttempts = 15;
     private const float CheckIntervalSeconds = 0.1f;
     private const float ClientListenGracePeriodSeconds = 1.0f;
-    private const uint UdpTickRate = 60;
-    private const uint WssTickRate = 20;
     private const int UdpMaxPacketQueueSize = 1024;
     private const int WssMaxPacketQueueSize = 2048;
     private const int UdpHeartbeatTimeoutMs = 500;
@@ -33,19 +32,20 @@ public class RelayConnectionHandler
     }
 
     /// <summary>
-    /// 指定された RelayProtocol に応じて UnityTransport の WebSocket 設定および接続タイムアウトを設定する
+    /// 指定された RelayProtocol と TickRate に応じて UnityTransport の WebSocket 設定および接続タイムアウトを設定する。
+    /// Host/Client 間でプロトコルが混在（DTLS と WSS）しても NGO ハンドシェイクが一致するよう TickRate を同期する。
     /// </summary>
-    public void ConfigureTransport(RelayProtocol protocol)
+    public void ConfigureTransport(RelayProtocol protocol, uint tickRate = DefaultTickRate, int? maxConnectAttemptsOverride = null)
     {
         var networkManager = NetworkManager.Singleton;
         if (networkManager == null || networkManager.NetworkConfig == null) return;
 
         bool isWebSocket = protocol == RelayProtocol.WSS;
+        uint safeTickRate = tickRate >= 10 && tickRate <= 120 ? tickRate : DefaultTickRate;
 
-        // WSS(TCP)は全パケットがドロップされずキューに滞留しやすいため20Hzに抑え、UDP(DTLS)時のみ60Hzを使用（起動前のみ変更可）
         if (!networkManager.IsListening)
         {
-            networkManager.NetworkConfig.TickRate = isWebSocket ? WssTickRate : UdpTickRate;
+            networkManager.NetworkConfig.TickRate = safeTickRate;
             EnsureThrottledTransport(networkManager);
         }
 
@@ -53,7 +53,7 @@ public class RelayConnectionHandler
         {
             transport.UseWebSockets = isWebSocket;
             transport.ConnectTimeoutMS = ConnectTimeoutMs;
-            transport.MaxConnectAttempts = MaxConnectAttempts;
+            transport.MaxConnectAttempts = Mathf.Max(1, maxConnectAttemptsOverride ?? MaxConnectAttempts);
             transport.HeartbeatTimeoutMS = isWebSocket ? WssHeartbeatTimeoutMs : UdpHeartbeatTimeoutMs;
             transport.MaxPacketQueueSize = isWebSocket ? WssMaxPacketQueueSize : UdpMaxPacketQueueSize;
         }
@@ -85,7 +85,7 @@ public class RelayConnectionHandler
     /// ホストとして NetworkManager を起動し、Relayサーバーとの双方向接続確立 (Established) を待機する。
     /// UDP等がブロックされている環境でホストが孤立しゴーストロビー化することを防ぎます。
     /// </summary>
-    public async UniTask<bool> StartHostAndVerifyAsync(CancellationToken cancellationToken = default)
+    public async UniTask<bool> StartHostAndVerifyAsync(CancellationToken cancellationToken = default, float? timeoutSecondsOverride = null)
     {
         var networkManager = NetworkManager.Singleton;
         if (networkManager == null)
@@ -101,10 +101,10 @@ public class RelayConnectionHandler
             return false;
         }
 
-        var isConnected = await WaitForConnectionAsync(isHost: true, cancellationToken);
+        var isConnected = await WaitForConnectionAsync(isHost: true, cancellationToken, timeoutSecondsOverride);
         if (!isConnected)
         {
-            Debug.LogError("[MSM]: Relayホスト接続待機または疎通確認に失敗しました。ロビーを破棄します。");
+            Debug.LogWarning("[MSM]: Relayホスト接続待機または疎通確認に失敗しました。");
         }
 
         return isConnected;
@@ -113,7 +113,7 @@ public class RelayConnectionHandler
     /// <summary>
     /// 専用サーバー（StartServer）として NetworkManager を起動し、Relayサーバーとの双方向接続確立 (Established) を待機する。
     /// </summary>
-    public async UniTask<bool> StartServerAndVerifyAsync(CancellationToken cancellationToken = default)
+    public async UniTask<bool> StartServerAndVerifyAsync(CancellationToken cancellationToken = default, float? timeoutSecondsOverride = null)
     {
         var networkManager = NetworkManager.Singleton;
         if (networkManager == null)
@@ -129,10 +129,10 @@ public class RelayConnectionHandler
             return false;
         }
 
-        var isConnected = await WaitForConnectionAsync(isHost: true, cancellationToken);
+        var isConnected = await WaitForConnectionAsync(isHost: true, cancellationToken, timeoutSecondsOverride);
         if (!isConnected)
         {
-            Debug.LogError("[MSM]: Relay専用サーバー接続待機または疎通確認に失敗しました。ロビーを破棄します。");
+            Debug.LogWarning("[MSM]: Relay専用サーバー接続待機または疎通確認に失敗しました。");
         }
 
         return isConnected;
@@ -141,7 +141,7 @@ public class RelayConnectionHandler
     /// <summary>
     /// クライアントとして NetworkManager を起動し、Relay経由でのホスト接続確立を待機する。
     /// </summary>
-    public async UniTask<bool> StartClientAndVerifyAsync(CancellationToken cancellationToken = default)
+    public async UniTask<bool> StartClientAndVerifyAsync(CancellationToken cancellationToken = default, float? timeoutSecondsOverride = null)
     {
         var networkManager = NetworkManager.Singleton;
         if (networkManager == null)
@@ -157,10 +157,10 @@ public class RelayConnectionHandler
             return false;
         }
 
-        var isConnected = await WaitForConnectionAsync(isHost: false, cancellationToken);
+        var isConnected = await WaitForConnectionAsync(isHost: false, cancellationToken, timeoutSecondsOverride);
         if (!isConnected)
         {
-            Debug.LogError("[MSM]: Relayクライアント接続待機がタイムアウトまたは失敗しました。");
+            Debug.LogWarning("[MSM]: Relayクライアント接続待機がタイムアウトまたは失敗しました。");
         }
 
         return isConnected;
@@ -178,15 +178,16 @@ public class RelayConnectionHandler
         }
     }
 
-    private async UniTask<bool> WaitForConnectionAsync(bool isHost, CancellationToken cancellationToken)
+    private async UniTask<bool> WaitForConnectionAsync(bool isHost, CancellationToken cancellationToken, float? timeoutSecondsOverride = null)
     {
         var networkManager = NetworkManager.Singleton;
         if (networkManager == null) return false;
 
         var transport = networkManager.NetworkConfig?.NetworkTransport as UnityTransport;
+        float effectiveTimeout = Mathf.Max(1.0f, timeoutSecondsOverride ?? _timeoutSeconds);
         float startTime = Time.unscaledTime;
 
-        while (Time.unscaledTime - startTime < _timeoutSeconds)
+        while (Time.unscaledTime - startTime < effectiveTimeout)
         {
             if (cancellationToken.IsCancellationRequested)
             {
@@ -218,7 +219,7 @@ public class RelayConnectionHandler
             }
         }
 
-        Debug.LogError($"[MSM]: Relay接続待機がタイムアウトしました ({_timeoutSeconds}秒)。通信が制限されている可能性があります。");
+        Debug.LogWarning($"[MSM]: Relay接続待機がタイムアウトしました ({effectiveTimeout:F1}秒)。通信が制限されている可能性があります。");
         return false;
     }
 

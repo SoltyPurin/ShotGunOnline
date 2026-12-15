@@ -115,7 +115,20 @@ public class SessionDisconnectHandler : IDisposable
     public void NotifyUnexpectedDisconnect()
     {
         if (_isApplicationQuitting || !Application.isPlaying || !_isMonitoring || _isHandlingDisconnect) return;
+        if (IsDedicatedServerProcess())
+        {
+            _isMonitoring = false;
+            DedicatedServerBootstrap.NotifyFatalNetworkError("Session disconnected or deleted unexpectedly.");
+            return;
+        }
         HandleUnexpectedDisconnectAsync().Forget();
+    }
+
+    private static bool IsDedicatedServerProcess()
+    {
+        if (DedicatedServerBootstrap.IsDedicatedServerMode) return true;
+        var nm = NetworkManager.Singleton;
+        return nm != null && nm.IsServer && !nm.IsClient;
     }
 
     private void HandleClientDisconnected(ulong clientId)
@@ -135,6 +148,13 @@ public class SessionDisconnectHandler : IDisposable
     private void HandleTransportFailure()
     {
         if (_isApplicationQuitting || !Application.isPlaying || !_isMonitoring || _isHandlingDisconnect) return;
+
+        if (IsDedicatedServerProcess())
+        {
+            _isMonitoring = false;
+            DedicatedServerBootstrap.NotifyFatalNetworkError("Network transport failure detected.");
+            return;
+        }
 
         Debug.LogWarning("[MSM]: ネットワークトランスポート障害が発生しました。");
         HandleUnexpectedDisconnectAsync().Forget();

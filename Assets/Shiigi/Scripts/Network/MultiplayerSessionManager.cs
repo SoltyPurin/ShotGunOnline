@@ -33,6 +33,10 @@ public class MultiplayerSessionManager : MonoBehaviour, ILobbySessionService, ID
 
     public ISession CurrentSession => _sessionService?.CurrentSession;
     public bool IsInitialized => _servicesInitializer != null && _servicesInitializer.IsInitialized;
+    public bool IsInitialNetworkReady =>
+        NetworkManager.Singleton != null &&
+        IsInitialized &&
+        (DedicatedServerBootstrap.IsDedicatedServerMode || RelayUdpConnectivityProbe.IsProbed);
     public bool IsDirectConnectionMode => _isDirectConnectionMode;
     public string DirectEndpointLabel => _directEndpointLabel;
 
@@ -119,12 +123,67 @@ public class MultiplayerSessionManager : MonoBehaviour, ILobbySessionService, ID
         {
             EnsureSubsystemsInitialized();
             _disconnectHandler?.TryCacheDialogFromScene();
-            await _servicesInitializer.InitializeAsync();
+            bool initialized = await _servicesInitializer.InitializeAsync();
+            if (initialized && !DedicatedServerBootstrap.IsDedicatedServerMode)
+            {
+                RelayUdpConnectivityProbe.StartProbeInBackground();
+            }
         }
         catch (Exception ex)
         {
             Debug.LogError($"[MSM] 起動時初期化でエラーが発生しました: {ex.Message}");
         }
+    }
+
+    /// <summary>
+    /// NetworkManager の存在確認・Unity Services 初期化・Relay UDP(DTLS) 疎通チェックがすべて完了するまで待機する。
+    /// オフライン環境等でハングしないよう maxWaitSeconds でタイムアウトする。
+    /// </summary>
+    public async UniTask WaitForInitialNetworkReadyAsync(float maxWaitSeconds = 7.0f, CancellationToken cancellationToken = default)
+    {
+        EnsureSubsystemsInitialized();
+        float deadline = Time.unscaledTime + Mathf.Max(1.0f, maxWaitSeconds);
+
+        // 1. NetworkManager の準備待機
+        while (NetworkManager.Singleton == null && Time.unscaledTime < deadline)
+        {
+            if (cancellationToken.IsCancellationRequested) return;
+            await UniTask.Yield(PlayerLoopTiming.Update, cancellationToken).SuppressCancellationThrow();
+        }
+
+        // 2. Unity Services 初期化＋サインイン完了待機
+        float remainingForInit = deadline - Time.unscaledTime;
+        if (remainingForInit > 0.1f && !_servicesInitializer.IsInitialized)
+        {
+            try
+            {
+                await _servicesInitializer.InitializeAsync()
+                    .Timeout(TimeSpan.FromSeconds(remainingForInit), DelayType.Realtime)
+                    .SuppressCancellationThrow();
+            }
+            catch
+            {
+                // タイムアウト・失敗時はそのまま続行
+            }
+        }
+
+        if (cancellationToken.IsCancellationRequested || DedicatedServerBootstrap.IsDedicatedServerMode)
+        {
+            return;
+        }
+
+        // 3. Relay UDP(DTLS) 疎通チェックの開始および完了待機
+        if (_servicesInitializer.IsInitialized && !RelayUdpConnectivityProbe.IsProbed)
+        {
+            RelayUdpConnectivityProbe.StartProbeInBackground();
+            float remainingForProbe = deadline - Time.unscaledTime;
+            if (remainingForProbe > 0.2f)
+            {
+                await RelayUdpConnectivityProbe.WaitIfRunningAsync(remainingForProbe, cancellationToken);
+            }
+        }
+
+        await UniTask.SwitchToMainThread();
     }
 
     private void OnDestroy()
@@ -501,6 +560,41 @@ public class MultiplayerSessionManager : MonoBehaviour, ILobbySessionService, ID
     }
 
     /// <summary>
+    /// Relay を使用せず、指定 IP:Port へ直接クライアント接続する（プロトコル指定または UDP→WS/TCP 自動フォールバック）。
+    /// </summary>
+    public async UniTask<bool> StartDirectClientAsync(
+        string address,
+        ushort port,
+        DirectConnectionProtocolMode protocolMode,
+        Action<bool> onProtocolAttempt = null,
+        CancellationToken cancellationToken = default)
+    {
+        EnsureSubsystemsInitialized();
+        if (CurrentSession != null)
+        {
+            await _sessionService.LeaveRoomSessionAsync();
+        }
+
+        var (ok, usedWebSockets) = await _directConnectionHandler.StartDirectClientWithModeAsync(
+            address,
+            port,
+            protocolMode,
+            onProtocolAttempt,
+            cancellationToken);
+        if (!ok)
+        {
+            _isDirectConnectionMode = false;
+            _directEndpointLabel = string.Empty;
+            return false;
+        }
+
+        _isDirectConnectionMode = true;
+        _directEndpointLabel = $"{(usedWebSockets ? "ws://" : "")}{address}:{port}";
+        SubscribeNetworkEvents();
+        return true;
+    }
+
+    /// <summary>
     /// 直接接続／専用サーバー稼働中に、指定ゲームモードまたはシーンへ全クライアントを一斉遷移させる。
     /// </summary>
     public void StartDirectGameScene(string gameModeId = null, string targetSceneName = null)
@@ -519,5 +613,44 @@ public class MultiplayerSessionManager : MonoBehaviour, ILobbySessionService, ID
         string resolvedModeId = activeMode != null ? activeMode.ModeId : GameModeCatalogSO.DefaultWaveModeId;
 
         _sceneTransitionHandler.StartMultiplayGame(NetworkManager.Singleton, resolvedScene, resolvedModeId);
+    }
+
+    /// <summary>
+    /// 直接接続から切断する（NetworkManager 本体は破棄せず Shutdown のみ行い、ロビーでの再接続を可能にする）。
+    /// </summary>
+    public async UniTask LeaveDirectConnectionAsync()
+    {
+        EnsureSubsystemsInitialized();
+        UnsubscribeNetworkEvents();
+        _heartbeatMonitor?.Reset();
+
+        try
+        {
+            var nm = NetworkManager.Singleton;
+            if (nm != null && (nm.IsListening || nm.IsServer || nm.IsClient))
+            {
+                Debug.Log("[MSM]: 直接接続をシャットダウンします。");
+                nm.Shutdown();
+                await UniTask.Yield(PlayerLoopTiming.Update);
+            }
+        }
+        catch (Exception ex)
+        {
+            Debug.LogError($"[MSM]: 直接接続の切断処理中にエラーが発生しました: {ex.Message}");
+        }
+        finally
+        {
+            _isDirectConnectionMode = false;
+            _directEndpointLabel = string.Empty;
+            GameModeRuntimeContext.ResetToDefault();
+        }
+    }
+
+    /// <summary>
+    /// シーン遷移ハンドラの進行中フラグをリセットする（専用サーバーのロビー復帰時など）。
+    /// </summary>
+    public void ResetSceneTransitionState()
+    {
+        _sceneTransitionHandler?.ResetTransitionState();
     }
 }

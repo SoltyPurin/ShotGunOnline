@@ -4809,16 +4809,32 @@ PrefabInstance:
     m_TransformParent: {fileID: 0}
     m_Modifications:
     - target: {fileID: 144188891165911911, guid: 5455b6ac99efa224380592080afd58de, type: 3}
+      propertyPath: weight
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 144188891165911911, guid: 5455b6ac99efa224380592080afd58de, type: 3}
       propertyPath: sharedProfile
       value: 
       objectReference: {fileID: 11400000, guid: 4513668955a1fd54ca8622f6b7c87156, type: 2}
     - target: {fileID: 898903595927095799, guid: 5455b6ac99efa224380592080afd58de, type: 3}
+      propertyPath: m_Enabled
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 898903595927095799, guid: 5455b6ac99efa224380592080afd58de, type: 3}
       propertyPath: _sizeOfDamageVignette
       value: 0.6
+      objectReference: {fileID: 0}
+    - target: {fileID: 6226139135371205801, guid: 5455b6ac99efa224380592080afd58de, type: 3}
+      propertyPath: m_Enabled
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 8286976137321768113, guid: 5455b6ac99efa224380592080afd58de, type: 3}
       propertyPath: m_Name
       value: PostManager
+      objectReference: {fileID: 0}
+    - target: {fileID: 8286976137321768113, guid: 5455b6ac99efa224380592080afd58de, type: 3}
+      propertyPath: m_IsActive
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 8904514308902565275, guid: 5455b6ac99efa224380592080afd58de, type: 3}
       propertyPath: m_LocalPosition.x
@@ -4860,7 +4876,8 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
-    m_RemovedComponents: []
+    m_RemovedComponents:
+    - {fileID: 5910407163147089374, guid: 5455b6ac99efa224380592080afd58de, type: 3}
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
     m_AddedComponents: []

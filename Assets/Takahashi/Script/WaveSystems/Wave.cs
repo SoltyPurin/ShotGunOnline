@@ -372,7 +372,7 @@ public class Wave : MonoBehaviour
                     if (netObj != null && NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening)
                     {
                         netObj.transform.SetParent(null); // 親子関係を解消
-                        netObj.Spawn();
+                        netObj.Spawn(destroyWithScene: true);
                         spawnedThisStep++;
                     }
 
@@ -619,7 +619,7 @@ public class Wave : MonoBehaviour
                         if (netObj != null && NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening)
                         {
                             netObj.transform.SetParent(null); // 親子関係を切る
-                            netObj.Spawn();
+                            netObj.Spawn(destroyWithScene: true);
                             spawnedThisStep++;
                         }
                     }

@@ -328,7 +328,7 @@ public class SurvivalEnemySpawnerService
         }
         tag.Initialize(category, eventInstanceId);
 
-        netObj.Spawn();
+        netObj.Spawn(destroyWithScene: true);
         _activeEventEnemies.Add(enemy);
 
         if (enemy.TryGetComponent<EnemyTakeDamage>(out var takeDamage))

@@ -27,7 +27,7 @@ public class MiddleBossCharacterSpawner : NetworkBehaviour
         NetworkObject nBoss = _spawnBoss.GetComponent<NetworkObject>();
         if (nBoss != null)
         {
-            nBoss.Spawn();
+            nBoss.Spawn(destroyWithScene: true);
             WaveObj waveObj = _spawnBoss.GetComponent<WaveObj>();
             if(waveObj != null)
             {

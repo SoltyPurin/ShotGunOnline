@@ -117,6 +117,21 @@ public class SurvivalPlayerAgent : MonoBehaviour
         return false;
     }
 
+    /// <summary>
+    /// プレイヤーが完全に死んだかどうかだけ返す、ダウンは返さない
+    /// </summary>
+    /// <param name="playerObject">死亡確認したいプレイヤー</param>
+    /// <returns>死んでたらtrueが返る</returns>
+    public static bool IsPlayerDead(GameObject playerObject)
+    {
+        if (SurvivalModeManager.Instance == null || playerObject == null) return false;
+        if (playerObject.TryGetComponent<SurvivalPlayerAgent>(out var agent))
+        {
+            return agent._appliedDead;
+        }
+        return false;
+    }
+
     private void Awake()
     {
         CacheComponents();

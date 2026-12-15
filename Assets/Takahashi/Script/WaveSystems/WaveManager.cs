@@ -505,7 +505,7 @@ public class WaveManager : Unity.Netcode.NetworkBehaviour
 
         if (cloneWave.GetComponent<NetworkObject>() != null)
         {
-            cloneWave.GetComponent<NetworkObject>().Spawn();
+            cloneWave.GetComponent<NetworkObject>().Spawn(destroyWithScene: true);
         }
 
         foreach (Wave.ObjData enemyData in cloneWave.ObjList)
@@ -582,6 +582,8 @@ public class WaveManager : Unity.Netcode.NetworkBehaviour
             {
                 _uiManager.TextChangeClientRpc(string.Empty, 0);
                 _uiManager.TextChangeClientRpc(string.Empty, 1);
+                _uiManager.HiddenTextClientRpc(0);
+                _uiManager.HiddenTextClientRpc(1);
             }
             return;
         }
@@ -592,7 +594,14 @@ public class WaveManager : Unity.Netcode.NetworkBehaviour
             Debug.Log("ボスウェーブ開始");
             _isBossWave = true;
             _uiManager.TextChangeClientRpc("BOSS", 0);
-            _uiManager.HiddenText(0);
+            if (_uiManager.IsSpawned)
+            {
+                _uiManager.HiddenTextClientRpc(0);
+            }
+            else
+            {
+                _uiManager.HiddenText(0);
+            }
             _bgmControll.BGM_Start(1);
         }
         else
@@ -619,8 +628,16 @@ public class WaveManager : Unity.Netcode.NetworkBehaviour
                     }
 
                     _uiManager.TextChangeClientRpc(waveCount + " / " + TotalWaveCount, 1);
-                    _uiManager.HiddenText(0);
-                    _uiManager.HiddenText(1);
+                    if (_uiManager.IsSpawned)
+                    {
+                        _uiManager.HiddenTextClientRpc(0);
+                        _uiManager.HiddenTextClientRpc(1);
+                    }
+                    else
+                    {
+                        _uiManager.HiddenText(0);
+                        _uiManager.HiddenText(1);
+                    }
                     break;
 
                 case WaveType.Tutorial:

@@ -110,6 +110,10 @@ public class FollowingCameraToBurrel : MonoBehaviour
 
     }
 
+    /// <summary>
+    /// 一瞬遅らせてからプレイヤーのオブジェクトを登録
+    /// </summary>
+    /// <returns></returns>
     private IEnumerator RegisterPlayer()
     {
         yield return null;
@@ -273,6 +277,7 @@ public class FollowingCameraToBurrel : MonoBehaviour
     /// </summary>
     private void UpdateZombiModeCameraTarget()
     {
+        CheckAndUnlockDeathPlayer();
         Vector3 targetPosition = ReturnAllPlayersCenter();
         targetPosition.z = transform.position.z;
         transform.position = Vector3.Lerp(transform.position, targetPosition, _bossFollowSpeed * Time.deltaTime);
@@ -286,6 +291,21 @@ public class FollowingCameraToBurrel : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// プレイヤーの生死を確認し、もし死亡していた場合はリストから除外
+    /// もしプレイヤーが一人だけになったら_isZombiModeを解除し、一人用のカメラに戻す
+    /// </summary>
+    private void CheckAndUnlockDeathPlayer()
+    {
+        _playersList.RemoveAll(player =>
+            SurvivalPlayerAgent.IsPlayerDead(player));
+
+        _isZombiMode = _playersList.Count >= 1;
+    }
+    /// <summary>
+    /// カメラから一番遠いプレイヤーの座標を返す
+    /// </summary>
+    /// <returns>一番遠いプレイヤーの座標</returns>
     private Vector3 MostFarPlayerPos()
     {
         Vector3 mostFar = _player.transform.position;
@@ -309,6 +329,10 @@ public class FollowingCameraToBurrel : MonoBehaviour
         return mostFar;
     }
 
+    /// <summary>
+    /// 全部のプレイヤーの座標が交わる地点を返す
+    /// </summary>
+    /// <returns>全部のプレイヤーの中心地点</returns>
     private Vector3 ReturnAllPlayersCenter()
     {
         Vector3 centerPos = Vector3.zero;
