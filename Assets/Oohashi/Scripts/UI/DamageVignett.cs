@@ -45,6 +45,7 @@ public class DamageVignett : MonoBehaviour
         _damageVignette.color.value = Color.red;
         _damageVignette.intensity.value = _sizeOfDamageVignette;
         _canSizeDownVignette = true;
+        _urp.weight = 1;
     }
 
     private void FixedUpdate()
@@ -58,6 +59,7 @@ public class DamageVignett : MonoBehaviour
             {
                 _canSizeDownVignette = false;
                 _sizeOfDamageVignette = _firstVignette;
+                _urp.weight = 0;
             }
         }
         else
