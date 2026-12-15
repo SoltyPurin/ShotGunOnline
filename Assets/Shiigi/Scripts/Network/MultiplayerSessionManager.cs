@@ -501,6 +501,41 @@ public class MultiplayerSessionManager : MonoBehaviour, ILobbySessionService, ID
     }
 
     /// <summary>
+    /// Relay を使用せず、指定 IP:Port へ直接クライアント接続する（プロトコル指定または UDP→WS/TCP 自動フォールバック）。
+    /// </summary>
+    public async UniTask<bool> StartDirectClientAsync(
+        string address,
+        ushort port,
+        DirectConnectionProtocolMode protocolMode,
+        Action<bool> onProtocolAttempt = null,
+        CancellationToken cancellationToken = default)
+    {
+        EnsureSubsystemsInitialized();
+        if (CurrentSession != null)
+        {
+            await _sessionService.LeaveRoomSessionAsync();
+        }
+
+        var (ok, usedWebSockets) = await _directConnectionHandler.StartDirectClientWithModeAsync(
+            address,
+            port,
+            protocolMode,
+            onProtocolAttempt,
+            cancellationToken);
+        if (!ok)
+        {
+            _isDirectConnectionMode = false;
+            _directEndpointLabel = string.Empty;
+            return false;
+        }
+
+        _isDirectConnectionMode = true;
+        _directEndpointLabel = $"{(usedWebSockets ? "ws://" : "")}{address}:{port}";
+        SubscribeNetworkEvents();
+        return true;
+    }
+
+    /// <summary>
     /// 直接接続／専用サーバー稼働中に、指定ゲームモードまたはシーンへ全クライアントを一斉遷移させる。
     /// </summary>
     public void StartDirectGameScene(string gameModeId = null, string targetSceneName = null)
@@ -519,5 +554,44 @@ public class MultiplayerSessionManager : MonoBehaviour, ILobbySessionService, ID
         string resolvedModeId = activeMode != null ? activeMode.ModeId : GameModeCatalogSO.DefaultWaveModeId;
 
         _sceneTransitionHandler.StartMultiplayGame(NetworkManager.Singleton, resolvedScene, resolvedModeId);
+    }
+
+    /// <summary>
+    /// 直接接続から切断する（NetworkManager 本体は破棄せず Shutdown のみ行い、ロビーでの再接続を可能にする）。
+    /// </summary>
+    public async UniTask LeaveDirectConnectionAsync()
+    {
+        EnsureSubsystemsInitialized();
+        UnsubscribeNetworkEvents();
+        _heartbeatMonitor?.Reset();
+
+        try
+        {
+            var nm = NetworkManager.Singleton;
+            if (nm != null && (nm.IsListening || nm.IsServer || nm.IsClient))
+            {
+                Debug.Log("[MSM]: 直接接続をシャットダウンします。");
+                nm.Shutdown();
+                await UniTask.Yield(PlayerLoopTiming.Update);
+            }
+        }
+        catch (Exception ex)
+        {
+            Debug.LogError($"[MSM]: 直接接続の切断処理中にエラーが発生しました: {ex.Message}");
+        }
+        finally
+        {
+            _isDirectConnectionMode = false;
+            _directEndpointLabel = string.Empty;
+            GameModeRuntimeContext.ResetToDefault();
+        }
+    }
+
+    /// <summary>
+    /// シーン遷移ハンドラの進行中フラグをリセットする（専用サーバーのロビー復帰時など）。
+    /// </summary>
+    public void ResetSceneTransitionState()
+    {
+        _sceneTransitionHandler?.ResetTransitionState();
     }
 }

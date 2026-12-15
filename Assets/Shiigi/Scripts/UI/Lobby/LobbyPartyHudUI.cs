@@ -72,41 +72,55 @@ public class LobbyPartyHudUI : MonoBehaviour
             _roomNameText.text = string.IsNullOrWhiteSpace(session.Name) ? "ルーム" : session.Name;
         }
 
+        bool isDedicated = SessionPlayerPropertyHelper.IsDedicatedServerSession(session);
         var players = session.Players;
-        int playerCount = players != null ? players.Count : 0;
+        int displayPlayerCount = SessionPlayerPropertyHelper.GetCurrentPlayerCount(session);
+        int displayMaxPlayers = SessionPlayerPropertyHelper.GetDisplayMaxPlayers(session);
 
         if (_playerCountText != null)
         {
-            _playerCountText.text = $"{playerCount} / {session.MaxPlayers}";
+            _playerCountText.text = $"{displayPlayerCount} / {displayMaxPlayers}";
         }
 
         if (_memberEntries != null)
         {
-            for (int i = 0; i < _memberEntries.Length; i++)
+            int slotIndex = 0;
+            if (players != null)
+            {
+                for (int i = 0; i < players.Count && slotIndex < _memberEntries.Length; i++)
+                {
+                    var player = players[i];
+                    if (player == null) continue;
+
+                    bool isHost = session.Host == player.Id;
+                    if (isDedicated && isHost) continue;
+
+                    var entry = _memberEntries[slotIndex];
+                    if (entry != null)
+                    {
+                        if (!entry.gameObject.activeSelf)
+                        {
+                            entry.gameObject.SetActive(true);
+                        }
+
+                        int fallbackSkinId = isHost ? 0 : slotIndex;
+                        entry.Refresh(player, isHost, fallbackSkinId);
+                    }
+                    slotIndex++;
+                }
+            }
+
+            for (int i = slotIndex; i < _memberEntries.Length; i++)
             {
                 var entry = _memberEntries[i];
-                if (entry == null) continue;
-
-                if (players != null && i < playerCount)
-                {
-                    if (!entry.gameObject.activeSelf)
-                    {
-                        entry.gameObject.SetActive(true);
-                    }
-
-                    var player = players[i];
-                    bool isHost = session.Host == player.Id;
-                    int fallbackSkinId = isHost ? 0 : i;
-                    entry.Refresh(player, isHost, fallbackSkinId);
-                }
-                else if (entry.gameObject.activeSelf)
+                if (entry != null && entry.gameObject.activeSelf)
                 {
                     entry.gameObject.SetActive(false);
                 }
             }
         }
 
-        _showReadyHint = !session.IsHost && session.CurrentPlayer != null;
+        _showReadyHint = !isDedicated && !session.IsHost && session.CurrentPlayer != null;
         _isLocalReady = _showReadyHint && SessionPlayerPropertyHelper.IsPlayerReady(session.CurrentPlayer);
         _countdownSeconds = -1f;
         RefreshReadyHintVisuals();

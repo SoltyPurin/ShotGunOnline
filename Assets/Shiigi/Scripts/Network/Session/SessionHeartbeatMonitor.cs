@@ -88,12 +88,13 @@ public class SessionHeartbeatMonitor
 
     public void Tick(float now, NetworkManager networkManager)
     {
+        if (networkManager == null || !networkManager.IsListening) return;
+
         var currentSession = _sessionProvider();
-        if (currentSession == null || networkManager == null || !networkManager.IsListening) return;
 
         if (networkManager.IsServer)
         {
-            if (now >= _nextServerCheckTime)
+            if (currentSession != null && now >= _nextServerCheckTime)
             {
                 CheckPlayerHeartbeats(now, currentSession);
                 _nextServerCheckTime = now + ServerCheckInterval;
@@ -101,13 +102,13 @@ public class SessionHeartbeatMonitor
 
             if (now >= _nextHeartbeatTime)
             {
-                SendServerHeartbeat(networkManager.CustomMessagingManager);
+                SendServerHeartbeat(networkManager);
                 _nextHeartbeatTime = now + _heartbeatInterval;
             }
         }
         else if (networkManager.IsClient)
         {
-            if (now >= _nextHeartbeatTime)
+            if (currentSession != null && now >= _nextHeartbeatTime)
             {
                 SendHeartbeat(currentSession, networkManager.CustomMessagingManager);
                 _nextHeartbeatTime = now + _heartbeatInterval;
@@ -126,12 +127,17 @@ public class SessionHeartbeatMonitor
         }
     }
 
-    private static void SendServerHeartbeat(CustomMessagingManager messagingManager)
+    private static void SendServerHeartbeat(NetworkManager networkManager)
     {
-        if (messagingManager == null) return;
+        if (networkManager == null || networkManager.CustomMessagingManager == null) return;
+
+        var connectedIds = networkManager.ConnectedClientsIds;
+        if (connectedIds == null || connectedIds.Count == 0) return;
+        // ホスト自身しか接続していない場合も不要な送信・エラーを避ける
+        if (networkManager.IsHost && connectedIds.Count == 1 && connectedIds[0] == networkManager.LocalClientId) return;
 
         using var writer = new FastBufferWriter(0, Allocator.Temp);
-        messagingManager.SendNamedMessageToAll(
+        networkManager.CustomMessagingManager.SendNamedMessageToAll(
             ServerHeartbeatMessageName,
             writer,
             NetworkDelivery.Unreliable);

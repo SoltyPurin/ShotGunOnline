@@ -46,7 +46,23 @@ public interface IDirectConnectionService
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// 指定された IP アドレスとポートへ直接クライアント接続する（プロトコル指定または UDP→WS/TCP 自動フォールバック）。
+    /// </summary>
+    UniTask<bool> StartDirectClientAsync(
+        string address,
+        ushort port,
+        DirectConnectionProtocolMode protocolMode,
+        System.Action<bool> onProtocolAttempt = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// 直接接続／専用サーバー稼働中に、指定ゲームモード（またはシーン）へ全クライアントを一斉遷移させる。
     /// </summary>
     void StartDirectGameScene(string gameModeId = null, string targetSceneName = null);
+
+    /// <summary>
+    /// 直接接続（DirectClient / DirectHost / DedicatedServer）から切断する。
+    /// ロビーシーンに留まることを想定し、NetworkManager 本体は破棄せず Shutdown のみ行う。
+    /// </summary>
+    UniTask LeaveDirectConnectionAsync();
 }

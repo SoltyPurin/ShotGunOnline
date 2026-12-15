@@ -139,8 +139,9 @@ public class LobbyRoomUI : LobbyViewBase
         }
 
         _isLocalHost = !isDedicated && session.IsHost;
+        bool showReadyButton = !_isLocalHost && (!isDedicated || DirectLobbyReadySync.IsDirectReadyActive);
         if (_startButton != null) _startButton.gameObject.SetActive(_isLocalHost);
-        if (_readyButton != null) _readyButton.gameObject.SetActive(!_isLocalHost);
+        if (_readyButton != null) _readyButton.gameObject.SetActive(showReadyButton);
 
         RefreshGameModeUI(session, _isLocalHost);
 
@@ -174,7 +175,8 @@ public class LobbyRoomUI : LobbyViewBase
         string gameModeId,
         IReadOnlyList<DirectLobbyReadySync.DirectLobbyMember> members,
         bool localIsReady,
-        float countdownSeconds)
+        float countdownSeconds,
+        bool showReadyButton = true)
     {
         string baseTitle = string.IsNullOrWhiteSpace(roomTitle) ? "Dedicated Server" : roomTitle;
         if (_roomNameText != null)
@@ -187,7 +189,9 @@ public class LobbyRoomUI : LobbyViewBase
         int memberCount = members != null ? members.Count : 0;
         if (_playerCountText != null)
         {
-            _playerCountText.text = $"{memberCount} / {Mathf.Max(1, maxPlayers)}";
+            _playerCountText.text = maxPlayers > 0
+                ? $"{memberCount} / {Mathf.Max(1, maxPlayers)}"
+                : "接続中";
         }
 
         ClearPlayerList();
@@ -205,7 +209,7 @@ public class LobbyRoomUI : LobbyViewBase
         _isLocalHost = false;
         _canHostStartGame = false;
         if (_startButton != null) _startButton.gameObject.SetActive(false);
-        if (_readyButton != null) _readyButton.gameObject.SetActive(true);
+        if (_readyButton != null) _readyButton.gameObject.SetActive(showReadyButton);
 
         RefreshGameModeUIById(gameModeId, isLocalHost: false);
 
@@ -261,7 +265,12 @@ public class LobbyRoomUI : LobbyViewBase
     private void RebuildControllerNavigation(bool isLocalHost)
     {
         Button primary = isLocalHost ? _startButton : _readyButton;
-        if (primary == null || _leaveButton == null) return;
+        if (_leaveButton == null) return;
+        if (primary == null || !primary.gameObject.activeInHierarchy)
+        {
+            _leaveButton.navigation = new Navigation { mode = Navigation.Mode.None };
+            return;
+        }
 
         bool hasModeControls = isLocalHost &&
                                _prevGameModeButton != null && _prevGameModeButton.gameObject.activeInHierarchy &&

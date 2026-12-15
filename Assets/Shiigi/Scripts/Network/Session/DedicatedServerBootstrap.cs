@@ -45,11 +45,30 @@ public class DedicatedServerBootstrap : MonoBehaviour
 
     private static DedicatedServerBootstrap s_instance;
 
+    /// <summary>
+    /// 現在プロセスが Dedicated Server モードで稼働中かどうか。
+    /// </summary>
+    public static bool IsDedicatedServerMode => s_instance != null && s_instance._launchMode == LaunchMode.DedicatedServer;
+
+    /// <summary>
+    /// 専用サーバー稼働中に回復不能なトランスポート障害やセッション喪失が発生した際の通知口。
+    /// Headless サーバーでは確認ダイアログや Title シーン遷移を行わず、安全にシャットダウンする。
+    /// </summary>
+    public static void NotifyFatalNetworkError(string reason)
+    {
+        ServerConsoleLog.Error($"Fatal network error on Dedicated Server: {reason}");
+        if (s_instance != null && s_instance._launchMode == LaunchMode.DedicatedServer)
+        {
+            s_instance.GracefulShutdownAsync().Forget();
+        }
+    }
+
     private LaunchMode _launchMode = LaunchMode.None;
     private string _serverName = "SuperShotGun Server";
     private string _configPath = null;
     private string _address = DirectConnectionHandler.DefaultConnectAddress;
     private ushort _port = DirectConnectionHandler.DefaultPort;
+    private int _queryPort = -1;
     private bool _useWebSockets = false;
     private string _gameModeId = null;
     private string _targetSceneName = null;
@@ -67,6 +86,7 @@ public class DedicatedServerBootstrap : MonoBehaviour
     private readonly ConcurrentQueue<string> _consoleCommandQueue = new ConcurrentQueue<string>();
     private CancellationTokenSource _consoleReaderCts;
     private bool _cancelKeyHooked = false;
+    private DedicatedServerMetadataServer _metadataServer;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void AutoInitialize()
@@ -118,6 +138,7 @@ public class DedicatedServerBootstrap : MonoBehaviour
         _serverName = cfg.ServerName;
         _address = cfg.BindAddress;
         _port = cfg.Port;
+        _queryPort = cfg.QueryPort;
         _useWebSockets = cfg.UseWebSockets;
         _gameModeId = cfg.GameModeId;
         _targetSceneName = string.IsNullOrWhiteSpace(cfg.TargetSceneName) ? null : cfg.TargetSceneName;
@@ -141,6 +162,7 @@ public class DedicatedServerBootstrap : MonoBehaviour
 
     private void OnDestroy()
     {
+        StopMetadataServer();
         StopConsoleReader();
         UnsubscribeServerEvents();
         if (s_instance == this)
@@ -265,6 +287,18 @@ public class DedicatedServerBootstrap : MonoBehaviour
             {
                 _port = p;
             }
+            else if (string.Equals(arg, "-query-port", StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(arg, "-metadata-port", StringComparison.OrdinalIgnoreCase))
+            {
+                if (string.Equals(next, "auto", StringComparison.OrdinalIgnoreCase))
+                {
+                    _queryPort = -1;
+                }
+                else if (int.TryParse(next, out int qp))
+                {
+                    _queryPort = Mathf.Clamp(qp, -1, ushort.MaxValue);
+                }
+            }
             else if (string.Equals(arg, "-mode", StringComparison.OrdinalIgnoreCase))
             {
                 _gameModeId = next.Trim();
@@ -364,6 +398,10 @@ public class DedicatedServerBootstrap : MonoBehaviour
                 {
                     SubscribeServerEvents();
                     StartConsoleReader();
+                    if (!_publishToLobby)
+                    {
+                        StartMetadataServer();
+                    }
                     string endpointSummary = _publishToLobby
                         ? $"Relay Lobby ({(_useWebSockets ? "WSS" : "DTLS")})"
                         : $"{_address}:{_port} ({(_useWebSockets ? "WS/TCP" : "UDP")})";
@@ -436,6 +474,7 @@ public class DedicatedServerBootstrap : MonoBehaviour
                 if (msm != null)
                 {
                     SyncLobbyGameStatus(isInGame: true);
+                    RefreshMetadataServer();
                     msm.StartDirectGameScene(_gameModeId, _targetSceneName);
                 }
             },
@@ -453,6 +492,7 @@ public class DedicatedServerBootstrap : MonoBehaviour
 
         int connectedCount = nm.ConnectedClientsList.Count;
         ServerConsoleLog.Info($"Player joined: ClientId={clientId} ({connectedCount} online)");
+        RefreshMetadataServer();
 
         if (_autoStartOnConnect && connectedCount >= _minPlayersToStart)
         {
@@ -480,6 +520,7 @@ public class DedicatedServerBootstrap : MonoBehaviour
 
         ServerConsoleLog.Info($"Starting match (mode={_gameModeId ?? "Default"}, scene={_targetSceneName ?? "ModeDefault"})");
         SyncLobbyGameStatus(isInGame: true);
+        RefreshMetadataServer();
         msm.StartDirectGameScene(_gameModeId, _targetSceneName);
     }
 
@@ -490,6 +531,7 @@ public class DedicatedServerBootstrap : MonoBehaviour
         var nm = NetworkManager.Singleton;
         int remaining = nm != null ? Mathf.Max(0, nm.ConnectedClientsList.Count - 1) : 0;
         ServerConsoleLog.Info($"Player left: ClientId={clientId} ({remaining} online)");
+        RefreshMetadataServer(overridePlayerCount: remaining);
 
         if (!_matchStarted || _isResettingToLobby) return;
         if (nm == null || !nm.IsServer) return;
@@ -510,6 +552,7 @@ public class DedicatedServerBootstrap : MonoBehaviour
         if (nm != null && nm.IsServer && nm.ConnectedClientsList.Count == 0)
         {
             _matchStarted = false;
+            MultiplayerSessionManager.Instance?.ResetSceneTransitionState();
             if (!string.IsNullOrEmpty(_lobbySceneName) &&
                 SceneManager.GetActiveScene().name != _lobbySceneName &&
                 nm.SceneManager != null)
@@ -522,6 +565,7 @@ public class DedicatedServerBootstrap : MonoBehaviour
                 BeginReadyWaiting();
             }
             SyncLobbyGameStatus(isInGame: false);
+            RefreshMetadataServer();
         }
         _isResettingToLobby = false;
     }
@@ -660,6 +704,7 @@ public class DedicatedServerBootstrap : MonoBehaviour
                 {
                     BeginReadyWaiting();
                 }
+                RefreshMetadataServer();
                 break;
             }
 
@@ -676,6 +721,7 @@ public class DedicatedServerBootstrap : MonoBehaviour
                 DirectLobbyReadySync.StopServerReadyWaiting();
                 ServerConsoleLog.Info($"Starting match manually (mode={mode ?? "Default"})");
                 SyncLobbyGameStatus(isInGame: true);
+                RefreshMetadataServer();
                 msm.StartDirectGameScene(mode, _targetSceneName);
                 break;
             }
@@ -686,6 +732,7 @@ public class DedicatedServerBootstrap : MonoBehaviour
                 if (nm != null && nm.IsServer && nm.SceneManager != null && !string.IsNullOrEmpty(_lobbySceneName))
                 {
                     _matchStarted = false;
+                    MultiplayerSessionManager.Instance?.ResetSceneTransitionState();
                     ServerConsoleLog.Info($"Returning to lobby '{_lobbySceneName}'.");
                     nm.SceneManager.LoadScene(_lobbySceneName, LoadSceneMode.Single);
                     if (!_autoStartOnConnect)
@@ -693,6 +740,7 @@ public class DedicatedServerBootstrap : MonoBehaviour
                         BeginReadyWaiting();
                     }
                     SyncLobbyGameStatus(isInGame: false);
+                    RefreshMetadataServer();
                 }
                 break;
             }
@@ -769,6 +817,7 @@ public class DedicatedServerBootstrap : MonoBehaviour
         _isShuttingDown = true;
 
         ServerConsoleLog.Info("Stopping server...");
+        StopMetadataServer();
         StopConsoleReader();
         UnsubscribeServerEvents();
 
@@ -798,5 +847,61 @@ public class DedicatedServerBootstrap : MonoBehaviour
 #else
         Application.Quit(0);
 #endif
+    }
+
+    private void StartMetadataServer()
+    {
+        StopMetadataServer();
+
+        ushort resolvedQueryPort = _queryPort < 0
+            ? DedicatedServerMetadataServer.ResolveDefaultQueryPort(_port)
+            : (ushort)Mathf.Clamp(_queryPort, 0, ushort.MaxValue);
+        if (resolvedQueryPort == 0)
+        {
+            return;
+        }
+
+        _metadataServer = new DedicatedServerMetadataServer();
+        if (_metadataServer.Start(_address, resolvedQueryPort, BuildCurrentMetadata()))
+        {
+            ServerConsoleLog.Info($"Metadata query listening on {_address}:{resolvedQueryPort} (TCP)");
+        }
+        else
+        {
+            _metadataServer.Dispose();
+            _metadataServer = null;
+        }
+    }
+
+    private void StopMetadataServer()
+    {
+        if (_metadataServer != null)
+        {
+            _metadataServer.Dispose();
+            _metadataServer = null;
+        }
+    }
+
+    private void RefreshMetadataServer(int? overridePlayerCount = null)
+    {
+        if (_metadataServer == null || !_metadataServer.IsRunning) return;
+        _metadataServer.UpdateMetadata(BuildCurrentMetadata(overridePlayerCount));
+    }
+
+    private DedicatedServerMetadata BuildCurrentMetadata(int? overridePlayerCount = null)
+    {
+        var nm = NetworkManager.Singleton;
+        int playerCount = overridePlayerCount ?? (nm != null && nm.IsListening ? nm.ConnectedClientsList.Count : 0);
+        return new DedicatedServerMetadata
+        {
+            protocol = _useWebSockets ? "ws" : "udp",
+            port = _port,
+            name = string.IsNullOrWhiteSpace(_serverName) ? "SuperShotGun Server" : _serverName,
+            mode = string.IsNullOrWhiteSpace(_gameModeId) ? GameModeCatalogSO.DefaultWaveModeId : _gameModeId,
+            players = Mathf.Max(0, playerCount),
+            maxPlayers = Mathf.Max(1, _maxPlayers),
+            inGame = _matchStarted,
+            version = SessionPlayerPropertyHelper.GetCurrentAppVersion()
+        };
     }
 }
