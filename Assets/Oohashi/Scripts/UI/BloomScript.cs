@@ -21,6 +21,8 @@ public class BloomScript : MonoBehaviour
 
     private bool _canSizeDownUltEffect = false;
 
+    private Volume _volume = default;
+
     private Color32 _ultColor = new Color (0, 233, 255);
 
     private Color32 _criticalColor = new Color(255, 226, 0);
@@ -40,6 +42,7 @@ public class BloomScript : MonoBehaviour
         _bloom.tint.value = _ultColor;
         //_bloom.softKnee.value = _strangthBloomValue;
         _canSizeDownUltEffect = true;
+        _urp.weight = 1;
     }
 
     public void UseCritical()
@@ -48,6 +51,7 @@ public class BloomScript : MonoBehaviour
         _bloom.tint.value = _criticalColor;
         _bloom.scatter.value = _strangthBloomValue;
         _canSizeDownUltEffect = true;
+        _urp.weight = 1;
     }
 
     private void FixedUpdate()
@@ -60,6 +64,7 @@ public class BloomScript : MonoBehaviour
             {
                 _bloom.clamp.value = 0;
                 _bloom.scatter.value = 0;
+                _urp.weight = 0 ;
                 _canSizeDownUltEffect = false;
             }
         }
