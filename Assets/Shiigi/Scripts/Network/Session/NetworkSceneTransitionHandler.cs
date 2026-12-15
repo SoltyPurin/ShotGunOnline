@@ -89,6 +89,16 @@ public class NetworkSceneTransitionHandler : IDisposable
     }
 
     /// <summary>
+    /// シーン遷移進行中・通知済みフラグをリセットする（専用サーバーのロビー復帰時など、同一セッションで再戦する際用）。
+    /// </summary>
+    public void ResetTransitionState()
+    {
+        CancelPendingTransition();
+        _isTransitioning = false;
+        _hasNotifiedGameStarting = false;
+    }
+
+    /// <summary>
     /// ホストがゲームを開始し、全クライアントへゲームモードIDと共に通知した上で対応するゲームシーンへ遷移する
     /// </summary>
     public void StartMultiplayGame(NetworkManager networkManager, string targetSceneName = null, string gameModeId = null)
@@ -299,6 +309,14 @@ public class NetworkSceneTransitionHandler : IDisposable
         if (sceneEvent.SceneEventType == SceneEventType.LoadEventCompleted && isTargetScene)
         {
             _isTransitioning = false;
+        }
+
+        // ロビーなどゲームシーン以外へ戻った場合（専用サーバーの次戦待機など）は、次回の開始遷移・通知が機能するよう状態をリセットする
+        if (!isTargetScene &&
+            (sceneEvent.SceneEventType == SceneEventType.Load || sceneEvent.SceneEventType == SceneEventType.LoadEventCompleted))
+        {
+            _isTransitioning = false;
+            _hasNotifiedGameStarting = false;
         }
 
         if (sceneEvent.SceneEventType == SceneEventType.Load && isTargetScene)

@@ -15,6 +15,10 @@ public class DirectConnectionHandler
     public const string DefaultListenAddress = "0.0.0.0";
 
     private const float DefaultTimeoutSeconds = 12f;
+    private const float AutoFallbackUdpTimeoutSeconds = 3.0f;
+    private const int AutoFallbackUdpMaxConnectAttempts = 3;
+    private const float AutoFallbackTcpTimeoutSeconds = 9.0f;
+    private const int AutoFallbackTcpMaxConnectAttempts = 8;
     private const float CheckIntervalSeconds = 0.05f;
     private const float ClientListenGracePeriodSeconds = 0.8f;
     private const uint DirectUdpTickRate = 60;
@@ -43,9 +47,15 @@ public class DirectConnectionHandler
 
     public static bool TryParseEndpoint(string rawInput, out string address, out ushort port, out bool useWebSockets)
     {
+        return TryParseEndpoint(rawInput, out address, out port, out useWebSockets, out _);
+    }
+
+    public static bool TryParseEndpoint(string rawInput, out string address, out ushort port, out bool useWebSockets, out bool isProtocolExplicit)
+    {
         address = DefaultConnectAddress;
         port = DefaultPort;
         useWebSockets = false;
+        isProtocolExplicit = false;
 
         if (string.IsNullOrWhiteSpace(rawInput))
         {
@@ -56,16 +66,19 @@ public class DirectConnectionHandler
         if (trimmed.StartsWith("ws://", StringComparison.OrdinalIgnoreCase))
         {
             useWebSockets = true;
+            isProtocolExplicit = true;
             trimmed = trimmed.Substring(5).Trim();
         }
         else if (trimmed.StartsWith("wss://", StringComparison.OrdinalIgnoreCase))
         {
             useWebSockets = true;
+            isProtocolExplicit = true;
             trimmed = trimmed.Substring(6).Trim();
         }
         else if (trimmed.StartsWith("udp://", StringComparison.OrdinalIgnoreCase))
         {
             useWebSockets = false;
+            isProtocolExplicit = true;
             trimmed = trimmed.Substring(6).Trim();
         }
 
@@ -160,11 +173,110 @@ public class DirectConnectionHandler
     /// <summary>
     /// 指定 IP:Port へ直接クライアント接続（StartClient）し、接続確立まで待機する。
     /// </summary>
-    public async UniTask<bool> StartDirectClientAsync(
+    public UniTask<bool> StartDirectClientAsync(
         string address,
         ushort port = DefaultPort,
         bool useWebSockets = false,
         CancellationToken cancellationToken = default)
+    {
+        return StartDirectClientInternalAsync(
+            address,
+            port,
+            useWebSockets,
+            _timeoutSeconds,
+            DirectMaxConnectAttempts,
+            cancellationToken);
+    }
+
+    /// <summary>
+    /// プロトコルモードに応じて直接クライアント接続を行う。
+    /// Auto の場合は短時間 UDP で試行し、失敗したら自動で WS/TCP へフォールバックする。
+    /// </summary>
+    public async UniTask<(bool Connected, bool UsedWebSockets)> StartDirectClientWithModeAsync(
+        string address,
+        ushort port,
+        DirectConnectionProtocolMode protocolMode,
+        Action<bool> onProtocolAttempt = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (protocolMode == DirectConnectionProtocolMode.Udp)
+        {
+            onProtocolAttempt?.Invoke(false);
+            bool ok = await StartDirectClientInternalAsync(address, port, useWebSockets: false, _timeoutSeconds, DirectMaxConnectAttempts, cancellationToken);
+            return (ok, false);
+        }
+
+        if (protocolMode == DirectConnectionProtocolMode.Tcp)
+        {
+            onProtocolAttempt?.Invoke(true);
+            bool ok = await StartDirectClientInternalAsync(address, port, useWebSockets: true, _timeoutSeconds, DirectMaxConnectAttempts, cancellationToken);
+            return (ok, true);
+        }
+
+        // Auto: まず軽量メタデータポートへ短時間問い合わせてプロトコルを判別
+        var (metaOk, metadata) = await DedicatedServerMetadataClient.TryQueryAsync(
+            address,
+            port,
+            DedicatedServerMetadataClient.DefaultTimeoutMs,
+            cancellationToken);
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return (false, false);
+        }
+
+        if (metaOk && metadata.TryGetUseWebSockets(out bool detectedUseWs))
+        {
+            Debug.Log($"[DirectConn] サーバーメタデータからプロトコルを判別しました: {(detectedUseWs ? "WS/TCP" : "UDP")} (Server='{metadata.name}', Mode={metadata.mode}, Players={metadata.players}/{metadata.maxPlayers})");
+            onProtocolAttempt?.Invoke(detectedUseWs);
+            bool directOk = await StartDirectClientInternalAsync(
+                address,
+                port,
+                useWebSockets: detectedUseWs,
+                _timeoutSeconds,
+                DirectMaxConnectAttempts,
+                cancellationToken);
+            return (directOk, detectedUseWs);
+        }
+
+        // メタデータが取得できなかった場合は短時間 UDP → WS/TCP へ自動フォールバック
+        Debug.Log($"[DirectConn] メタデータ未取得のため UDP → WS/TCP フォールバックで接続します ({address}:{port})。");
+        onProtocolAttempt?.Invoke(false);
+        bool udpOk = await StartDirectClientInternalAsync(
+            address,
+            port,
+            useWebSockets: false,
+            AutoFallbackUdpTimeoutSeconds,
+            AutoFallbackUdpMaxConnectAttempts,
+            cancellationToken);
+        if (udpOk)
+        {
+            return (true, false);
+        }
+
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return (false, false);
+        }
+
+        Debug.Log($"[DirectConn] UDP 接続に応答がないため WS/TCP へフォールバックします ({address}:{port})。");
+        onProtocolAttempt?.Invoke(true);
+        bool tcpOk = await StartDirectClientInternalAsync(
+            address,
+            port,
+            useWebSockets: true,
+            AutoFallbackTcpTimeoutSeconds,
+            AutoFallbackTcpMaxConnectAttempts,
+            cancellationToken);
+        return (tcpOk, true);
+    }
+
+    private async UniTask<bool> StartDirectClientInternalAsync(
+        string address,
+        ushort port,
+        bool useWebSockets,
+        float timeoutSeconds,
+        int maxConnectAttempts,
+        CancellationToken cancellationToken)
     {
         var nm = NetworkManager.Singleton;
         if (nm == null)
@@ -175,7 +287,7 @@ public class DirectConnectionHandler
 
         string safeAddress = string.IsNullOrWhiteSpace(address) ? DefaultConnectAddress : address.Trim();
         await ShutdownIfRunningAsync(nm, cancellationToken);
-        ConfigureDirectTransport(nm, safeAddress, port, null, useWebSockets);
+        ConfigureDirectTransport(nm, safeAddress, port, null, useWebSockets, maxConnectAttempts);
 
         if (!nm.StartClient())
         {
@@ -183,8 +295,9 @@ public class DirectConnectionHandler
             return false;
         }
 
+        float effectiveTimeout = Mathf.Max(1.0f, timeoutSeconds);
         float startTime = Time.unscaledTime;
-        while (Time.unscaledTime - startTime < _timeoutSeconds)
+        while (Time.unscaledTime - startTime < effectiveTimeout)
         {
             if (cancellationToken.IsCancellationRequested)
             {
@@ -200,7 +313,7 @@ public class DirectConnectionHandler
 
             if (!nm.IsListening && (Time.unscaledTime - startTime) > ClientListenGracePeriodSeconds)
             {
-                Debug.LogWarning($"[DirectConn] 直接接続に失敗しました（接続拒否または到達不可: {safeAddress}:{port}）。");
+                Debug.LogWarning($"[DirectConn] 直接接続に失敗しました（接続拒否または到達不可: {safeAddress}:{port}, Proto={(useWebSockets ? "WS/TCP" : "UDP")}）。");
                 return false;
             }
 
@@ -214,7 +327,7 @@ public class DirectConnectionHandler
             }
         }
 
-        Debug.LogError($"[DirectConn] 直接接続がタイムアウトしました ({safeAddress}:{port}, {_timeoutSeconds:F0}秒)。");
+        Debug.LogWarning($"[DirectConn] 直接接続がタイムアウトしました ({safeAddress}:{port}, Proto={(useWebSockets ? "WS/TCP" : "UDP")}, {effectiveTimeout:F1}秒)。");
         nm.Shutdown();
         return false;
     }
@@ -228,7 +341,13 @@ public class DirectConnectionHandler
         }
     }
 
-    private static void ConfigureDirectTransport(NetworkManager nm, string connectAddress, ushort port, string listenAddress, bool useWebSockets)
+    private static void ConfigureDirectTransport(
+        NetworkManager nm,
+        string connectAddress,
+        ushort port,
+        string listenAddress,
+        bool useWebSockets,
+        int maxConnectAttempts = DirectMaxConnectAttempts)
     {
         if (nm == null || nm.NetworkConfig == null) return;
 
@@ -242,7 +361,7 @@ public class DirectConnectionHandler
         {
             transport.UseWebSockets = useWebSockets;
             transport.ConnectTimeoutMS = DirectConnectTimeoutMs;
-            transport.MaxConnectAttempts = DirectMaxConnectAttempts;
+            transport.MaxConnectAttempts = Mathf.Max(1, maxConnectAttempts);
             transport.HeartbeatTimeoutMS = useWebSockets ? DirectWsHeartbeatTimeoutMs : DirectUdpHeartbeatTimeoutMs;
             transport.MaxPacketQueueSize = useWebSockets ? DirectWsMaxPacketQueueSize : DirectUdpMaxPacketQueueSize;
 

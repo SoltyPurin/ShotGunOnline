@@ -16,6 +16,8 @@ public sealed class DedicatedServerConfig
     public string ServerName = "SuperShotGun Server";
     public string BindAddress = DirectConnectionHandler.DefaultListenAddress;
     public ushort Port = DirectConnectionHandler.DefaultPort;
+    /// <summary>-1: 自動 (Port + 1), 0: 無効, 1..65535: 明示ポート</summary>
+    public int QueryPort = -1;
     public bool UseWebSockets = false;
     public string GameModeId = GameModeCatalogSO.DefaultWaveModeId;
     public string TargetSceneName = string.Empty;
@@ -128,6 +130,18 @@ public sealed class DedicatedServerConfig
                 }
                 break;
 
+            case "query-port":
+            case "metadata-port":
+                if (string.Equals(value, "auto", StringComparison.OrdinalIgnoreCase))
+                {
+                    config.QueryPort = -1;
+                }
+                else if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int qPort))
+                {
+                    config.QueryPort = Mathf.Clamp(qPort, -1, ushort.MaxValue);
+                }
+                break;
+
             case "protocol":
             case "proto":
             {
@@ -219,6 +233,8 @@ public sealed class DedicatedServerConfig
         sb.AppendLine("# Network settings");
         sb.AppendLine($"bind-address={d.BindAddress}");
         sb.AppendLine($"server-port={d.Port}");
+        sb.AppendLine("# Metadata TCP query port for protocol auto-detection: auto (server-port+1) | 0 (disabled) | <port>");
+        sb.AppendLine($"query-port={(d.QueryPort < 0 ? "auto" : d.QueryPort.ToString(CultureInfo.InvariantCulture))}");
         sb.AppendLine("# protocol: udp | ws (ws = WebSocket/TCP)");
         sb.AppendLine($"protocol={(d.UseWebSockets ? "ws" : "udp")}");
         sb.AppendLine();

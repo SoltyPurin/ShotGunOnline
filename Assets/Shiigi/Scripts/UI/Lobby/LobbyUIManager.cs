@@ -42,6 +42,7 @@ public class LobbyUIManager : MonoBehaviour
     [SerializeField] private LobbyTextInputDialogUI _textInputDialogPrefab;
 
     private const string DirectEndpointPrefKey = "ShotGunOnline_DirectEndpoint";
+    private DirectConnectionProtocolMode _lastDirectProtocolMode = DirectConnectionProtocolMode.Auto;
 
     private ILobbySessionService _sessionService;
     private IDirectConnectionService _directConnectionService;
@@ -152,7 +153,8 @@ public class LobbyUIManager : MonoBehaviour
 
         _isMenuOpen = _startWithMenuOpen;
         _isHamburgerOpen = false;
-        if (DirectLobbyReadySync.IsDirectReadyActive)
+        if (DirectLobbyReadySync.IsDirectReadyActive ||
+            (_directConnectionService != null && _directConnectionService.IsDirectConnectionMode))
         {
             TransitionTo(LobbyUIState.InRoom, immediate: true);
             UpdateRoomUI();
@@ -243,6 +245,8 @@ public class LobbyUIManager : MonoBehaviour
 
         var session = _sessionService?.CurrentSession;
         if (session == null || session.IsHost || session.CurrentPlayer == null) return;
+        // Relay公開専用サーバーでは DirectLobbyReadySync 側で Ready を管理するため、非稼働時は UGS 側へ送信しない
+        if (SessionPlayerPropertyHelper.IsDedicatedServerSession(session)) return;
         if (_isUpdatingReady || _isBusyOperation || _isStartingGame) return;
 
         if (!LobbyUIInputHelper.WasQuickReadyTogglePressedThisFrame()) return;
@@ -298,9 +302,12 @@ public class LobbyUIManager : MonoBehaviour
                     HandleRefreshRoomListRequested();
                     return;
                 }
+                var currentSession = _sessionService?.CurrentSession;
+                bool canToggleSessionReady = currentSession != null &&
+                                             !currentSession.IsHost &&
+                                             !SessionPlayerPropertyHelper.IsDedicatedServerSession(currentSession);
                 if (_currentState == LobbyUIState.InRoom &&
-                    ((_sessionService?.CurrentSession != null && !_sessionService.CurrentSession.IsHost) ||
-                     DirectLobbyReadySync.IsDirectReadyActive))
+                    (canToggleSessionReady || DirectLobbyReadySync.IsDirectReadyActive))
                 {
                     UISound.Play(UISoundType.Enter);
                     HandleToggleReadyRequested();
@@ -469,6 +476,7 @@ public class LobbyUIManager : MonoBehaviour
     {
         LobbyMovement.IsInputBlocked =
             _currentState == LobbyUIState.Connecting ||
+            _isBusyOperation ||
             _isMenuOpen ||
             _isHamburgerOpen ||
             _isEditingPlayerName;
@@ -493,7 +501,8 @@ public class LobbyUIManager : MonoBehaviour
 
     private bool CanToggleMenu()
     {
-        if (_currentState == LobbyUIState.Connecting || _isEditingPlayerName) return false;
+        if (_currentState == LobbyUIState.Connecting || _isEditingPlayerName || _isBusyOperation) return false;
+        if (_loadingOverlay != null && (_loadingOverlay.IsVisible || _loadingOverlay.gameObject.activeInHierarchy)) return false;
         if (_createRoomDialogUI != null && _createRoomDialogUI.gameObject.activeInHierarchy) return false;
         if (_confirmDialogUI != null && _confirmDialogUI.gameObject.activeInHierarchy) return false;
         return true;
@@ -736,7 +745,12 @@ public class LobbyUIManager : MonoBehaviour
         }
         if (_directConnectionService == null) return;
 
-        string lastEndpoint = PlayerPrefs.GetString(DirectEndpointPrefKey, $"{DirectConnectionHandler.DefaultConnectAddress}:{DirectConnectionHandler.DefaultPort}");
+        string savedEndpoint = PlayerPrefs.GetString(DirectEndpointPrefKey, $"{DirectConnectionHandler.DefaultConnectAddress}:{DirectConnectionHandler.DefaultPort}");
+        // 過去に ws:// や udp:// 付きで保存されていた場合は IP:Port のみ取り出す（プロトコルは保存しない）
+        if (DirectConnectionHandler.TryParseEndpoint(savedEndpoint, out string savedAddr, out ushort savedPort))
+        {
+            savedEndpoint = $"{savedAddr}:{savedPort}";
+        }
 
         try
         {
@@ -745,18 +759,18 @@ public class LobbyUIManager : MonoBehaviour
                 ? _virtualKeyboardPrefab
                 : (_createRoomDialogUI != null ? _createRoomDialogUI.VirtualKeyboardPrefab : null);
 
-            var (confirmed, inputText) = await LobbyTextInputPrompt.OpenAsync(
+            var (confirmed, inputText, selectedProtocolMode) = await LobbyTextInputPrompt.OpenDirectConnectAsync(
                 parentCanvas,
-                initialText: lastEndpoint,
-                title: "接続先 IP:Port を入力（WSは ws://IP:Port）",
+                initialText: savedEndpoint,
+                title: "接続先 IP:Port を入力",
                 maxLength: 64,
                 virtualKeyboardPrefab: vkPrefab,
                 textInputDialogPrefab: _textInputDialogPrefab,
-                showPresetsOnVirtualKeyboard: false);
+                initialProtocolMode: _lastDirectProtocolMode);
 
             if (this == null || !confirmed) return;
 
-            if (!DirectConnectionHandler.TryParseEndpoint(inputText, out string address, out ushort port, out bool useWebSockets))
+            if (!DirectConnectionHandler.TryParseEndpoint(inputText, out string address, out ushort port, out bool useWebSockets, out bool isProtocolExplicit))
             {
                 if (_confirmDialogUI != null)
                 {
@@ -765,11 +779,16 @@ public class LobbyUIManager : MonoBehaviour
                 return;
             }
 
-            string savedEndpoint = useWebSockets ? $"ws://{address}:{port}" : $"{address}:{port}";
-            PlayerPrefs.SetString(DirectEndpointPrefKey, savedEndpoint);
-            PlayerPrefs.Save();
+            DirectConnectionProtocolMode effectiveMode = isProtocolExplicit
+                ? (useWebSockets ? DirectConnectionProtocolMode.Tcp : DirectConnectionProtocolMode.Udp)
+                : selectedProtocolMode;
 
-            RunBusyOperationAsync(() => DirectConnectCoreAsync(address, port, useWebSockets)).Forget();
+            // IP:Port のみ保存（プロトコルは保存しない）
+            PlayerPrefs.SetString(DirectEndpointPrefKey, $"{address}:{port}");
+            PlayerPrefs.Save();
+            _lastDirectProtocolMode = effectiveMode;
+
+            RunBusyOperationAsync(() => DirectConnectCoreAsync(address, port, effectiveMode)).Forget();
         }
         catch (OperationCanceledException)
         {
@@ -777,23 +796,31 @@ public class LobbyUIManager : MonoBehaviour
         }
     }
 
-    private async UniTask DirectConnectCoreAsync(string address, ushort port, bool useWebSockets)
+    private async UniTask DirectConnectCoreAsync(string address, ushort port, DirectConnectionProtocolMode protocolMode)
     {
         if (_directConnectionService == null) return;
 
-        string protoLabel = useWebSockets ? "WS/TCP" : "UDP";
-        _loadingOverlay?.SetLoadingState(true, $"直接接続中 ({protoLabel})...\n{address}:{port}");
+        string initialProtoLabel = protocolMode == DirectConnectionProtocolMode.Tcp ? "WS/TCP" : "UDP";
+        TransitionTo(LobbyUIState.Connecting, immediate: true);
+        _loadingOverlay?.SetLoadingState(true, $"直接接続中 ({initialProtoLabel})...\n{address}:{port}", immediate: true);
         bool success = false;
         try
         {
-            success = await _directConnectionService.StartDirectClientAsync(address, port, useWebSockets);
+            success = await _directConnectionService.StartDirectClientAsync(
+                address,
+                port,
+                protocolMode,
+                onProtocolAttempt: attemptingWs =>
+                {
+                    if (this == null) return;
+                    string protoLabel = attemptingWs ? "WS/TCP" : "UDP";
+                    _loadingOverlay?.SetLoadingState(true, $"直接接続中 ({protoLabel})...\n{address}:{port}", immediate: true);
+                });
         }
-        finally
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            if (this != null)
-            {
-                _loadingOverlay?.SetLoadingState(false);
-            }
+            Debug.LogError($"[LobbyUIManager] 直接接続中にエラーが発生しました: {ex.Message}");
+            success = false;
         }
 
         if (this == null) return;
@@ -802,9 +829,13 @@ public class LobbyUIManager : MonoBehaviour
         {
             CloseAllLobbyMenusForDirectPlay();
         }
-        else if (_confirmDialogUI != null)
+        else
         {
-            await _confirmDialogUI.ShowAsync($"サーバー ({address}:{port}) へ接続できませんでした。\nIPアドレス・ポート・サーバー起動状態を確認してください。", showNoButton: false, yesButtonText: "OK");
+            TransitionTo(LobbyUIState.Discover);
+            if (_confirmDialogUI != null)
+            {
+                await _confirmDialogUI.ShowAsync($"サーバー ({address}:{port}) へ接続できませんでした。\nIPアドレス・ポート・プロトコル設定を確認してください。", showNoButton: false, yesButtonText: "OK");
+            }
         }
     }
 
@@ -812,16 +843,14 @@ public class LobbyUIManager : MonoBehaviour
     {
         _isMenuOpen = false;
         _isHamburgerOpen = false;
-        if (DirectLobbyReadySync.IsDirectReadyActive)
+        if (DirectLobbyReadySync.IsDirectReadyActive ||
+            (_directConnectionService != null && _directConnectionService.IsDirectConnectionMode))
         {
             TransitionTo(LobbyUIState.InRoom, immediate: true);
             UpdateRoomUI();
             return;
         }
-        if (_discoverUI != null) _discoverUI.SetVisible(false);
-        if (_roomUI != null) _roomUI.SetVisibleInstant(false);
-        SyncMovementInputBlock();
-        RefreshHudVisuals();
+        TransitionTo(LobbyUIState.Discover, immediate: true);
     }
 
     private void HandleDirectReadyStateChanged()
@@ -836,10 +865,16 @@ public class LobbyUIManager : MonoBehaviour
             }
             UpdateRoomUI();
         }
-        else if (_currentState == LobbyUIState.InRoom && _sessionService?.CurrentSession == null)
+        else if (_currentState == LobbyUIState.InRoom &&
+                 _sessionService?.CurrentSession == null &&
+                 (_directConnectionService == null || !_directConnectionService.IsDirectConnectionMode))
         {
             TransitionTo(LobbyUIState.Discover, immediate: !_isMenuOpen);
             RefreshHudVisuals();
+        }
+        else if (_currentState == LobbyUIState.InRoom)
+        {
+            UpdateRoomUI();
         }
     }
     private void HandleLeaveRoomRequested() => RunBusyOperationAsync(LeaveRoomCoreAsync).Forget();
@@ -970,7 +1005,9 @@ public class LobbyUIManager : MonoBehaviour
 
     private async UniTask LeaveRoomCoreAsync()
     {
-        bool isDirectRoom = _sessionService?.CurrentSession == null && DirectLobbyReadySync.IsDirectReadyActive;
+        bool isDirectRoom = _sessionService?.CurrentSession == null &&
+                            (DirectLobbyReadySync.IsDirectReadyActive ||
+                             (_directConnectionService != null && _directConnectionService.IsDirectConnectionMode));
         if (!isDirectRoom && _sessionService == null) return;
 
         if (_confirmDialogUI != null)
@@ -991,9 +1028,13 @@ public class LobbyUIManager : MonoBehaviour
             TransitionTo(LobbyUIState.Connecting);
             try
             {
-                if (_sessionManager != null)
+                if (_directConnectionService != null)
                 {
-                    await _sessionManager.DisconnectAndCleanupAsync();
+                    await _directConnectionService.LeaveDirectConnectionAsync();
+                }
+                else if (_sessionManager != null)
+                {
+                    await _sessionManager.LeaveDirectConnectionAsync();
                 }
             }
             finally
@@ -1043,11 +1084,26 @@ public class LobbyUIManager : MonoBehaviour
                     DirectLobbyReadySync.GameModeId,
                     DirectLobbyReadySync.Members,
                     DirectLobbyReadySync.IsLocalReady,
-                    DirectLobbyReadySync.CountdownSeconds);
+                    DirectLobbyReadySync.CountdownSeconds,
+                    showReadyButton: true);
             }
             else if (_sessionService?.CurrentSession != null)
             {
                 _roomUI?.Refresh(_sessionService.CurrentSession);
+            }
+            else if (_directConnectionService != null && _directConnectionService.IsDirectConnectionMode)
+            {
+                string endpointTitle = string.IsNullOrWhiteSpace(_directConnectionService.DirectEndpointLabel)
+                    ? "Direct Server"
+                    : $"Direct ({_directConnectionService.DirectEndpointLabel})";
+                _roomUI?.RefreshDirect(
+                    endpointTitle,
+                    maxPlayers: 0,
+                    GameModeRuntimeContext.CurrentModeId,
+                    members: null,
+                    localIsReady: false,
+                    countdownSeconds: -1f,
+                    showReadyButton: false);
             }
         }
         RefreshHudVisuals();
@@ -1065,6 +1121,8 @@ public class LobbyUIManager : MonoBehaviour
 
         var session = _sessionService?.CurrentSession;
         if (session?.CurrentPlayer == null) return;
+        // Relay公開専用サーバーでは DirectLobbyReadySync 側で Ready を管理するため、非稼働時は UGS 側へ送信しない
+        if (SessionPlayerPropertyHelper.IsDedicatedServerSession(session)) return;
 
         _isUpdatingReady = true;
         try

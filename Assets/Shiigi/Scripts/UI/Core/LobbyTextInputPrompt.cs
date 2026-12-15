@@ -37,4 +37,38 @@ public static class LobbyTextInputPrompt
             showPresets: showPresetsOnVirtualKeyboard,
             customPresets: customPresets);
     }
+
+    public static async UniTask<(bool Confirmed, string Text, DirectConnectionProtocolMode ProtocolMode)> OpenDirectConnectAsync(
+        Canvas parentCanvas,
+        string initialText,
+        string title,
+        int maxLength,
+        LobbyVirtualKeyboardUI virtualKeyboardPrefab,
+        LobbyTextInputDialogUI textInputDialogPrefab = null,
+        DirectConnectionProtocolMode initialProtocolMode = DirectConnectionProtocolMode.Auto)
+    {
+        LobbyInputDeviceTracker.EnsureInitialized();
+
+        if (!LobbyInputDeviceTracker.ShouldUseVirtualKeyboard && textInputDialogPrefab != null)
+        {
+            return await LobbyTextInputDialogUI.OpenWithProtocolAsync(
+                parentCanvas,
+                initialText: initialText,
+                title: title,
+                maxLength: maxLength,
+                prefab: textInputDialogPrefab,
+                showProtocolSelector: true,
+                initialProtocolMode: initialProtocolMode);
+        }
+
+        var (confirmed, text) = await LobbyVirtualKeyboardUI.OpenAsync(
+            parentCanvas,
+            initialText: initialText,
+            title: title,
+            maxLength: maxLength,
+            prefab: virtualKeyboardPrefab,
+            showPresets: false,
+            customPresets: null);
+        return (confirmed, text, initialProtocolMode);
+    }
 }
