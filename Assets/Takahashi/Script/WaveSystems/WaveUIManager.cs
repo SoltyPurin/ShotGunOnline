@@ -21,6 +21,16 @@ public class WaveUIManager : NetworkBehaviour
 
     private int _firstEnemyCount = 0;
 
+    private void Awake()
+    {
+        // シーン開始直後にプレハブの仮文言（「- ダンジョン 地下6階 -」等）が見え続けないよう初期化
+        if (_waveTexts != null)
+        {
+            if (_waveTexts.Length > 0 && _waveTexts[0] != null) _waveTexts[0].text = string.Empty;
+            if (_waveTexts.Length > 1 && _waveTexts[1] != null) _waveTexts[1].text = string.Empty;
+        }
+    }
+
     public void PopText(string text, int count)
     {
         if (_waveTexts[count] != null)
@@ -38,7 +48,15 @@ public class WaveUIManager : NetworkBehaviour
     [ClientRpc]
     public void TextChangeClientRpc(string text, int count)
     {
-        if (_waveTexts[count] != null)
+        SetTextLocal(text, count);
+    }
+
+    /// <summary>
+    /// ローカル端末のウェーブテキストを直接更新する（既に ClientRpc 内で各端末実行されている場合に使用）。
+    /// </summary>
+    public void SetTextLocal(string text, int count)
+    {
+        if (_waveTexts != null && count >= 0 && count < _waveTexts.Length && _waveTexts[count] != null)
         {
             _waveTexts[count].text = text;
         }
