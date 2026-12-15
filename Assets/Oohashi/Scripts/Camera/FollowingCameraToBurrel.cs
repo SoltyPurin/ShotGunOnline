@@ -281,7 +281,7 @@ public class FollowingCameraToBurrel : MonoBehaviour
         float distance = toCamera.magnitude;
         if( _camera != null)
         {
-            float targetSize = Mathf.Clamp(distance/* * _zoomFactor*/, _minSize, _maxSize);
+            float targetSize = Mathf.Clamp(distance * 1.5f, _minSize, _maxSize);
             _camera.orthographicSize = Mathf.Lerp(_camera.orthographicSize, targetSize, Time.deltaTime * _zoomSpeed);
         }
     }
