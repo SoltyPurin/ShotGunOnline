@@ -596,10 +596,30 @@ public class EnemySyncManager : MonoBehaviour
         SceneManager.sceneLoaded += HandleSceneLoaded;
     }
 
+    /// <summary>
+    /// シーン遷移（特に専用サーバーのロビー復帰時）前に、残存している軽量敵の破棄と全バッファの初期化を行う。
+    /// </summary>
+    public static void ResetForSceneTransition()
+    {
+        s_isSceneTransitioning = true;
+        if (s_instance != null)
+        {
+            s_instance.ClearRuntimeState(destroyActiveObjects: true);
+        }
+        else
+        {
+            s_handlesById.Clear();
+            s_activeHandles.Clear();
+            s_nextEnemyId = 1;
+        }
+    }
+
     private void HandleSceneLoaded(Scene scene, LoadSceneMode mode)
     {
         if (mode == LoadSceneMode.Single)
         {
+            // シーン切替時に前シーンの未送信キュー・破棄済みハンドル参照を必ず破棄してリークを防ぐ
+            ClearRuntimeState(destroyActiveObjects: false);
             s_isSceneTransitioning = false;
         }
     }
@@ -662,8 +682,20 @@ public class EnemySyncManager : MonoBehaviour
         FlushUnreliableBatchServer(nm, isWebSocket);
     }
 
-    private void ClearRuntimeState()
+    private void ClearRuntimeState(bool destroyActiveObjects = false)
     {
+        if (destroyActiveObjects)
+        {
+            for (int i = s_activeHandles.Count - 1; i >= 0; i--)
+            {
+                var handle = s_activeHandles[i];
+                if (handle != null && handle.gameObject != null)
+                {
+                    Destroy(handle.gameObject);
+                }
+            }
+        }
+
         _pendingSpawns.Clear();
         _pendingStates.Clear();
         _pendingDeaths.Clear();
