@@ -398,10 +398,7 @@ public class DedicatedServerBootstrap : MonoBehaviour
                 {
                     SubscribeServerEvents();
                     StartConsoleReader();
-                    if (!_publishToLobby)
-                    {
-                        StartMetadataServer();
-                    }
+                    StartMetadataServer();
                     string endpointSummary = _publishToLobby
                         ? $"Relay Lobby ({(_useWebSockets ? "WSS" : "DTLS")})"
                         : $"{_address}:{_port} ({(_useWebSockets ? "WS/TCP" : "UDP")})";
@@ -892,10 +889,19 @@ public class DedicatedServerBootstrap : MonoBehaviour
     {
         var nm = NetworkManager.Singleton;
         int playerCount = overridePlayerCount ?? (nm != null && nm.IsListening ? nm.ConnectedClientsList.Count : 0);
+        uint activeTickRate = nm != null && nm.NetworkConfig != null && nm.NetworkConfig.TickRate >= 10
+            ? nm.NetworkConfig.TickRate
+            : RelayConnectionHandler.DefaultTickRate;
+        bool activeUseWs = _useWebSockets;
+        if (nm != null && nm.NetworkConfig?.NetworkTransport is Unity.Netcode.Transports.UTP.UnityTransport utp)
+        {
+            activeUseWs = utp.UseWebSockets;
+        }
         return new DedicatedServerMetadata
         {
-            protocol = _useWebSockets ? "ws" : "udp",
+            protocol = activeUseWs ? "ws" : (_publishToLobby ? "dtls" : "udp"),
             port = _port,
+            tickRate = (int)activeTickRate,
             name = string.IsNullOrWhiteSpace(_serverName) ? "SuperShotGun Server" : _serverName,
             mode = string.IsNullOrWhiteSpace(_gameModeId) ? GameModeCatalogSO.DefaultWaveModeId : _gameModeId,
             players = Mathf.Max(0, playerCount),

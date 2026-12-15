@@ -20,6 +20,7 @@ public enum RoomAvailabilityStatus
 public static class SessionPlayerPropertyHelper
 {
     public const string RelayProtocolPropertyKey = "RelayProtocol";
+    public const string TickRatePropertyKey = "TickRate";
     public const string GameStatusPropertyKey = "GameStatus";
     public const string GameModeIdPropertyKey = "GameModeId";
     public const string AppVersionPropertyKey = "AppVersion";
@@ -53,7 +54,8 @@ public static class SessionPlayerPropertyHelper
         bool isInGame = false,
         string gameModeId = null,
         string appVersion = null,
-        bool isDedicatedServer = false)
+        bool isDedicatedServer = false,
+        uint tickRate = RelayConnectionHandler.DefaultTickRate)
     {
         var gameStatusValue = isInGame ? GameStatusInGameValue : GameStatusWaitingValue;
         var resolvedMode = GameModeCatalogSO.Instance.GetModeById(gameModeId);
@@ -63,10 +65,12 @@ public static class SessionPlayerPropertyHelper
         var resolvedAppVersion = string.IsNullOrWhiteSpace(appVersion)
             ? GetCurrentAppVersion()
             : appVersion.Trim();
+        uint safeTickRate = tickRate >= 10 && tickRate <= 120 ? tickRate : RelayConnectionHandler.DefaultTickRate;
 
         var properties = new Dictionary<string, SessionProperty>
         {
             { RelayProtocolPropertyKey, new SessionProperty(protocol.ToString(), VisibilityPropertyOptions.Public) },
+            { TickRatePropertyKey, new SessionProperty(safeTickRate.ToString(), VisibilityPropertyOptions.Public) },
             { GameStatusPropertyKey, new SessionProperty(gameStatusValue, VisibilityPropertyOptions.Public) },
             { GameModeIdPropertyKey, new SessionProperty(resolvedModeId, VisibilityPropertyOptions.Public) },
             { AppVersionPropertyKey, new SessionProperty(resolvedAppVersion, VisibilityPropertyOptions.Public, AppVersionPropertyIndex) }
@@ -338,6 +342,24 @@ public static class SessionPlayerPropertyHelper
         }
 
         return defaultProtocol;
+    }
+
+    /// <summary>
+    /// ルーム情報（ISessionInfo）からホスト/専用サーバーの TickRate を取得する（未設定・不正時は既定値 30Hz）。
+    /// </summary>
+    public static uint GetSessionTickRate(ISessionInfo sessionInfo, uint defaultTickRate = RelayConnectionHandler.DefaultTickRate)
+    {
+        if (sessionInfo?.Properties != null &&
+            sessionInfo.Properties.TryGetValue(TickRatePropertyKey, out var prop) &&
+            !string.IsNullOrWhiteSpace(prop?.Value) &&
+            uint.TryParse(prop.Value, out uint parsed) &&
+            parsed >= 10 &&
+            parsed <= 120)
+        {
+            return parsed;
+        }
+
+        return defaultTickRate;
     }
 
     /// <summary>

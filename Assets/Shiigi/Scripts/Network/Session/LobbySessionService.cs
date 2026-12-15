@@ -13,6 +13,8 @@ public class LobbySessionService : ILobbySessionService, IDisposable
     private const int MaxRoomNameLength = 32;
     private const int MinPlayers = 2;
     private const int MaxPlayers = 8;
+    private const float FallbackPrimaryTimeoutSeconds = 6.0f;
+    private const int FallbackPrimaryMaxConnectAttempts = 6;
     private static readonly TimeSpan LeaveTimeout = TimeSpan.FromSeconds(5);
 
     private readonly IUnityServicesInitializer _servicesInitializer;
@@ -88,46 +90,52 @@ public class LobbySessionService : ILobbySessionService, IDisposable
         maxPlayers = Mathf.Clamp(maxPlayers, MinPlayers, MaxPlayers);
 
         _isConnecting = true;
-        var cancellationToken = BeginConnectionAttempt(protocol);
+        bool allowWssFallback = protocol != RelayProtocol.WSS;
+        uint tickRate = RelayConnectionHandler.DefaultTickRate;
+        var cancellationToken = BeginConnectionAttempt(
+            protocol,
+            tickRate,
+            allowWssFallback ? FallbackPrimaryMaxConnectAttempts : (int?)null);
 
         try
         {
-            // Relay接続が完了するまでは一覧に表示されないよう非公開で作成し、公開プロパティにプロトコルとゲームモードを記録
-            var options = new SessionOptions
+            RelayProtocol activeProtocol = protocol;
+            ISession connectedSession = await TryCreateHostSessionOnceAsync(
+                roomName,
+                maxPlayers,
+                protocol,
+                gameModeId,
+                tickRate,
+                allowWssFallback ? FallbackPrimaryTimeoutSeconds : (float?)null,
+                cancellationToken);
+
+            if (connectedSession == null && allowWssFallback && !cancellationToken.IsCancellationRequested)
             {
-                Name = roomName,
-                MaxPlayers = maxPlayers,
-                IsPrivate = true,
-                SessionProperties = SessionPlayerPropertyHelper.CreateSessionProperties(protocol, isInGame: false, gameModeId: gameModeId)
-            }
-            .WithRelayNetwork()
-            .WithNetworkOptions(new NetworkOptions { RelayProtocol = protocol });
-
-            var createdSession = await MultiplayerService.Instance.CreateSessionAsync(options);
-
-            // 作成待機中に退出（キャンセル）された場合、作成されたセッションが孤立しないよう即座に退出する
-            if (cancellationToken.IsCancellationRequested)
-            {
-                await LeaveOrphanSessionAsync(createdSession);
-                return false;
+                Debug.LogWarning($"[MSM]: {protocol} でのホスト作成に失敗したため、WSS へフォールバックします。");
+                activeProtocol = RelayProtocol.WSS;
+                _relayConnectionHandler.Shutdown();
+                await UniTask.Yield(PlayerLoopTiming.Update, cancellationToken).SuppressCancellationThrow();
+                _relayConnectionHandler.ConfigureTransport(activeProtocol, tickRate);
+                connectedSession = await TryCreateHostSessionOnceAsync(
+                    roomName,
+                    maxPlayers,
+                    activeProtocol,
+                    gameModeId,
+                    tickRate,
+                    timeoutSecondsOverride: null,
+                    cancellationToken);
             }
 
-            _currentSession = createdSession;
-            SubscribeSessionEvents(_currentSession);
-
-            // NGOホスト起動およびRelayサーバーとの疎通確立を待機
-            if (!await _relayConnectionHandler.StartHostAndVerifyAsync(cancellationToken))
+            if (connectedSession == null || cancellationToken.IsCancellationRequested)
             {
                 await LeaveRoomSessionAsync();
                 return false;
             }
 
-            if (cancellationToken.IsCancellationRequested || _currentSession == null)
-            {
-                return false;
-            }
+            _currentSession = connectedSession;
+            SubscribeSessionEvents(_currentSession);
 
-            CompleteConnectionAttempt($"ホストとして接続完了 ({protocol})");
+            CompleteConnectionAttempt($"ホストとして接続完了 ({activeProtocol}, {tickRate}Hz)");
 
             await SaveRelayConnectedPropertyAsync();
 
@@ -141,7 +149,7 @@ public class LobbySessionService : ILobbySessionService, IDisposable
             hostSession.IsPrivate = false;
             await hostSession.SavePropertiesAsync();
 
-            Debug.Log($"[MSM]: ルーム一覧に公開しました ({protocol})");
+            Debug.Log($"[MSM]: ルーム一覧に公開しました ({activeProtocol}, {tickRate}Hz)");
             return true;
         }
         catch (Exception ex)
@@ -153,6 +161,62 @@ public class LobbySessionService : ILobbySessionService, IDisposable
         finally
         {
             _isConnecting = false;
+        }
+    }
+
+    private async UniTask<ISession> TryCreateHostSessionOnceAsync(
+        string roomName,
+        int maxPlayers,
+        RelayProtocol protocol,
+        string gameModeId,
+        uint tickRate,
+        float? timeoutSecondsOverride,
+        CancellationToken cancellationToken)
+    {
+        ISession createdSession = null;
+        try
+        {
+            var options = new SessionOptions
+            {
+                Name = roomName,
+                MaxPlayers = maxPlayers,
+                IsPrivate = true,
+                SessionProperties = SessionPlayerPropertyHelper.CreateSessionProperties(
+                    protocol,
+                    isInGame: false,
+                    gameModeId: gameModeId,
+                    tickRate: tickRate)
+            }
+            .WithRelayNetwork()
+            .WithNetworkOptions(new NetworkOptions { RelayProtocol = protocol });
+
+            createdSession = await MultiplayerService.Instance.CreateSessionAsync(options);
+
+            if (cancellationToken.IsCancellationRequested)
+            {
+                await LeaveOrphanSessionAsync(createdSession);
+                return null;
+            }
+
+            if (!await _relayConnectionHandler.StartHostAndVerifyAsync(cancellationToken, timeoutSecondsOverride))
+            {
+                await LeaveOrphanSessionAsync(createdSession);
+                return null;
+            }
+
+            if (cancellationToken.IsCancellationRequested)
+            {
+                await LeaveOrphanSessionAsync(createdSession);
+                return null;
+            }
+
+            return createdSession;
+        }
+        catch (Exception ex)
+        {
+            Debug.LogWarning($"[MSM]: ホスト作成試行 ({protocol}) に失敗しました: {ex.Message}");
+            await LeaveOrphanSessionAsync(createdSession);
+            return null;
         }
     }
 
@@ -185,56 +249,59 @@ public class LobbySessionService : ILobbySessionService, IDisposable
         int sessionMaxPlayers = playerCapacity + 1;
 
         _isConnecting = true;
-        var cancellationToken = BeginConnectionAttempt(protocol);
+        bool allowWssFallback = protocol != RelayProtocol.WSS;
+        uint tickRate = RelayConnectionHandler.DefaultTickRate;
+        var cancellationToken = BeginConnectionAttempt(
+            protocol,
+            tickRate,
+            allowWssFallback ? FallbackPrimaryMaxConnectAttempts : (int?)null);
 
         try
         {
-            var options = new SessionOptions
+            RelayProtocol activeProtocol = protocol;
+            ISession connectedSession = await TryCreateDedicatedServerSessionOnceAsync(
+                roomName,
+                sessionMaxPlayers,
+                protocol,
+                gameModeId,
+                tickRate,
+                allowWssFallback ? FallbackPrimaryTimeoutSeconds : (float?)null,
+                cancellationToken);
+
+            if (connectedSession == null && allowWssFallback && !cancellationToken.IsCancellationRequested)
             {
-                Name = roomName,
-                MaxPlayers = sessionMaxPlayers,
-                IsPrivate = true,
-                SessionProperties = SessionPlayerPropertyHelper.CreateSessionProperties(
-                    protocol,
-                    isInGame: false,
-                    gameModeId: gameModeId,
-                    isDedicatedServer: true)
-            }
-            .WithRelayNetwork()
-            .WithNetworkOptions(new NetworkOptions { RelayProtocol = protocol })
-            .WithNetworkHandler(new DedicatedServerRelayNetworkHandler());
-
-            var createdSession = await MultiplayerService.Instance.CreateSessionAsync(options);
-
-            if (cancellationToken.IsCancellationRequested)
-            {
-                await LeaveOrphanSessionAsync(createdSession);
-                return false;
+                ServerConsoleLog.Warn($"Relay publish via {protocol} failed. Falling back to WSS...");
+                activeProtocol = RelayProtocol.WSS;
+                _relayConnectionHandler.Shutdown();
+                await UniTask.Yield(PlayerLoopTiming.Update, cancellationToken).SuppressCancellationThrow();
+                _relayConnectionHandler.ConfigureTransport(activeProtocol, tickRate);
+                connectedSession = await TryCreateDedicatedServerSessionOnceAsync(
+                    roomName,
+                    sessionMaxPlayers,
+                    activeProtocol,
+                    gameModeId,
+                    tickRate,
+                    timeoutSecondsOverride: null,
+                    cancellationToken);
             }
 
-            _currentSession = createdSession;
-            SubscribeSessionEvents(_currentSession);
-
-            // NGO 専用サーバー起動および Relay サーバーとの疎通確立を待機
-            if (!await _relayConnectionHandler.StartServerAndVerifyAsync(cancellationToken))
+            if (connectedSession == null || cancellationToken.IsCancellationRequested)
             {
                 await LeaveRoomSessionAsync();
                 return false;
             }
 
-            if (cancellationToken.IsCancellationRequested || _currentSession == null)
-            {
-                return false;
-            }
+            _currentSession = connectedSession;
+            SubscribeSessionEvents(_currentSession);
 
-            CompleteConnectionAttempt($"専用サーバーとして Relay 接続完了 ({protocol})");
+            CompleteConnectionAttempt($"専用サーバーとして Relay 接続完了 ({activeProtocol}, {tickRate}Hz)");
 
             // Relay 接続が確立したのでルーム一覧に公開する
             var hostSession = _currentSession.AsHost();
             hostSession.IsPrivate = false;
             await hostSession.SavePropertiesAsync();
 
-            ServerConsoleLog.Info($"Published Dedicated Server to Lobby '{roomName}' (Relay={protocol}, MaxPlayers={playerCapacity})");
+            ServerConsoleLog.Info($"Published Dedicated Server to Lobby '{roomName}' (Relay={activeProtocol}, TickRate={tickRate}Hz, MaxPlayers={playerCapacity})");
             return true;
         }
         catch (Exception ex)
@@ -246,6 +313,64 @@ public class LobbySessionService : ILobbySessionService, IDisposable
         finally
         {
             _isConnecting = false;
+        }
+    }
+
+    private async UniTask<ISession> TryCreateDedicatedServerSessionOnceAsync(
+        string roomName,
+        int sessionMaxPlayers,
+        RelayProtocol protocol,
+        string gameModeId,
+        uint tickRate,
+        float? timeoutSecondsOverride,
+        CancellationToken cancellationToken)
+    {
+        ISession createdSession = null;
+        try
+        {
+            var options = new SessionOptions
+            {
+                Name = roomName,
+                MaxPlayers = sessionMaxPlayers,
+                IsPrivate = true,
+                SessionProperties = SessionPlayerPropertyHelper.CreateSessionProperties(
+                    protocol,
+                    isInGame: false,
+                    gameModeId: gameModeId,
+                    isDedicatedServer: true,
+                    tickRate: tickRate)
+            }
+            .WithRelayNetwork()
+            .WithNetworkOptions(new NetworkOptions { RelayProtocol = protocol })
+            .WithNetworkHandler(new DedicatedServerRelayNetworkHandler());
+
+            createdSession = await MultiplayerService.Instance.CreateSessionAsync(options);
+
+            if (cancellationToken.IsCancellationRequested)
+            {
+                await LeaveOrphanSessionAsync(createdSession);
+                return null;
+            }
+
+            if (!await _relayConnectionHandler.StartServerAndVerifyAsync(cancellationToken, timeoutSecondsOverride))
+            {
+                await LeaveOrphanSessionAsync(createdSession);
+                return null;
+            }
+
+            if (cancellationToken.IsCancellationRequested)
+            {
+                await LeaveOrphanSessionAsync(createdSession);
+                return null;
+            }
+
+            return createdSession;
+        }
+        catch (Exception ex)
+        {
+            ServerConsoleLog.Warn($"Relay dedicated server attempt ({protocol}) failed: {ex.Message}");
+            await LeaveOrphanSessionAsync(createdSession);
+            return null;
         }
     }
 
@@ -317,41 +442,45 @@ public class LobbySessionService : ILobbySessionService, IDisposable
         }
 
         _isConnecting = true;
-        // ルーム一覧情報（ISessionInfo）の公開プロパティから通信プロトコルを自動取得
-        var protocol = SessionPlayerPropertyHelper.GetSessionRelayProtocol(targetRoom);
-        var cancellationToken = BeginConnectionAttempt(protocol);
+        // Relay ではホストとクライアントで異なるプロトコル（DTLS / WSS）を混在可能。
+        // TickRate はホスト側のセッションプロパティに同期しつつ、クライアント自身は DTLS を優先し失敗時は WSS へ自動フォールバックする。
+        uint targetTickRate = SessionPlayerPropertyHelper.GetSessionTickRate(targetRoom);
+        var cancellationToken = BeginConnectionAttempt(RelayProtocol.DTLS, targetTickRate, FallbackPrimaryMaxConnectAttempts);
 
         try
         {
-            var joinOptions = new JoinSessionOptions()
-                .WithNetworkOptions(new NetworkOptions { RelayProtocol = protocol });
+            RelayProtocol activeProtocol = RelayProtocol.DTLS;
+            ISession connectedSession = await TryJoinSessionOnceAsync(
+                targetRoom.Id,
+                activeProtocol,
+                FallbackPrimaryTimeoutSeconds,
+                cancellationToken);
 
-            var joinedSession = await MultiplayerService.Instance.JoinSessionByIdAsync(targetRoom.Id, joinOptions);
-
-            // 参加待機中に退出（キャンセル）された場合、参加したセッションが孤立しないよう即座に退出する
-            if (cancellationToken.IsCancellationRequested)
+            if (connectedSession == null && !cancellationToken.IsCancellationRequested)
             {
-                await LeaveOrphanSessionAsync(joinedSession);
-                return false;
+                Debug.LogWarning("[MSM]: DTLS でのルーム参加に失敗したため、WSS へフォールバックして再接続します。");
+                activeProtocol = RelayProtocol.WSS;
+                _relayConnectionHandler.Shutdown();
+                await UniTask.Yield(PlayerLoopTiming.Update, cancellationToken).SuppressCancellationThrow();
+                _relayConnectionHandler.ConfigureTransport(activeProtocol, targetTickRate);
+                connectedSession = await TryJoinSessionOnceAsync(
+                    targetRoom.Id,
+                    activeProtocol,
+                    timeoutSecondsOverride: null,
+                    cancellationToken);
             }
 
-            _currentSession = joinedSession;
-            SubscribeSessionEvents(_currentSession);
-
-            // NGOクライアント起動およびRelay経由での接続確立を待機
-            if (!await _relayConnectionHandler.StartClientAndVerifyAsync(cancellationToken))
+            if (connectedSession == null || cancellationToken.IsCancellationRequested)
             {
                 await LeaveRoomSessionAsync();
                 return false;
             }
 
-            if (cancellationToken.IsCancellationRequested || _currentSession == null)
-            {
-                return false;
-            }
+            _currentSession = connectedSession;
+            SubscribeSessionEvents(_currentSession);
 
             // 接続直後からネットワークイベントを購読し、UGSプロパティ保存中のゲーム開始・切断を取りこぼさないようにする
-            CompleteConnectionAttempt($"クライアントとして接続完了 ({protocol})");
+            CompleteConnectionAttempt($"クライアントとして接続完了 ({activeProtocol}, {targetTickRate}Hz)");
 
             await SaveRelayConnectedPropertyAsync();
 
@@ -366,6 +495,48 @@ public class LobbySessionService : ILobbySessionService, IDisposable
         finally
         {
             _isConnecting = false;
+        }
+    }
+
+    private async UniTask<ISession> TryJoinSessionOnceAsync(
+        string sessionId,
+        RelayProtocol protocol,
+        float? timeoutSecondsOverride,
+        CancellationToken cancellationToken)
+    {
+        ISession joinedSession = null;
+        try
+        {
+            var joinOptions = new JoinSessionOptions()
+                .WithNetworkOptions(new NetworkOptions { RelayProtocol = protocol });
+
+            joinedSession = await MultiplayerService.Instance.JoinSessionByIdAsync(sessionId, joinOptions);
+
+            if (cancellationToken.IsCancellationRequested)
+            {
+                await LeaveOrphanSessionAsync(joinedSession);
+                return null;
+            }
+
+            if (!await _relayConnectionHandler.StartClientAndVerifyAsync(cancellationToken, timeoutSecondsOverride))
+            {
+                await LeaveOrphanSessionAsync(joinedSession);
+                return null;
+            }
+
+            if (cancellationToken.IsCancellationRequested)
+            {
+                await LeaveOrphanSessionAsync(joinedSession);
+                return null;
+            }
+
+            return joinedSession;
+        }
+        catch (Exception ex)
+        {
+            Debug.LogWarning($"[MSM]: ルーム参加試行 ({protocol}) に失敗しました: {ex.Message}");
+            await LeaveOrphanSessionAsync(joinedSession);
+            return null;
         }
     }
 
@@ -465,13 +636,16 @@ public class LobbySessionService : ILobbySessionService, IDisposable
         return false;
     }
 
-    private CancellationToken BeginConnectionAttempt(RelayProtocol protocol)
+    private CancellationToken BeginConnectionAttempt(
+        RelayProtocol protocol,
+        uint tickRate = RelayConnectionHandler.DefaultTickRate,
+        int? maxConnectAttemptsOverride = null)
     {
         CancelPendingConnectionAttempt();
         _connectionCts = new CancellationTokenSource();
         _isSessionConnected = false;
         _isLeavingIntentionally = false;
-        _relayConnectionHandler.ConfigureTransport(protocol);
+        _relayConnectionHandler.ConfigureTransport(protocol, tickRate, maxConnectAttemptsOverride);
         return _connectionCts.Token;
     }
 
