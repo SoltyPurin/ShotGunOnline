@@ -505,7 +505,7 @@ public class WaveManager : Unity.Netcode.NetworkBehaviour
 
         if (cloneWave.GetComponent<NetworkObject>() != null)
         {
-            cloneWave.GetComponent<NetworkObject>().Spawn();
+            cloneWave.GetComponent<NetworkObject>().Spawn(destroyWithScene: true);
         }
 
         foreach (Wave.ObjData enemyData in cloneWave.ObjList)

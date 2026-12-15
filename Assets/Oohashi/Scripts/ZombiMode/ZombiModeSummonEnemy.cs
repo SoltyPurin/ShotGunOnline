@@ -482,7 +482,7 @@ public class ZombiModeSummonEnemy : NetworkBehaviour
         if (nEnemy != null)
         {
             // ネットワーク上にスポーンさせる（WaveObj.OnNetworkSpawn() 内で PopAnim が自動再生される）
-            nEnemy.Spawn();
+            nEnemy.Spawn(destroyWithScene: true);
             s_spawnedEnemies.Add(enemy);
 
             EnemyTakeDamage takeDamage = enemy.GetComponent<EnemyTakeDamage>();

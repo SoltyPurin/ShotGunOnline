@@ -19236,7 +19236,11 @@ MonoBehaviour:
   _autoTransition: 1
   _waveStartText: 
   _mobSpawnStopTime: 5
-  _bossSpawnWaves: []
+  _bossSpawnWaves:
+  - bossSpawner: {fileID: 8747982093650019899, guid: 55adf17de68f1ba49af023f60492a657, type: 3}
+    spawnWaveCount: 5
+  - bossSpawner: {fileID: 5291833871287754453, guid: c2d2dded55666da4983d83ad01d8398c, type: 3}
+    spawnWaveCount: 10
   _zombiModeEndTime: 120
 --- !u!1 &8745567042079663209
 GameObject:

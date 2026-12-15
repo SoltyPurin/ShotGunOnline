@@ -548,23 +548,73 @@ public class DedicatedServerBootstrap : MonoBehaviour
         var nm = NetworkManager.Singleton;
         if (nm != null && nm.IsServer && nm.ConnectedClientsList.Count == 0)
         {
-            _matchStarted = false;
-            MultiplayerSessionManager.Instance?.ResetSceneTransitionState();
-            if (!string.IsNullOrEmpty(_lobbySceneName) &&
-                SceneManager.GetActiveScene().name != _lobbySceneName &&
-                nm.SceneManager != null)
-            {
-                ServerConsoleLog.Info($"All players disconnected. Returning to lobby '{_lobbySceneName}'.");
-                nm.SceneManager.LoadScene(_lobbySceneName, LoadSceneMode.Single);
-            }
-            if (!_autoStartOnConnect)
-            {
-                BeginReadyWaiting();
-            }
-            SyncLobbyGameStatus(isInGame: false);
-            RefreshMetadataServer();
+            await ReturnToLobbyCleanlyAsync("All players disconnected.");
         }
         _isResettingToLobby = false;
+    }
+
+    /// <summary>
+    /// 専用サーバーを安全にロビーシーンへ戻す。
+    /// サバイバルモードのスポナーや動的 NetworkObject、軽量敵が DontDestroyOnLoad 等へ持ち越されて
+    /// ロビーで敵が湧き続ける／メモリリークするのを完全に防止する。
+    /// </summary>
+    private async UniTask ReturnToLobbyCleanlyAsync(string reason)
+    {
+        var nm = NetworkManager.Singleton;
+        if (nm == null || !nm.IsServer) return;
+
+        _matchStarted = false;
+        MultiplayerSessionManager.Instance?.ResetSceneTransitionState();
+
+        // 1. 全ウェーブ・サバイバルスポナーを即時停止
+        ZombiModeSummonEnemy.StopAllActiveSpawners();
+
+        // 2. 軽量同期敵の破棄と全バッファリセット
+        EnemySyncManager.ResetForSceneTransition();
+
+        // 3. 動的スポーン済みの NetworkObject（Wave / ギミック / 敵 / 弾 / 本編プレイヤー等）を確実に Despawn
+        if (nm.SpawnManager != null)
+        {
+            var toDespawn = new System.Collections.Generic.List<NetworkObject>(nm.SpawnManager.SpawnedObjectsList);
+            for (int i = 0; i < toDespawn.Count; i++)
+            {
+                var netObj = toDespawn[i];
+                if (netObj == null || !netObj.IsSpawned) continue;
+                if (netObj.IsSceneObject == true) continue;
+
+                // ロビー常駐の管理オブジェクト以外（DontDestroyOnLoad に退避された Wave / 敵も含む）を確実に破棄
+                if (netObj.gameObject.scene.name == "DontDestroyOnLoad")
+                {
+                    bool isGameplayLeak =
+                        netObj.GetComponent<Wave>() != null ||
+                        netObj.GetComponent<ZombiModeSummonEnemy>() != null ||
+                        netObj.GetComponent<EnemyMove>() != null ||
+                        netObj.GetComponent<EnemyTakeDamage>() != null;
+                    if (!isGameplayLeak) continue;
+                }
+
+                netObj.Despawn(true);
+            }
+        }
+
+        // Despawn キューがフラッシュされてからシーンを切り替え
+        await UniTask.DelayFrame(2);
+
+        if (nm != null && nm.IsServer && nm.SceneManager != null && !string.IsNullOrEmpty(_lobbySceneName))
+        {
+            if (SceneManager.GetActiveScene().name != _lobbySceneName)
+            {
+                ServerConsoleLog.Info($"{reason} Returning to lobby '{_lobbySceneName}'.");
+                nm.SceneManager.LoadScene(_lobbySceneName, LoadSceneMode.Single);
+            }
+        }
+
+        if (!_autoStartOnConnect)
+        {
+            BeginReadyWaiting();
+        }
+        SyncLobbyGameStatus(isInGame: false);
+        RefreshMetadataServer();
     }
 
     private void SyncLobbyGameStatus(bool isInGame)
@@ -725,19 +775,9 @@ public class DedicatedServerBootstrap : MonoBehaviour
 
             case "lobby":
             {
-                var nm = NetworkManager.Singleton;
-                if (nm != null && nm.IsServer && nm.SceneManager != null && !string.IsNullOrEmpty(_lobbySceneName))
+                if (!_isResettingToLobby)
                 {
-                    _matchStarted = false;
-                    MultiplayerSessionManager.Instance?.ResetSceneTransitionState();
-                    ServerConsoleLog.Info($"Returning to lobby '{_lobbySceneName}'.");
-                    nm.SceneManager.LoadScene(_lobbySceneName, LoadSceneMode.Single);
-                    if (!_autoStartOnConnect)
-                    {
-                        BeginReadyWaiting();
-                    }
-                    SyncLobbyGameStatus(isInGame: false);
-                    RefreshMetadataServer();
+                    ReturnToLobbyCommandAsync().Forget();
                 }
                 break;
             }
@@ -844,6 +884,20 @@ public class DedicatedServerBootstrap : MonoBehaviour
 #else
         Application.Quit(0);
 #endif
+    }
+
+    private async UniTaskVoid ReturnToLobbyCommandAsync()
+    {
+        if (_isResettingToLobby) return;
+        _isResettingToLobby = true;
+        try
+        {
+            await ReturnToLobbyCleanlyAsync("Admin command 'lobby'.");
+        }
+        finally
+        {
+            _isResettingToLobby = false;
+        }
     }
 
     private void StartMetadataServer()

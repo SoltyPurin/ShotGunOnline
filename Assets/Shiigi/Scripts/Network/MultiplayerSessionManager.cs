@@ -33,6 +33,10 @@ public class MultiplayerSessionManager : MonoBehaviour, ILobbySessionService, ID
 
     public ISession CurrentSession => _sessionService?.CurrentSession;
     public bool IsInitialized => _servicesInitializer != null && _servicesInitializer.IsInitialized;
+    public bool IsInitialNetworkReady =>
+        NetworkManager.Singleton != null &&
+        IsInitialized &&
+        (DedicatedServerBootstrap.IsDedicatedServerMode || RelayUdpConnectivityProbe.IsProbed);
     public bool IsDirectConnectionMode => _isDirectConnectionMode;
     public string DirectEndpointLabel => _directEndpointLabel;
 
@@ -119,12 +123,67 @@ public class MultiplayerSessionManager : MonoBehaviour, ILobbySessionService, ID
         {
             EnsureSubsystemsInitialized();
             _disconnectHandler?.TryCacheDialogFromScene();
-            await _servicesInitializer.InitializeAsync();
+            bool initialized = await _servicesInitializer.InitializeAsync();
+            if (initialized && !DedicatedServerBootstrap.IsDedicatedServerMode)
+            {
+                RelayUdpConnectivityProbe.StartProbeInBackground();
+            }
         }
         catch (Exception ex)
         {
             Debug.LogError($"[MSM] 起動時初期化でエラーが発生しました: {ex.Message}");
         }
+    }
+
+    /// <summary>
+    /// NetworkManager の存在確認・Unity Services 初期化・Relay UDP(DTLS) 疎通チェックがすべて完了するまで待機する。
+    /// オフライン環境等でハングしないよう maxWaitSeconds でタイムアウトする。
+    /// </summary>
+    public async UniTask WaitForInitialNetworkReadyAsync(float maxWaitSeconds = 7.0f, CancellationToken cancellationToken = default)
+    {
+        EnsureSubsystemsInitialized();
+        float deadline = Time.unscaledTime + Mathf.Max(1.0f, maxWaitSeconds);
+
+        // 1. NetworkManager の準備待機
+        while (NetworkManager.Singleton == null && Time.unscaledTime < deadline)
+        {
+            if (cancellationToken.IsCancellationRequested) return;
+            await UniTask.Yield(PlayerLoopTiming.Update, cancellationToken).SuppressCancellationThrow();
+        }
+
+        // 2. Unity Services 初期化＋サインイン完了待機
+        float remainingForInit = deadline - Time.unscaledTime;
+        if (remainingForInit > 0.1f && !_servicesInitializer.IsInitialized)
+        {
+            try
+            {
+                await _servicesInitializer.InitializeAsync()
+                    .Timeout(TimeSpan.FromSeconds(remainingForInit), DelayType.Realtime)
+                    .SuppressCancellationThrow();
+            }
+            catch
+            {
+                // タイムアウト・失敗時はそのまま続行
+            }
+        }
+
+        if (cancellationToken.IsCancellationRequested || DedicatedServerBootstrap.IsDedicatedServerMode)
+        {
+            return;
+        }
+
+        // 3. Relay UDP(DTLS) 疎通チェックの開始および完了待機
+        if (_servicesInitializer.IsInitialized && !RelayUdpConnectivityProbe.IsProbed)
+        {
+            RelayUdpConnectivityProbe.StartProbeInBackground();
+            float remainingForProbe = deadline - Time.unscaledTime;
+            if (remainingForProbe > 0.2f)
+            {
+                await RelayUdpConnectivityProbe.WaitIfRunningAsync(remainingForProbe, cancellationToken);
+            }
+        }
+
+        await UniTask.SwitchToMainThread();
     }
 
     private void OnDestroy()

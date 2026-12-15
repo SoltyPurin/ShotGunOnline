@@ -90,20 +90,30 @@ public class LobbySessionService : ILobbySessionService, IDisposable
         maxPlayers = Mathf.Clamp(maxPlayers, MinPlayers, MaxPlayers);
 
         _isConnecting = true;
-        bool allowWssFallback = protocol != RelayProtocol.WSS;
         uint tickRate = RelayConnectionHandler.DefaultTickRate;
+
+        // 起動時 UDP 疎通プローブが進行中なら短時間だけ待機して結果を利用する
+        if (protocol != RelayProtocol.WSS && RelayUdpConnectivityProbe.IsRunning)
+        {
+            await RelayUdpConnectivityProbe.WaitIfRunningAsync();
+        }
+
+        RelayProtocol initialProtocol = (protocol != RelayProtocol.WSS && RelayUdpConnectivityProbe.PreferWebSockets)
+            ? RelayProtocol.WSS
+            : protocol;
+        bool allowWssFallback = initialProtocol != RelayProtocol.WSS;
         var cancellationToken = BeginConnectionAttempt(
-            protocol,
+            initialProtocol,
             tickRate,
             allowWssFallback ? FallbackPrimaryMaxConnectAttempts : (int?)null);
 
         try
         {
-            RelayProtocol activeProtocol = protocol;
+            RelayProtocol activeProtocol = initialProtocol;
             ISession connectedSession = await TryCreateHostSessionOnceAsync(
                 roomName,
                 maxPlayers,
-                protocol,
+                initialProtocol,
                 gameModeId,
                 tickRate,
                 allowWssFallback ? FallbackPrimaryTimeoutSeconds : (float?)null,
@@ -111,7 +121,7 @@ public class LobbySessionService : ILobbySessionService, IDisposable
 
             if (connectedSession == null && allowWssFallback && !cancellationToken.IsCancellationRequested)
             {
-                Debug.LogWarning($"[MSM]: {protocol} でのホスト作成に失敗したため、WSS へフォールバックします。");
+                Debug.LogWarning($"[MSM]: {initialProtocol} でのホスト作成に失敗したため、WSS へフォールバックします。");
                 activeProtocol = RelayProtocol.WSS;
                 _relayConnectionHandler.Shutdown();
                 await UniTask.Yield(PlayerLoopTiming.Update, cancellationToken).SuppressCancellationThrow();
@@ -124,6 +134,11 @@ public class LobbySessionService : ILobbySessionService, IDisposable
                     tickRate,
                     timeoutSecondsOverride: null,
                     cancellationToken);
+
+                if (connectedSession != null)
+                {
+                    RelayUdpConnectivityProbe.MarkWebSocketsRequired("ホスト作成フォールバック");
+                }
             }
 
             if (connectedSession == null || cancellationToken.IsCancellationRequested)
@@ -443,20 +458,34 @@ public class LobbySessionService : ILobbySessionService, IDisposable
 
         _isConnecting = true;
         // Relay ではホストとクライアントで異なるプロトコル（DTLS / WSS）を混在可能。
-        // TickRate はホスト側のセッションプロパティに同期しつつ、クライアント自身は DTLS を優先し失敗時は WSS へ自動フォールバックする。
+        // TickRate はホスト側のセッションプロパティに同期しつつ、起動時プローブ結果に応じて
+        // UDP 不可環境では最初から WSS、可能環境では DTLS 優先 → 失敗時 WSS へ自動フォールバックする。
         uint targetTickRate = SessionPlayerPropertyHelper.GetSessionTickRate(targetRoom);
-        var cancellationToken = BeginConnectionAttempt(RelayProtocol.DTLS, targetTickRate, FallbackPrimaryMaxConnectAttempts);
+
+        if (RelayUdpConnectivityProbe.IsRunning)
+        {
+            await RelayUdpConnectivityProbe.WaitIfRunningAsync();
+        }
+
+        RelayProtocol initialProtocol = RelayUdpConnectivityProbe.PreferWebSockets
+            ? RelayProtocol.WSS
+            : RelayProtocol.DTLS;
+        bool allowWssFallback = initialProtocol != RelayProtocol.WSS;
+        var cancellationToken = BeginConnectionAttempt(
+            initialProtocol,
+            targetTickRate,
+            allowWssFallback ? FallbackPrimaryMaxConnectAttempts : (int?)null);
 
         try
         {
-            RelayProtocol activeProtocol = RelayProtocol.DTLS;
+            RelayProtocol activeProtocol = initialProtocol;
             ISession connectedSession = await TryJoinSessionOnceAsync(
                 targetRoom.Id,
                 activeProtocol,
-                FallbackPrimaryTimeoutSeconds,
+                allowWssFallback ? FallbackPrimaryTimeoutSeconds : (float?)null,
                 cancellationToken);
 
-            if (connectedSession == null && !cancellationToken.IsCancellationRequested)
+            if (connectedSession == null && allowWssFallback && !cancellationToken.IsCancellationRequested)
             {
                 Debug.LogWarning("[MSM]: DTLS でのルーム参加に失敗したため、WSS へフォールバックして再接続します。");
                 activeProtocol = RelayProtocol.WSS;
@@ -468,6 +497,11 @@ public class LobbySessionService : ILobbySessionService, IDisposable
                     activeProtocol,
                     timeoutSecondsOverride: null,
                     cancellationToken);
+
+                if (connectedSession != null)
+                {
+                    RelayUdpConnectivityProbe.MarkWebSocketsRequired("クライアント参加フォールバック");
+                }
             }
 
             if (connectedSession == null || cancellationToken.IsCancellationRequested)
