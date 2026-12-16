@@ -33,6 +33,7 @@ public class SurvivalModeManager : MonoBehaviour
     private const string SkillCooldownMsg = "SurvivalSkillCooldown";
     private const string ReportShotMsg = "SurvivalReportShot";
     private const string ReportOverHeatMsg = "SurvivalReportOverHeat";
+    private const string HeatVentCoolDownMsg = "SurvivalHeatVentCoolDown";
     private const float AllDeadTransitionDelaySeconds = 4.5f;
 
     public enum SkillVfxKind : byte
@@ -151,6 +152,11 @@ public class SurvivalModeManager : MonoBehaviour
     [SerializeField] private SurvivalResultOverlayUI _resultOverlayUI;
 
     private readonly Dictionary<ulong, SurvivalPlayerState> _playerStates = new Dictionary<ulong, SurvivalPlayerState>();
+    private readonly Dictionary<ulong, int> _pendingUpgradeGrants = new Dictionary<ulong, int>();
+    private readonly Dictionary<ulong, float> _lastShotReportTimeByClient = new Dictionary<ulong, float>();
+    private readonly Dictionary<ulong, float> _lastOverHeatReportTimeByClient = new Dictionary<ulong, float>();
+    private static PlayTheBombEffect s_cachedBombEffect;
+    private static SEManager s_cachedSeManager;
     private readonly SurvivalReviveSystem _reviveSystem = new SurvivalReviveSystem();
     private readonly SurvivalHealOrbSystem _healOrbSystem = new SurvivalHealOrbSystem();
     private readonly SurvivalExpSoulSystem _expSoulSystem = new SurvivalExpSoulSystem();
@@ -477,6 +483,10 @@ public class SurvivalModeManager : MonoBehaviour
         _pendingSoulSpawns.Clear();
         _pendingSoulCollects.Clear();
         _pendingSkillVfx.Clear();
+        _playerStates.Clear();
+        _pendingUpgradeGrants.Clear();
+        _lastShotReportTimeByClient.Clear();
+        _lastOverHeatReportTimeByClient.Clear();
         _pendingLevelUpChoices.Clear();
         _healOrbSystem.ClearReferencesOnly();
         _expSoulSystem.ClearReferencesOnly();
@@ -729,6 +739,10 @@ public class SurvivalModeManager : MonoBehaviour
         _hasInitialWavePopped = false;
         _currentWaveNumber = 1;
         _experienceSystem.Reset();
+        _playerStates.Clear();
+        _pendingUpgradeGrants.Clear();
+        _lastShotReportTimeByClient.Clear();
+        _lastOverHeatReportTimeByClient.Clear();
         _pendingLevelUpChoices.Clear();
         _localUpgradeStacks.Clear();
         _activeTrackedBosses.Clear();
@@ -863,6 +877,12 @@ public class SurvivalModeManager : MonoBehaviour
                     _playerStatesDirty = true;
                 }
             }
+
+            _healOrbSystem.TickServer(
+                _healOrbPickupRadius,
+                SurvivalPlayerAgent.ActiveAgents,
+                GetPlayerState,
+                HandleHealOrbCollectedServer);
 
             _expSoulSystem.TickServer(
                 _expSoulMagnetRadius,
@@ -1303,8 +1323,18 @@ public class SurvivalModeManager : MonoBehaviour
         BroadcastExpSoulCollect(soulId, ulong.MaxValue);
     }
 
+    private void GrantPendingUpgradeToClient(ulong clientId)
+    {
+        if (!_pendingUpgradeGrants.TryGetValue(clientId, out int count))
+        {
+            count = 0;
+        }
+        _pendingUpgradeGrants[clientId] = count + 1;
+    }
+
     private void HandlePlayerLevelUpReachedServer(ulong clientId, int newLevel)
     {
+        GrantPendingUpgradeToClient(clientId);
         var nm = NetworkManager.Singleton;
         bool isHostLocal = nm == null || !nm.IsListening || (nm.IsHost && clientId == nm.LocalClientId);
         if (isHostLocal)
@@ -1350,6 +1380,15 @@ public class SurvivalModeManager : MonoBehaviour
 
     private void HandleLevelUpReachedServer(int newLevel)
     {
+        var nm = NetworkManager.Singleton;
+        if (nm != null && nm.IsListening && nm.ConnectedClientsIds != null)
+        {
+            var ids = nm.ConnectedClientsIds;
+            for (int i = 0; i < ids.Count; i++)
+            {
+                GrantPendingUpgradeToClient(ids[i]);
+            }
+        }
         HealAndReviveOnLevelUpServer();
         EnqueueLevelUpChoiceLocally(newLevel);
         BroadcastLevelUp(newLevel);
@@ -1622,6 +1661,9 @@ public class SurvivalModeManager : MonoBehaviour
 
     private void ShowResultLocal(int reachedWave, int bestWave, bool isNewRecord, bool isClear = false)
     {
+        _pendingUpgradeGrants.Clear();
+        _lastShotReportTimeByClient.Clear();
+        _lastOverHeatReportTimeByClient.Clear();
         _pendingLevelUpChoices.Clear();
         _upgradePanelUI?.Hide();
         if (ScoreData._scoreData != null)
@@ -1676,7 +1718,22 @@ public class SurvivalModeManager : MonoBehaviour
         nm.CustomMessagingManager.RegisterNamedMessageHandler(SkillCooldownMsg, OnSkillCooldownReceived);
         nm.CustomMessagingManager.RegisterNamedMessageHandler(ReportShotMsg, OnReportShotReceived);
         nm.CustomMessagingManager.RegisterNamedMessageHandler(ReportOverHeatMsg, OnReportOverHeatReceived);
+        nm.CustomMessagingManager.RegisterNamedMessageHandler(HeatVentCoolDownMsg, OnHeatVentCoolDownReceived);
+        nm.OnClientDisconnectCallback -= HandleClientDisconnectedServer;
+        nm.OnClientDisconnectCallback += HandleClientDisconnectedServer;
         _messagingRegistered = true;
+    }
+
+    private void HandleClientDisconnectedServer(ulong clientId)
+    {
+        if (!IsServerAuthority) return;
+        _pendingUpgradeGrants.Remove(clientId);
+        _lastShotReportTimeByClient.Remove(clientId);
+        _lastOverHeatReportTimeByClient.Remove(clientId);
+        if (_playerStates.Remove(clientId))
+        {
+            _playerStatesDirty = true;
+        }
     }
 
     private void UnregisterNetworkMessages()
@@ -1684,6 +1741,10 @@ public class SurvivalModeManager : MonoBehaviour
         if (!_messagingRegistered) return;
         _messagingRegistered = false;
         var nm = NetworkManager.Singleton;
+        if (nm != null)
+        {
+            nm.OnClientDisconnectCallback -= HandleClientDisconnectedServer;
+        }
         if (nm == null || nm.CustomMessagingManager == null) return;
 
         nm.CustomMessagingManager.UnregisterNamedMessageHandler(SyncStateMsg);
@@ -1706,6 +1767,7 @@ public class SurvivalModeManager : MonoBehaviour
         nm.CustomMessagingManager.UnregisterNamedMessageHandler(SkillCooldownMsg);
         nm.CustomMessagingManager.UnregisterNamedMessageHandler(ReportShotMsg);
         nm.CustomMessagingManager.UnregisterNamedMessageHandler(ReportOverHeatMsg);
+        nm.CustomMessagingManager.UnregisterNamedMessageHandler(HeatVentCoolDownMsg);
     }
 
     private void BroadcastSyncState()
@@ -1732,6 +1794,8 @@ public class SurvivalModeManager : MonoBehaviour
     {
         var nm = NetworkManager.Singleton;
         if (nm != null && nm.IsServer) return;
+        if (senderId != NetworkManager.ServerClientId) return;
+        if (!reader.TryBeginRead(sizeof(int) * 5 + sizeof(float) * 2 + sizeof(bool) * 3)) return;
 
         reader.ReadValueSafe(out int wave);
         reader.ReadValueSafe(out float remaining);
@@ -1782,15 +1846,26 @@ public class SurvivalModeManager : MonoBehaviour
     {
         var nm = NetworkManager.Singleton;
         if (nm != null && nm.IsServer) return;
+        if (senderId != NetworkManager.ServerClientId) return;
+        if (!reader.TryBeginRead(sizeof(int))) return;
 
         reader.ReadValueSafe(out int count);
+        if (count < 0 || count > 64) return;
         for (int i = 0; i < count; i++)
         {
+            if (!reader.TryBeginRead(sizeof(ulong))) break;
             reader.ReadValueSafe(out ulong clientId);
             var state = EnsurePlayerState(clientId);
             int prevHp = state.CurrentHp;
             int prevMax = state.MaxHp;
-            state.ReadFrom(reader);
+            try
+            {
+                state.ReadFrom(reader);
+            }
+            catch (Exception)
+            {
+                break;
+            }
             ApplyAgentStateLocal(clientId, state);
 
             if (state.CurrentHp != prevHp || state.MaxHp != prevMax)
@@ -1815,6 +1890,8 @@ public class SurvivalModeManager : MonoBehaviour
     {
         var nm = NetworkManager.Singleton;
         if (nm != null && nm.IsServer) return;
+        if (senderId != NetworkManager.ServerClientId) return;
+        if (!reader.TryBeginRead(sizeof(ulong))) return;
 
         reader.ReadValueSafe(out ulong clientId);
         var agent = SurvivalPlayerAgent.FindByClientId(clientId);
@@ -1833,7 +1910,9 @@ public class SurvivalModeManager : MonoBehaviour
 
     private void OnReportHitReceived(ulong senderId, FastBufferReader reader)
     {
-        if (!IsServerAuthority) return;
+        if (!IsServerAuthority || !_isGameActive || _hasTriggeredAllDeadEnd) return;
+        if (IsPlayerIncapacitated(senderId)) return;
+        if (!reader.TryBeginRead(sizeof(int))) return;
         reader.ReadValueSafe(out int damageAmount);
         ApplyPlayerDamageServer(senderId, Mathf.Clamp(damageAmount, 1, 500));
     }
@@ -1850,8 +1929,16 @@ public class SurvivalModeManager : MonoBehaviour
 
     private void OnRequestUpgradeReceived(ulong senderId, FastBufferReader reader)
     {
-        if (!IsServerAuthority) return;
+        if (!IsServerAuthority || !_isGameActive || _hasTriggeredAllDeadEnd) return;
+        if (!reader.TryBeginRead(sizeof(int))) return;
         reader.ReadValueSafe(out int upgradeIndex);
+
+        if (!_pendingUpgradeGrants.TryGetValue(senderId, out int pending) || pending <= 0)
+        {
+            Debug.LogWarning($"[SurvivalMode] 保留中の強化権が無いプレイヤー(ClientId={senderId})からの強化要求を拒否しました。");
+            return;
+        }
+        _pendingUpgradeGrants[senderId] = pending - 1;
         ApplyPlayerUpgradeIndexServer(senderId, upgradeIndex);
     }
 
@@ -1879,6 +1966,8 @@ public class SurvivalModeManager : MonoBehaviour
     {
         var nm = NetworkManager.Singleton;
         if (nm != null && nm.IsServer) return;
+        if (senderId != NetworkManager.ServerClientId) return;
+        if (!reader.TryBeginRead(sizeof(int))) return;
 
         reader.ReadValueSafe(out int level);
         EnqueueLevelUpChoiceLocally(level);
@@ -1899,6 +1988,8 @@ public class SurvivalModeManager : MonoBehaviour
     {
         var nm = NetworkManager.Singleton;
         if (nm != null && nm.IsServer) return;
+        if (senderId != NetworkManager.ServerClientId) return;
+        if (!reader.TryBeginRead(sizeof(int) + sizeof(float) * 3)) return;
 
         reader.ReadValueSafe(out int orbId);
         reader.ReadValueSafe(out Vector3 pos);
@@ -1919,6 +2010,8 @@ public class SurvivalModeManager : MonoBehaviour
     {
         var nm = NetworkManager.Singleton;
         if (nm != null && nm.IsServer) return;
+        if (senderId != NetworkManager.ServerClientId) return;
+        if (!reader.TryBeginRead(sizeof(int))) return;
 
         reader.ReadValueSafe(out int orbId);
         _healOrbSystem.RemoveLocalView(orbId);
@@ -2045,13 +2138,15 @@ public class SurvivalModeManager : MonoBehaviour
             while (offset < _pendingSoulCollects.Count)
             {
                 int chunk = Mathf.Min(MaxSoulsPerBatchPacket, _pendingSoulCollects.Count - offset);
-                using var writer = new FastBufferWriter(4 + chunk * 5, Unity.Collections.Allocator.Temp);
+                int cap = 4 + chunk * 13;
+                using var writer = new FastBufferWriter(cap, Unity.Collections.Allocator.Temp, Mathf.Max(cap, 1024));
                 writer.WriteValueSafe((ushort)chunk);
                 for (int i = 0; i < chunk; i++)
                 {
                     var item = _pendingSoulCollects[offset + i];
                     writer.WriteValueSafe(item.SoulId);
-                    writer.WriteValueSafe(EncodeShortClientId(item.CollectorClientId));
+                    ulong encodedCollector = item.CollectorClientId == ulong.MaxValue ? 0UL : (item.CollectorClientId + 1UL);
+                    BytePacker.WriteValueBitPacked(writer, encodedCollector);
                 }
                 SendToNonHostClients(nm, ExpSoulCollectMsg, writer);
                 offset += chunk;
@@ -2086,17 +2181,25 @@ public class SurvivalModeManager : MonoBehaviour
     {
         var nm = NetworkManager.Singleton;
         if (nm != null && nm.IsServer) return;
+        if (senderId != NetworkManager.ServerClientId) return;
         if (!reader.TryBeginRead(sizeof(ushort))) return;
 
         reader.ReadValueSafe(out ushort count);
         ulong lastCollectorForFeedback = ulong.MaxValue;
         for (int i = 0; i < count; i++)
         {
-            // 圧縮形式: int SoulId(4) + byte CollectorShortId(1) = 5B
-            if (!reader.TryBeginRead(5)) break;
+            if (!reader.TryBeginRead(sizeof(int) + 1)) break;
             reader.ReadValueSafe(out int soulId);
-            reader.ReadValueSafe(out byte collectorShortId);
-            ulong collectorClientId = DecodeShortClientId(collectorShortId);
+            ulong encodedCollector;
+            try
+            {
+                ByteUnpacker.ReadValueBitPacked(reader, out encodedCollector);
+            }
+            catch (Exception)
+            {
+                break;
+            }
+            ulong collectorClientId = encodedCollector == 0UL ? ulong.MaxValue : (encodedCollector - 1UL);
             if (collectorClientId != ulong.MaxValue)
             {
                 _expSoulSystem.StartLocalAbsorbAnimation(
@@ -2123,7 +2226,7 @@ public class SurvivalModeManager : MonoBehaviour
         var nm = NetworkManager.Singleton;
         if (nm == null || !nm.IsServer || nm.CustomMessagingManager == null) return;
 
-        using var writer = new FastBufferWriter(256, Unity.Collections.Allocator.Temp);
+        using var writer = new FastBufferWriter(256, Unity.Collections.Allocator.Temp, 2048);
         writer.WriteValueSafe(title ?? string.Empty);
         writer.WriteValueSafe(subTitle ?? string.Empty);
         writer.WriteValueSafe(styleType);
@@ -2134,11 +2237,20 @@ public class SurvivalModeManager : MonoBehaviour
     {
         var nm = NetworkManager.Singleton;
         if (nm != null && nm.IsServer) return;
+        if (senderId != NetworkManager.ServerClientId) return;
 
-        reader.ReadValueSafe(out string title);
-        reader.ReadValueSafe(out string subTitle);
-        reader.ReadValueSafe(out int styleType);
-        _waveHudUI?.ShowCenterBanner(title, subTitle, styleType);
+        try
+        {
+            reader.ReadValueSafe(out string title);
+            reader.ReadValueSafe(out string subTitle);
+            if (!reader.TryBeginRead(sizeof(int))) return;
+            reader.ReadValueSafe(out int styleType);
+            _waveHudUI?.ShowCenterBanner(title, subTitle, styleType);
+        }
+        catch (Exception)
+        {
+            // 不正パケットは無視
+        }
     }
 
     private void BroadcastSwitchBgm(int bgmIndex)
@@ -2155,6 +2267,8 @@ public class SurvivalModeManager : MonoBehaviour
     {
         var nm = NetworkManager.Singleton;
         if (nm != null && nm.IsServer) return;
+        if (senderId != NetworkManager.ServerClientId) return;
+        if (!reader.TryBeginRead(sizeof(int))) return;
 
         reader.ReadValueSafe(out int bgmIndex);
         SwitchBgmLocal(bgmIndex);
@@ -2177,12 +2291,14 @@ public class SurvivalModeManager : MonoBehaviour
     {
         var nm = NetworkManager.Singleton;
         if (nm != null && nm.IsServer) return;
+        if (senderId != NetworkManager.ServerClientId) return;
+        if (!reader.TryBeginRead(sizeof(int) * 2 + sizeof(bool))) return;
 
         reader.ReadValueSafe(out int reachedWave);
         reader.ReadValueSafe(out int bestWave);
         reader.ReadValueSafe(out bool isNewRecord);
         bool isClear = false;
-        if (reader.Position < reader.Length)
+        if (reader.TryBeginRead(sizeof(bool)))
         {
             reader.ReadValueSafe(out isClear);
         }
@@ -2282,6 +2398,7 @@ public class SurvivalModeManager : MonoBehaviour
 
     private void SendBonusUpgradeToPlayerServer(ulong targetClientId, int displayLevel, SurvivalUpgradeRarity minRarity)
     {
+        GrantPendingUpgradeToClient(targetClientId);
         var nm = NetworkManager.Singleton;
         bool isHostLocal = nm == null || !nm.IsListening || (nm.IsHost && targetClientId == nm.LocalClientId);
         if (isHostLocal)
@@ -2301,6 +2418,8 @@ public class SurvivalModeManager : MonoBehaviour
     {
         var nm = NetworkManager.Singleton;
         if (nm != null && nm.IsServer) return;
+        if (senderId != NetworkManager.ServerClientId) return;
+        if (!reader.TryBeginRead(sizeof(int) + sizeof(byte))) return;
 
         reader.ReadValueSafe(out int displayLevel);
         reader.ReadValueSafe(out byte rarityByte);
@@ -2372,10 +2491,18 @@ public class SurvivalModeManager : MonoBehaviour
     {
         var nm = NetworkManager.Singleton;
         if (nm != null && nm.IsServer) return;
+        if (senderId != NetworkManager.ServerClientId) return;
 
-        SurvivalWorldEventSnapshot snapshot = SurvivalWorldEventSnapshot.ReadFrom(reader);
-        _eventDirector.ApplySnapshotLocal(in snapshot, _eventCatalog);
-        OnWorldEventSnapshotUpdated?.Invoke(snapshot);
+        try
+        {
+            SurvivalWorldEventSnapshot snapshot = SurvivalWorldEventSnapshot.ReadFrom(reader);
+            _eventDirector.ApplySnapshotLocal(in snapshot, _eventCatalog);
+            OnWorldEventSnapshotUpdated?.Invoke(snapshot);
+        }
+        catch (Exception)
+        {
+            // 不正パケットは無視
+        }
     }
 
     private readonly HashSet<GameObject> _skillExplosionHitBuffer = new HashSet<GameObject>();
@@ -2415,6 +2542,12 @@ public class SurvivalModeManager : MonoBehaviour
 
         PlaySkillVfxLocal(vfxKind, position, position, safeRadius, attackerClientId, extraParam);
         BroadcastSkillVfx(vfxKind, position, position, safeRadius, attackerClientId, extraParam);
+
+        // HeatVent の OverHeat 冷却はゲームプレイ状態変更のため Reliable で対象クライアントへ確実に通知する
+        if (vfxKind == SkillVfxKind.HeatVent && extraParam > 0f)
+        {
+            SendHeatVentCoolDownServer(attackerClientId, extraParam);
+        }
 
         Collider2D[] hits = Physics2D.OverlapCircleAll(position, safeRadius);
         _skillExplosionHitBuffer.Clear();
@@ -2579,7 +2712,17 @@ public class SurvivalModeManager : MonoBehaviour
 
     private void OnReportShotReceived(ulong senderId, FastBufferReader reader)
     {
-        if (!IsServerAuthority) return;
+        if (!IsServerAuthority || !_isGameActive || _hasTriggeredAllDeadEnd) return;
+        if (IsPlayerIncapacitated(senderId)) return;
+        if (!reader.TryBeginRead(sizeof(float) * 9 + sizeof(bool) * 3)) return;
+
+        float now = Time.unscaledTime;
+        if (_lastShotReportTimeByClient.TryGetValue(senderId, out float lastShot) && now - lastShot < 0.05f)
+        {
+            return;
+        }
+        _lastShotReportTimeByClient[senderId] = now;
+
         reader.ReadValueSafe(out Vector3 origin);
         reader.ReadValueSafe(out Vector2 direction);
         reader.ReadValueSafe(out float chargeRatio01);
@@ -2587,6 +2730,21 @@ public class SurvivalModeManager : MonoBehaviour
         reader.ReadValueSafe(out bool isNoCharge);
         reader.ReadValueSafe(out bool hasHitEnemy);
         reader.ReadValueSafe(out Vector3 firstHitPosition);
+
+        var agent = SurvivalPlayerAgent.FindByClientId(senderId);
+        if (agent != null)
+        {
+            origin = agent.transform.position;
+        }
+        chargeRatio01 = Mathf.Clamp01(chargeRatio01);
+        if (hasHitEnemy)
+        {
+            Vector3 diff = firstHitPosition - origin;
+            if (diff.sqrMagnitude > 25f * 25f)
+            {
+                firstHitPosition = origin + diff.normalized * 25f;
+            }
+        }
 
         NotifyPlayerShotFiredServer(
             senderId,
@@ -2601,10 +2759,67 @@ public class SurvivalModeManager : MonoBehaviour
 
     private void OnReportOverHeatReceived(ulong senderId, FastBufferReader reader)
     {
-        if (!IsServerAuthority) return;
+        if (!IsServerAuthority || !_isGameActive || _hasTriggeredAllDeadEnd) return;
+        if (IsPlayerIncapacitated(senderId)) return;
+        if (!reader.TryBeginRead(sizeof(float) * 3)) return;
+
+        float now = Time.unscaledTime;
+        if (_lastOverHeatReportTimeByClient.TryGetValue(senderId, out float lastOh) && now - lastOh < 1.0f)
+        {
+            return;
+        }
+        _lastOverHeatReportTimeByClient[senderId] = now;
+
         reader.ReadValueSafe(out Vector3 position);
+        var agent = SurvivalPlayerAgent.FindByClientId(senderId);
+        if (agent != null)
+        {
+            position = agent.transform.position;
+        }
+
         var ev = new SurvivalOverHeatEvent(senderId, position);
         _combatEventBus.PublishOverHeatServer(in ev, _upgradeCatalog, BuildUpgradeContextForPlayerServer);
+    }
+
+    private void SendHeatVentCoolDownServer(ulong targetClientId, float ratio)
+    {
+        if (ratio <= 0f) return;
+        var nm = NetworkManager.Singleton;
+        bool isHostLocal = nm == null || !nm.IsListening || (nm.IsHost && targetClientId == nm.LocalClientId);
+        if (isHostLocal)
+        {
+            ApplyHeatVentCoolDownLocal(targetClientId, ratio);
+            return;
+        }
+
+        if (nm.CustomMessagingManager == null) return;
+        using var writer = new FastBufferWriter(16, Unity.Collections.Allocator.Temp);
+        writer.WriteValueSafe(ratio);
+        nm.CustomMessagingManager.SendNamedMessage(HeatVentCoolDownMsg, targetClientId, writer, NetworkDelivery.Reliable);
+    }
+
+    private void OnHeatVentCoolDownReceived(ulong senderId, FastBufferReader reader)
+    {
+        var nm = NetworkManager.Singleton;
+        if (nm != null && nm.IsServer) return;
+        if (senderId != NetworkManager.ServerClientId) return;
+        if (!reader.TryBeginRead(sizeof(float))) return;
+
+        reader.ReadValueSafe(out float ratio);
+        if (nm != null)
+        {
+            ApplyHeatVentCoolDownLocal(nm.LocalClientId, Mathf.Clamp01(ratio));
+        }
+    }
+
+    private static void ApplyHeatVentCoolDownLocal(ulong clientId, float ratio)
+    {
+        var agent = SurvivalPlayerAgent.FindByClientId(clientId);
+        if (agent != null && agent.IsLocalPlayer)
+        {
+            var overHeat = agent.GetComponentInChildren<OverHeat>(true);
+            overHeat?.CoolDownByRatio(ratio);
+        }
     }
 
     private void BroadcastSkillVfx(SkillVfxKind kind, Vector3 posA, Vector3 posB, float radius, ulong subjectClientId, float extraParam)
@@ -2645,8 +2860,8 @@ public class SurvivalModeManager : MonoBehaviour
             return;
         }
 
-        // 圧縮形式: byte Kind(1) + short QAx,QAy,QBx,QBy(8) + byte RadiusQ(1) + byte SubjectShortId(1) + short ExtraQ(2) = 13B/件
-        using var writer = new FastBufferWriter(4 + count * 13, Unity.Collections.Allocator.Temp);
+        int cap = 4 + count * 21;
+        using var writer = new FastBufferWriter(cap, Unity.Collections.Allocator.Temp, Mathf.Max(cap, 512));
         writer.WriteValueSafe((ushort)count);
         for (int i = 0; i < count; i++)
         {
@@ -2657,7 +2872,8 @@ public class SurvivalModeManager : MonoBehaviour
             writer.WriteValueSafe(QuantizeCoord(vfx.PosB.x));
             writer.WriteValueSafe(QuantizeCoord(vfx.PosB.y));
             writer.WriteValueSafe((byte)Mathf.Clamp(Mathf.RoundToInt(vfx.Radius * 10f), 0, byte.MaxValue));
-            writer.WriteValueSafe(EncodeShortClientId(vfx.SubjectClientId));
+            ulong encodedSubject = vfx.SubjectClientId == ulong.MaxValue ? 0UL : (vfx.SubjectClientId + 1UL);
+            BytePacker.WriteValueBitPacked(writer, encodedSubject);
             writer.WriteValueSafe((short)Mathf.Clamp(Mathf.RoundToInt(vfx.ExtraParam * 100f), short.MinValue, short.MaxValue));
         }
         _pendingSkillVfx.Clear();
@@ -2670,23 +2886,35 @@ public class SurvivalModeManager : MonoBehaviour
     {
         var nm = NetworkManager.Singleton;
         if (nm != null && nm.IsServer) return;
+        if (senderId != NetworkManager.ServerClientId) return;
         if (!reader.TryBeginRead(sizeof(ushort))) return;
 
         reader.ReadValueSafe(out ushort count);
         for (int i = 0; i < count; i++)
         {
-            if (!reader.TryBeginRead(13)) break;
+            if (!reader.TryBeginRead(10)) break;
             reader.ReadValueSafe(out byte kindByte);
             reader.ReadValueSafe(out short qAx);
             reader.ReadValueSafe(out short qAy);
             reader.ReadValueSafe(out short qBx);
             reader.ReadValueSafe(out short qBy);
             reader.ReadValueSafe(out byte radiusQ);
-            reader.ReadValueSafe(out byte subjectShortId);
+            if (!reader.TryBeginRead(1)) break;
+            ulong encodedSubject;
+            try
+            {
+                ByteUnpacker.ReadValueBitPacked(reader, out encodedSubject);
+            }
+            catch (Exception)
+            {
+                break;
+            }
+            if (!reader.TryBeginRead(sizeof(short))) break;
             reader.ReadValueSafe(out short extraQ);
             Vector3 posA = new Vector3(qAx * 0.01f, qAy * 0.01f, 0f);
             Vector3 posB = new Vector3(qBx * 0.01f, qBy * 0.01f, 0f);
-            PlaySkillVfxLocal((SkillVfxKind)kindByte, posA, posB, radiusQ * 0.1f, DecodeShortClientId(subjectShortId), extraQ * 0.01f);
+            ulong subjectClientId = encodedSubject == 0UL ? ulong.MaxValue : (encodedSubject - 1UL);
+            PlaySkillVfxLocal((SkillVfxKind)kindByte, posA, posB, radiusQ * 0.1f, subjectClientId, extraQ * 0.01f);
         }
     }
 
@@ -2703,7 +2931,7 @@ public class SurvivalModeManager : MonoBehaviour
         }
 
         if (nm == null || !nm.IsListening || nm.CustomMessagingManager == null) return;
-        using var writer = new FastBufferWriter(128, Unity.Collections.Allocator.Temp);
+        using var writer = new FastBufferWriter(128, Unity.Collections.Allocator.Temp, 512);
         writer.WriteValueSafe(skillId);
         writer.WriteValueSafe(cooldownSeconds);
         nm.CustomMessagingManager.SendNamedMessage(SkillCooldownMsg, clientId, writer, NetworkDelivery.Reliable);
@@ -2713,10 +2941,19 @@ public class SurvivalModeManager : MonoBehaviour
     {
         var nm = NetworkManager.Singleton;
         if (nm != null && nm.IsServer) return;
+        if (senderId != NetworkManager.ServerClientId) return;
 
-        reader.ReadValueSafe(out string skillId);
-        reader.ReadValueSafe(out float cooldownSeconds);
-        GetLocalPlayerState()?.RecordLocalSkillCooldown(skillId, cooldownSeconds);
+        try
+        {
+            reader.ReadValueSafe(out string skillId);
+            if (!reader.TryBeginRead(sizeof(float))) return;
+            reader.ReadValueSafe(out float cooldownSeconds);
+            GetLocalPlayerState()?.RecordLocalSkillCooldown(skillId, cooldownSeconds);
+        }
+        catch (Exception)
+        {
+            // 不正パケットは無視
+        }
     }
 
     private void PlaySkillVfxLocal(SkillVfxKind kind, Vector3 posA, Vector3 posB, float radius, ulong subjectClientId, float extraParam)
@@ -2765,31 +3002,30 @@ public class SurvivalModeManager : MonoBehaviour
             case SkillVfxKind.HeatVent:
                 SurvivalExplosionRingVfx.Spawn(posA, radius, new Color(1.0f, 0.30f, 0.16f, 0.95f));
                 PlayBombEffectAndSeLocal(posA, 0.72f);
-                if (extraParam > 0f)
-                {
-                    var agent = SurvivalPlayerAgent.FindByClientId(subjectClientId);
-                    if (agent != null && agent.IsLocalPlayer)
-                    {
-                        var overHeat = agent.GetComponentInChildren<OverHeat>(true);
-                        overHeat?.CoolDownByRatio(extraParam);
-                    }
-                }
                 break;
         }
     }
 
     private static void PlayBombEffectAndSeLocal(Vector3 position, float seVolumeScale)
     {
-        GameObject effectObj = GameObject.FindWithTag("EffectManager");
-        if (effectObj != null && effectObj.TryGetComponent<PlayTheBombEffect>(out var bombEffect))
+        if (s_cachedBombEffect == null)
         {
-            bombEffect.BombEffect(position);
+            GameObject effectObj = GameObject.FindWithTag("EffectManager");
+            if (effectObj != null) effectObj.TryGetComponent(out s_cachedBombEffect);
+        }
+        if (s_cachedBombEffect != null)
+        {
+            s_cachedBombEffect.BombEffect(position);
         }
 
-        GameObject seObj = GameObject.FindWithTag("SEManager");
-        if (seObj != null && seObj.TryGetComponent<SEManager>(out var seManager))
+        if (s_cachedSeManager == null)
         {
-            seManager.PlayBombSound(seVolumeScale);
+            GameObject seObj = GameObject.FindWithTag("SEManager");
+            if (seObj != null) seObj.TryGetComponent(out s_cachedSeManager);
+        }
+        if (s_cachedSeManager != null)
+        {
+            s_cachedSeManager.PlayBombSound(seVolumeScale);
         }
     }
     #endregion

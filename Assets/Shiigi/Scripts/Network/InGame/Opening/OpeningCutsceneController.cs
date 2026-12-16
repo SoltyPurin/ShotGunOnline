@@ -132,10 +132,12 @@ public class OpeningCutsceneController
         mainDirector.time = 0;
         mainDirector.Play();
         float duration = (float)mainDirector.duration;
+        float elapsed = 0f;
 
-        while (mainDirector != null && mainDirector.state == PlayState.Playing && mainDirector.time < duration)
+        while (mainDirector != null && mainDirector.state == PlayState.Playing && mainDirector.time < duration && elapsed < duration + 0.5f)
         {
             TickPlayers((float)mainDirector.time);
+            elapsed += Time.deltaTime;
             yield return null;
         }
 

@@ -93,7 +93,8 @@ public class NetworkPlayerSpawner
 
         _players.RemoveAll(static p => p == null || !p.IsSpawned);
 
-        var clients = networkManager.ConnectedClientsList;
+        var clients = new List<NetworkClient>(networkManager.ConnectedClientsList);
+        clients.Sort(static (a, b) => a.ClientId.CompareTo(b.ClientId));
         int index = 0;
 
         for (int i = 0; i < clients.Count; i++)

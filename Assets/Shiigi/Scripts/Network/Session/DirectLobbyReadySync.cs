@@ -487,7 +487,7 @@ public class DirectLobbyReadySync : MonoBehaviour
                 MsgReadySnapshotS2C,
                 clientId,
                 writer,
-                NetworkDelivery.ReliableSequenced);
+                NetworkDelivery.ReliableFragmentedSequenced);
         }
     }
 
@@ -509,7 +509,7 @@ public class DirectLobbyReadySync : MonoBehaviour
                 MsgReadySnapshotS2C,
                 clientId,
                 writer,
-                NetworkDelivery.ReliableSequenced);
+                NetworkDelivery.ReliableFragmentedSequenced);
         }
     }
 

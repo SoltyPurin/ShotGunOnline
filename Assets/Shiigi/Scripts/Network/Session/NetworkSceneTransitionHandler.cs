@@ -177,10 +177,12 @@ public class NetworkSceneTransitionHandler : IDisposable
                 bool canceled = await UniTask.Yield(PlayerLoopTiming.Update, ct).SuppressCancellationThrow();
                 if (canceled)
                 {
-                    _isTransitioning = false;
+                    // キャンセル時は新しい遷移の _isTransitioning を上書きしない
                     return;
                 }
             }
+
+            if (ct.IsCancellationRequested) return;
 
             if (networkManager != null && networkManager.IsServer && networkManager.SceneManager != null)
             {
@@ -201,7 +203,10 @@ public class NetworkSceneTransitionHandler : IDisposable
         catch (Exception ex)
         {
             Debug.LogError($"[MSM] シーン遷移処理中に例外が発生しました: {ex.Message}");
-            _isTransitioning = false;
+            if (!ct.IsCancellationRequested)
+            {
+                _isTransitioning = false;
+            }
         }
     }
 
@@ -218,15 +223,22 @@ public class NetworkSceneTransitionHandler : IDisposable
 
         if (reader.Length > 0)
         {
-            reader.ReadValueSafe(out FixedString64Bytes fixedModeId);
-            string receivedModeId = fixedModeId.ToString();
-            if (!string.IsNullOrWhiteSpace(receivedModeId))
+            try
             {
-                var mode = GameModeRuntimeContext.SetActiveMode(receivedModeId);
-                if (mode != null)
+                reader.ReadValueSafe(out FixedString64Bytes fixedModeId);
+                string receivedModeId = fixedModeId.ToString();
+                if (!string.IsNullOrWhiteSpace(receivedModeId))
                 {
-                    _activeTargetSceneName = mode.SceneName;
+                    var mode = GameModeRuntimeContext.SetActiveMode(receivedModeId);
+                    if (mode != null)
+                    {
+                        _activeTargetSceneName = mode.SceneName;
+                    }
                 }
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[MSM] ゲーム開始通知のモードID読み取りに失敗しました: {ex.Message}");
             }
         }
 

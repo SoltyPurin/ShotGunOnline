@@ -1004,6 +1004,7 @@ public class LobbyUIManager : MonoBehaviour
         if (!CanStartLobbyOperation()) return;
 
         _isBusyOperation = true;
+        SyncMovementInputBlock();
         try
         {
             await operation();
@@ -1015,6 +1016,10 @@ public class LobbyUIManager : MonoBehaviour
         finally
         {
             _isBusyOperation = false;
+            if (this != null)
+            {
+                SyncMovementInputBlock();
+            }
         }
     }
 
