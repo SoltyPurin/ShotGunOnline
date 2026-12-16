@@ -46,30 +46,26 @@ public class KanatubanManager : NetworkBehaviour
 
     public void InitializeObjects()
     {
+        // 感圧板を取得
         _pressurePlateList.UnionWith(FindObjectsByType<DetectOnPlayer>());
-        foreach (DetectOnPlayer detectOnPlayer in _pressurePlateList)
-        {
-            if (detectOnPlayer.SyncNumber != _manageNumber)
-            {
-                _pressurePlateList.Remove(detectOnPlayer);
-            }
-        }
-        //_clearFunctionObject.AddRange(GetComponentsInChildren<ClearFunctionBaseClass>());
-        _clearFunctionObject.UnionWith(FindObjectsByType<ClearFunctionBaseClass>());
-        foreach (ClearFunctionBaseClass clearObj in _clearFunctionObject)
-        {
-            if (clearObj.SyncNumber != _manageNumber)
-            {
-                _clearFunctionObject.Remove(clearObj);
-            }
-        }
 
-        foreach (DetectOnPlayer doPlayer in _pressurePlateList)
+        // 管理番号が違うもの、nullのものを削除
+        _pressurePlateList.RemoveWhere(
+            plate => plate == null || plate.SyncNumber != _manageNumber
+        );
+
+        // クリアオブジェクトを取得
+        _clearFunctionObject.UnionWith(FindObjectsByType<ClearFunctionBaseClass>());
+
+        // 管理番号が違うもの、nullのものを削除
+        _clearFunctionObject.RemoveWhere(
+            obj => obj == null || obj.SyncNumber != _manageNumber
+        );
+
+        // イベント登録
+        foreach (DetectOnPlayer plate in _pressurePlateList)
         {
-            if (doPlayer != null)
-            {
-                doPlayer.OnPlayerOnPlate += CheckAllChildState;
-            }
+            plate.OnPlayerOnPlate += CheckAllChildState;
         }
 
 
