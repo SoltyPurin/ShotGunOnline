@@ -43,6 +43,7 @@ public class LobbyDiscoverUI : LobbyViewBase
 
     private readonly List<RoomCardUI> _spawnedCards = new();
     private readonly List<RoomCardUI> _activeCardsBuffer = new();
+    private readonly List<Button> _headerButtonsBuffer = new();
     private readonly List<(Button Button, Vector2 Pos)> _cardRectBuffer = new();
     private readonly List<List<Button>> _gridRowsBuffer = new();
     private readonly List<List<Button>> _gridRowPool = new();
@@ -213,6 +214,8 @@ public class LobbyDiscoverUI : LobbyViewBase
 
         if (_createRoomButton != null && _createRoomButton.gameObject.activeInHierarchy && _createRoomButton.interactable) return _createRoomButton.gameObject;
         if (_refreshButton != null && _refreshButton.gameObject.activeInHierarchy && _refreshButton.interactable) return _refreshButton.gameObject;
+        if (_directConnectButton != null && _directConnectButton.gameObject.activeInHierarchy && _directConnectButton.interactable) return _directConnectButton.gameObject;
+        if (_backButton != null && _backButton.gameObject.activeInHierarchy && _backButton.interactable) return _backButton.gameObject;
         return null;
     }
 
@@ -235,6 +238,7 @@ public class LobbyDiscoverUI : LobbyViewBase
         if (_refreshButton != null && target.IsChildOf(_refreshButton.transform)) return true;
         if (_createRoomButton != null && target.IsChildOf(_createRoomButton.transform)) return true;
         if (_directConnectButton != null && target.IsChildOf(_directConnectButton.transform)) return true;
+        if (_backButton != null && target.IsChildOf(_backButton.transform)) return true;
         return false;
     }
 
@@ -251,8 +255,10 @@ public class LobbyDiscoverUI : LobbyViewBase
         }
 
         List<List<Button>> rows = BuildCardButtonGrid(_activeCardsBuffer);
-        Button primaryTopLeft = _refreshButton != null ? _refreshButton : _createRoomButton;
-        Button primaryTopRight = _createRoomButton != null ? _createRoomButton : _refreshButton;
+        CollectNavigableHeaderButtons(_headerButtonsBuffer);
+
+        Button headerLeftmost = _headerButtonsBuffer.Count > 0 ? _headerButtonsBuffer[0] : null;
+        Button headerRightmost = _headerButtonsBuffer.Count > 0 ? _headerButtonsBuffer[_headerButtonsBuffer.Count - 1] : null;
 
         for (int r = 0; r < rows.Count; r++)
         {
@@ -268,9 +274,7 @@ public class LobbyDiscoverUI : LobbyViewBase
                 }
                 else
                 {
-                    nav.selectOnUp = (c == 0 && row.Count > 1 && _refreshButton != null)
-                        ? _refreshButton
-                        : primaryTopRight;
+                    nav.selectOnUp = ResolveHeaderButtonForColumn(c, row.Count);
                 }
 
                 if (r < rows.Count - 1)
@@ -280,53 +284,111 @@ public class LobbyDiscoverUI : LobbyViewBase
                 }
                 else
                 {
-                    nav.selectOnDown = (c == 0 && row.Count > 1 && _refreshButton != null)
-                        ? _refreshButton
-                        : primaryTopRight;
+                    nav.selectOnDown = ResolveHeaderButtonForColumn(c, row.Count);
                 }
 
-                nav.selectOnLeft = c > 0 ? row[c - 1] : primaryTopLeft;
-                nav.selectOnRight = c < row.Count - 1 ? row[c + 1] : primaryTopRight;
+                nav.selectOnLeft = c > 0 ? row[c - 1] : headerLeftmost;
+                nav.selectOnRight = c < row.Count - 1 ? row[c + 1] : headerRightmost;
                 row[c].navigation = nav;
             }
         }
 
-        if (_refreshButton != null)
+        int headerCount = _headerButtonsBuffer.Count;
+        for (int i = 0; i < headerCount; i++)
         {
-            _refreshButton.navigation = new Navigation
+            Button btn = _headerButtonsBuffer[i];
+            Button leftNeighbor = headerCount > 1 ? _headerButtonsBuffer[(i - 1 + headerCount) % headerCount] : null;
+            Button rightNeighbor = headerCount > 1 ? _headerButtonsBuffer[(i + 1) % headerCount] : null;
+
+            Button upTarget;
+            Button downTarget;
+            if (rows.Count > 0)
+            {
+                float ratio = headerCount > 1 ? (float)i / (headerCount - 1) : 0f;
+                var firstRow = rows[0];
+                var lastRow = rows[rows.Count - 1];
+                int downIdx = firstRow.Count > 1 ? Mathf.RoundToInt(ratio * (firstRow.Count - 1)) : 0;
+                int upIdx = lastRow.Count > 1 ? Mathf.RoundToInt(ratio * (lastRow.Count - 1)) : 0;
+                downTarget = firstRow[downIdx];
+                upTarget = lastRow[upIdx];
+            }
+            else
+            {
+                upTarget = leftNeighbor;
+                downTarget = rightNeighbor;
+            }
+
+            btn.navigation = new Navigation
             {
                 mode = Navigation.Mode.Explicit,
-                selectOnUp = rows.Count > 0 ? rows[rows.Count - 1][0] : _createRoomButton,
-                selectOnDown = rows.Count > 0 ? rows[0][0] : _createRoomButton,
-                selectOnLeft = _createRoomButton,
-                selectOnRight = _createRoomButton
+                selectOnUp = upTarget,
+                selectOnDown = downTarget,
+                selectOnLeft = leftNeighbor,
+                selectOnRight = rightNeighbor
             };
+        }
+    }
+
+    private void CollectNavigableHeaderButtons(List<Button> results)
+    {
+        results.Clear();
+        TryAddHeaderButton(results, _directConnectButton);
+        TryAddHeaderButton(results, _refreshButton);
+        TryAddHeaderButton(results, _createRoomButton);
+        TryAddHeaderButton(results, _backButton);
+
+        // 画面上の左→右順（X座標昇順）で並べる
+        results.Sort(static (a, b) => GetButtonScreenCenterX(a).CompareTo(GetButtonScreenCenterX(b)));
+    }
+
+    private void TryAddHeaderButton(List<Button> results, Button button)
+    {
+        if (button == null || !IsActiveRelativeToView(button.transform)) return;
+        results.Add(button);
+    }
+
+    private bool IsActiveRelativeToView(Transform target)
+    {
+        if (target == null) return false;
+
+        Transform current = target;
+        while (current != null)
+        {
+            if (current == transform || (_roomMenuRoot != null && current == _roomMenuRoot.transform))
+            {
+                return true;
+            }
+            if (!current.gameObject.activeSelf) return false;
+            current = current.parent;
+        }
+        return target.gameObject.activeInHierarchy;
+    }
+
+    private static float GetButtonScreenCenterX(Button button)
+    {
+        if (button != null && button.transform is RectTransform rect)
+        {
+            return rect.TransformPoint(rect.rect.center).x;
+        }
+        return button != null ? button.transform.position.x : 0f;
+    }
+
+    private Button ResolveHeaderButtonForColumn(int columnIndex, int columnCount)
+    {
+        int headerCount = _headerButtonsBuffer.Count;
+        if (headerCount == 0) return null;
+        if (columnCount <= 1)
+        {
+            if (_createRoomButton != null && _headerButtonsBuffer.Contains(_createRoomButton))
+            {
+                return _createRoomButton;
+            }
+            return _headerButtonsBuffer[0];
         }
 
-        if (_createRoomButton != null)
-        {
-            _createRoomButton.navigation = new Navigation
-            {
-                mode = Navigation.Mode.Explicit,
-                selectOnUp = rows.Count > 0 ? rows[rows.Count - 1][Mathf.Min(1, rows[rows.Count - 1].Count - 1)] : _refreshButton,
-                selectOnDown = rows.Count > 0 ? rows[0][Mathf.Min(1, rows[0].Count - 1)] : _refreshButton,
-                selectOnLeft = _refreshButton,
-                selectOnRight = _directConnectButton != null ? _directConnectButton : _refreshButton
-            };
-        }
-
-        if (_directConnectButton != null)
-        {
-            Button fallbackNeighbor = _createRoomButton != null ? _createRoomButton : _refreshButton;
-            _directConnectButton.navigation = new Navigation
-            {
-                mode = Navigation.Mode.Explicit,
-                selectOnUp = rows.Count > 0 ? rows[rows.Count - 1][rows[rows.Count - 1].Count - 1] : fallbackNeighbor,
-                selectOnDown = rows.Count > 0 ? rows[0][rows[0].Count - 1] : fallbackNeighbor,
-                selectOnLeft = fallbackNeighbor,
-                selectOnRight = _refreshButton != null ? _refreshButton : fallbackNeighbor
-            };
-        }
+        float ratio = (float)columnIndex / (columnCount - 1);
+        int headerIdx = Mathf.RoundToInt(ratio * (headerCount - 1));
+        return _headerButtonsBuffer[Mathf.Clamp(headerIdx, 0, headerCount - 1)];
     }
 
     private List<Button> RentGridRow()
