@@ -221,7 +221,7 @@ public class EnemyMove : Unity.Netcode.NetworkBehaviour
 
     // クライアント側でローカル先行でノックバック中と判定されているか
     private bool _isClientKnockbackPending = false;
-    private float _clientKnockbackTimer = 0f;
+    private float _clientKnockbackUntil = 0f;
     private const float CLIENT_KNOCKBACK_TIMEOUT = 0.5f;
     private const float CLIENT_PREDICTION_MAX_DURATION = 0.15f;
 
@@ -275,7 +275,7 @@ public class EnemyMove : Unity.Netcode.NetworkBehaviour
         if (HasServerAuthority) return;
         if (EnemyState == EnemyState.fall) return;
         _isClientKnockbackPending = true;
-        _clientKnockbackTimer = CLIENT_KNOCKBACK_TIMEOUT;
+        _clientKnockbackUntil = Time.time + CLIENT_KNOCKBACK_TIMEOUT;
         if (_rigidBody != null)
         {
             _rigidBody.linearVelocity = Vector2.zero;
@@ -284,14 +284,15 @@ public class EnemyMove : Unity.Netcode.NetworkBehaviour
 
     /// <summary>
     /// クライアント側で先行ヒット予測中（ノックバック/死亡のサーバー応答待ち）かどうか。
+    /// ClientSimulate が実行されない敵（ボス等）でも自動的にタイムアウト失効する。
     /// </summary>
-    public bool IsClientKnockbackPending => _isClientKnockbackPending;
+    public bool IsClientKnockbackPending => _isClientKnockbackPending && Time.time < _clientKnockbackUntil;
 
     /// <summary>
     /// ノックバック中・落下中・先行ヒット予測中など、プレイヤーへ接触ダメージを与えてはいけない状態か。
     /// </summary>
-    public bool IsSuppressingPlayerContactDamage =>
-        _isClientKnockbackPending ||
+    public virtual bool IsSuppressingPlayerContactDamage =>
+        IsClientKnockbackPending ||
         EnemyState == EnemyState.knockback ||
         EnemyState == EnemyState.fall;
 
@@ -474,16 +475,15 @@ public class EnemyMove : Unity.Netcode.NetworkBehaviour
         // クライアント側の先行ノックバックタイマー更新
         if (_isClientKnockbackPending)
         {
-            _clientKnockbackTimer -= Time.fixedDeltaTime;
             // サーバーから正式にknockbackステートが届いたか、タイムアウトしたら先行フラグを解除
-            if (currentState == EnemyState.knockback || _clientKnockbackTimer <= 0f)
+            if (currentState == EnemyState.knockback || Time.time >= _clientKnockbackUntil)
             {
                 _isClientKnockbackPending = false;
                 _hasKnockbackPrediction = false;
             }
         }
 
-        bool isKnockback = currentState == EnemyState.knockback || _isClientKnockbackPending;
+        bool isKnockback = currentState == EnemyState.knockback || IsClientKnockbackPending;
         bool serverControlled = currentState != EnemyState.move || _isFloating || isKnockback;
 
         if (serverControlled)

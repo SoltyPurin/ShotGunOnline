@@ -1,3 +1,4 @@
+using Unity.Netcode;
 using UnityEngine;
 
 /// <summary>
@@ -90,6 +91,15 @@ public class BossStateManagement : EnemyMove
     {
         get { return _currentState; }
     }
+
+    /// <summary>
+    /// ボスはノックバック中・クライアント先行ヒット予測中でも本体接触や攻撃判定（パンチ・ジャンプ着地）を無効化しない。
+    /// 落下中または死亡中のみ接触ダメージを抑制する。
+    /// </summary>
+    public override bool IsSuppressingPlayerContactDamage =>
+        EnemyState == EnemyState.fall ||
+        _currentState == BossState.Drop ||
+        _currentState == BossState.Death;
 
     #endregion
 
@@ -356,5 +366,29 @@ public class BossStateManagement : EnemyMove
     public void EnhanceInterval(float interval)
     {
         _actionCoolTime -= interval;
+    }
+
+    [ClientRpc]
+    public void NotifyMachPunchStartedClientRpc()
+    {
+        if (IsServer) return;
+        if (_machPunch == null) _machPunch = GetComponent<BossMachPunch>();
+        if (_machPunch != null) _machPunch.ActivatePunchAreaAndVfxLocal();
+    }
+
+    [ClientRpc]
+    public void NotifyMachPunchEndTargetingClientRpc()
+    {
+        if (IsServer) return;
+        if (_machPunch == null) _machPunch = GetComponent<BossMachPunch>();
+        if (_machPunch != null) _machPunch.ActivateKaisinLocal();
+    }
+
+    [ClientRpc]
+    public void NotifyMachPunchResetClientRpc()
+    {
+        if (IsServer) return;
+        if (_machPunch == null) _machPunch = GetComponent<BossMachPunch>();
+        if (_machPunch != null) _machPunch.ResetPunchStateLocal();
     }
 }
