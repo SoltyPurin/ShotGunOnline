@@ -32,6 +32,7 @@ public class MultiplayerSessionManager : MonoBehaviour, ILobbySessionService, ID
     private string _directEndpointLabel = string.Empty;
 
     public ISession CurrentSession => _sessionService?.CurrentSession;
+    public bool IsConnecting => _sessionService != null && _sessionService.IsConnecting;
     public bool IsInitialized => _servicesInitializer != null && _servicesInitializer.IsInitialized;
     public bool IsInitialNetworkReady =>
         NetworkManager.Singleton != null &&
@@ -246,24 +247,24 @@ public class MultiplayerSessionManager : MonoBehaviour, ILobbySessionService, ID
             return _disconnectTask.Value;
         }
 
-        var hasActiveSession = CurrentSession != null;
+        var hasActiveOrConnectingSession = CurrentSession != null || (_sessionService != null && _sessionService.IsConnecting);
         var hasNetworkManager = NetworkManager.Singleton != null;
-        if (!hasActiveSession && !hasNetworkManager) return UniTask.CompletedTask;
+        if (!hasActiveOrConnectingSession && !hasNetworkManager) return UniTask.CompletedTask;
 
         _isDisconnecting = true;
-        var task = DisconnectAndCleanupCoreAsync(hasActiveSession).Preserve();
+        var task = DisconnectAndCleanupCoreAsync(hasActiveOrConnectingSession).Preserve();
         _disconnectTask = task;
         return task;
     }
 
-    private async UniTask DisconnectAndCleanupCoreAsync(bool hasActiveSession)
+    private async UniTask DisconnectAndCleanupCoreAsync(bool hasActiveOrConnectingSession)
     {
         try
         {
             EnsureSubsystemsInitialized();
             UnsubscribeNetworkEvents();
 
-            if (hasActiveSession)
+            if (hasActiveOrConnectingSession || (_sessionService != null && _sessionService.IsConnecting))
             {
                 Debug.Log("[MSM]: ルームセッションから退出します。");
                 await _sessionService.LeaveRoomSessionAsync();
@@ -272,11 +273,19 @@ public class MultiplayerSessionManager : MonoBehaviour, ILobbySessionService, ID
             // タイトル画面等では不要になったNetworkManagerを破棄し、次回ロビー入室時に新規生成されるようにする
             if (NetworkManager.Singleton != null)
             {
-                if (NetworkManager.Singleton.IsListening || NetworkManager.Singleton.IsServer || NetworkManager.Singleton.IsClient)
+                if (NetworkManager.Singleton.IsListening || NetworkManager.Singleton.IsServer || NetworkManager.Singleton.IsClient || NetworkManager.Singleton.ShutdownInProgress)
                 {
                     Debug.Log("[MSM]: NetworkManager(Relay)をシャットダウンします。");
-                    NetworkManager.Singleton.Shutdown();
+                    if (!NetworkManager.Singleton.ShutdownInProgress)
+                    {
+                        NetworkManager.Singleton.Shutdown();
+                    }
                     // NGOの内部シャットダウン完了を待ってから破棄する
+                    float deadline = Time.realtimeSinceStartup + 1.5f;
+                    while (NetworkManager.Singleton != null && NetworkManager.Singleton.ShutdownInProgress && Time.realtimeSinceStartup < deadline)
+                    {
+                        await UniTask.Yield(PlayerLoopTiming.Update);
+                    }
                     await UniTask.Yield(PlayerLoopTiming.Update);
                 }
 

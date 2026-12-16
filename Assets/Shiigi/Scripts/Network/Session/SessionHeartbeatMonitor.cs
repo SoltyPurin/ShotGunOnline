@@ -140,7 +140,7 @@ public class SessionHeartbeatMonitor
         networkManager.CustomMessagingManager.SendNamedMessageToAll(
             ServerHeartbeatMessageName,
             writer,
-            NetworkDelivery.Unreliable);
+            NetworkDelivery.ReliableSequenced);
     }
 
     private void SendHeartbeat(ISession currentSession, CustomMessagingManager messagingManager)
@@ -153,7 +153,7 @@ public class SessionHeartbeatMonitor
             HeartbeatMessageName,
             NetworkManager.ServerClientId,
             writer,
-            NetworkDelivery.Unreliable);
+            NetworkDelivery.ReliableSequenced);
     }
 
     private void OnHeartbeatReceived(ulong senderClientId, FastBufferReader reader)
@@ -284,7 +284,7 @@ public class SessionHeartbeatMonitor
         try
         {
             Debug.Log($"[MSM] プレイヤータイムアウト: {playerId}");
-            await hostSession.RemovePlayerAsync(playerId);
+            await hostSession.RemovePlayerAsync(playerId).AsUniTask().Timeout(TimeSpan.FromSeconds(5));
 
             if (!ReferenceEquals(_sessionProvider(), currentSession)) return;
 
@@ -306,9 +306,12 @@ public class SessionHeartbeatMonitor
             if (ReferenceEquals(_sessionProvider(), currentSession))
             {
                 _lastHeartbeatByPlayerId[playerId] = Time.unscaledTime;
-                _playersBeingRemoved.Remove(playerId);
             }
             Debug.LogError($"[MSM] タイムアウトしたプレイヤーの削除に失敗: {ex.Message}");
+        }
+        finally
+        {
+            _playersBeingRemoved.Remove(playerId);
         }
     }
 }

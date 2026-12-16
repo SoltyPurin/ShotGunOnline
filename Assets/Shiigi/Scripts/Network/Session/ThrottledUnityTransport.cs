@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using Unity.Netcode;
 using Unity.Netcode.Transports.UTP;
@@ -13,7 +14,7 @@ using UnityEngine;
 /// </summary>
 public class ThrottledUnityTransport : UnityTransport
 {
-    // WSS (TCP) 専用の帯域・メッセージ数リミット（時間ベースで FPS 非依存）
+    // WSS (TCP) 専用のクライアント別帯域・メッセージ数リミット（時間ベースで FPS 非依存）
     private const float WssReliableBytesPerSecond = 24f * 1024f;
     private const float WssReliableBurstBytes = 8f * 1024f;
     private const float WssReliableMsgsPerSecond = 160f;
@@ -24,23 +25,33 @@ public class ThrottledUnityTransport : UnityTransport
     private const float WssUnreliableMsgsPerSecond = 120f;
     private const float WssUnreliableBurstMsgs = 16f;
 
+    private const int MaxReliableQueueCountPerClient = 512;
+    private const int MaxReliableQueueBytesPerClient = 256 * 1024;
+
     private struct QueuedReliablePacket
     {
-        public ulong ClientId;
         public byte[] Data;
         public int Length;
         public NetworkDelivery Delivery;
     }
 
-    private readonly Queue<QueuedReliablePacket> _reliableQueue = new Queue<QueuedReliablePacket>(64);
-    private int _reliableQueueBytes = 0;
+    private sealed class ClientThrottleBucket
+    {
+        public readonly Queue<QueuedReliablePacket> ReliableQueue = new Queue<QueuedReliablePacket>(32);
+        public int ReliableQueueBytes;
+        public float RelByteTokens = WssReliableBurstBytes;
+        public float RelMsgTokens = WssReliableBurstMsgs;
+        public float UnrelByteTokens = WssUnreliableBurstBytes;
+        public float UnrelMsgTokens = WssUnreliableBurstMsgs;
+    }
 
-    // トークンバケット残量
-    private float _relByteTokens = WssReliableBurstBytes;
-    private float _relMsgTokens = WssReliableBurstMsgs;
-    private float _unrelByteTokens = WssUnreliableBurstBytes;
-    private float _unrelMsgTokens = WssUnreliableBurstMsgs;
+    private readonly Dictionary<ulong, ClientThrottleBucket> _clientBuckets = new Dictionary<ulong, ClientThrottleBucket>(8);
+    private readonly List<ulong> _clientIdScratch = new List<ulong>(8);
+    private int _totalReliableQueueCount;
+    private int _totalReliableQueueBytes;
     private float _lastTokenUpdateTime = 0f;
+    private bool _isTransportActive;
+    private NetworkManager _boundNetworkManager;
 
     // 1秒ごとの送信メトリクス（診断ログ用）
     private float _metricsWindowStart = 0f;
@@ -57,8 +68,8 @@ public class ThrottledUnityTransport : UnityTransport
     public int LastSecondUnreliableBytes { get; private set; }
     public int LastSecondDroppedUnreliable { get; private set; }
     public int LastSecondMaxPayloadBytes { get; private set; }
-    public int PendingReliableQueueCount => _reliableQueue.Count;
-    public int PendingReliableQueueBytes => _reliableQueueBytes;
+    public int PendingReliableQueueCount => _totalReliableQueueCount;
+    public int PendingReliableQueueBytes => _totalReliableQueueBytes;
 
     /// <summary>
     /// 既存の UnityTransport から基本設定をコピーする（実行時の安全な差し替え用）。
@@ -79,24 +90,98 @@ public class ThrottledUnityTransport : UnityTransport
 
     public override void Initialize(NetworkManager networkManager = null)
     {
+        _boundNetworkManager = networkManager;
+        _isTransportActive = false;
         ResetThrottleState();
         base.Initialize(networkManager);
     }
 
+    public override bool StartClient()
+    {
+        bool started = base.StartClient();
+        _isTransportActive = started;
+        return started;
+    }
+
+    public override bool StartServer()
+    {
+        bool started = base.StartServer();
+        _isTransportActive = started;
+        return started;
+    }
+
+    public override void DisconnectRemoteClient(ulong clientId)
+    {
+        ClearClientBucket(clientId);
+        base.DisconnectRemoteClient(clientId);
+    }
+
     public override void Shutdown()
     {
+        _isTransportActive = false;
         ResetThrottleState();
         base.Shutdown();
     }
 
+    private void OnDestroy()
+    {
+        _isTransportActive = false;
+        ReturnAllQueuedBuffers();
+    }
+
+    private void ReturnAllQueuedBuffers()
+    {
+        foreach (var kvp in _clientBuckets)
+        {
+            var queue = kvp.Value.ReliableQueue;
+            while (queue.Count > 0)
+            {
+                var pkt = queue.Dequeue();
+                if (pkt.Data != null)
+                {
+                    ArrayPool<byte>.Shared.Return(pkt.Data);
+                }
+            }
+            kvp.Value.ReliableQueueBytes = 0;
+        }
+        _clientBuckets.Clear();
+        _totalReliableQueueCount = 0;
+        _totalReliableQueueBytes = 0;
+    }
+
+    private void ClearClientBucket(ulong clientId)
+    {
+        if (!_clientBuckets.TryGetValue(clientId, out var bucket)) return;
+
+        int removedCount = bucket.ReliableQueue.Count;
+        int removedBytes = bucket.ReliableQueueBytes;
+        while (bucket.ReliableQueue.Count > 0)
+        {
+            var pkt = bucket.ReliableQueue.Dequeue();
+            if (pkt.Data != null)
+            {
+                ArrayPool<byte>.Shared.Return(pkt.Data);
+            }
+        }
+        bucket.ReliableQueueBytes = 0;
+        _totalReliableQueueCount = Mathf.Max(0, _totalReliableQueueCount - removedCount);
+        _totalReliableQueueBytes = Mathf.Max(0, _totalReliableQueueBytes - removedBytes);
+        _clientBuckets.Remove(clientId);
+    }
+
+    private ClientThrottleBucket GetOrCreateBucket(ulong clientId)
+    {
+        if (!_clientBuckets.TryGetValue(clientId, out var bucket))
+        {
+            bucket = new ClientThrottleBucket();
+            _clientBuckets[clientId] = bucket;
+        }
+        return bucket;
+    }
+
     private void ResetThrottleState()
     {
-        _reliableQueue.Clear();
-        _reliableQueueBytes = 0;
-        _relByteTokens = WssReliableBurstBytes;
-        _relMsgTokens = WssReliableBurstMsgs;
-        _unrelByteTokens = WssUnreliableBurstBytes;
-        _unrelMsgTokens = WssUnreliableBurstMsgs;
+        ReturnAllQueuedBuffers();
         _lastTokenUpdateTime = Time.unscaledTime;
         _metricsWindowStart = Time.unscaledTime;
         _curTxBytes = 0;
@@ -112,10 +197,18 @@ public class ThrottledUnityTransport : UnityTransport
         float now = Time.unscaledTime;
         UpdateMetricsWindow(now);
 
-        if (!UseWebSockets) return;
+        if (!_isTransportActive || !UseWebSockets) return;
+
+        var nm = _boundNetworkManager != null ? _boundNetworkManager : NetworkManager.Singleton;
+        if (nm != null && !nm.IsListening)
+        {
+            _isTransportActive = false;
+            ReturnAllQueuedBuffers();
+            return;
+        }
 
         RefillTokens(now);
-        FlushReliableQueue();
+        FlushReliableQueue(nm);
     }
 
     public override void Send(ulong clientId, ArraySegment<byte> payload, NetworkDelivery networkDelivery)
@@ -134,41 +227,51 @@ public class ThrottledUnityTransport : UnityTransport
         }
 
         RefillTokens(now);
+        var bucket = GetOrCreateBucket(clientId);
 
         if (isReliable)
         {
-            // 既にキューに待機がある場合は順序逆転を防ぐため末尾へ積む
-            if (_reliableQueue.Count == 0 && _relByteTokens >= byteCount && _relMsgTokens >= 1f)
+            // 既にこのクライアント宛のキューに待機がある場合は順序逆転を防ぐため末尾へ積む
+            if (bucket.ReliableQueue.Count == 0 && bucket.RelByteTokens >= byteCount && bucket.RelMsgTokens >= 1f)
             {
-                _relByteTokens -= byteCount;
-                _relMsgTokens -= 1f;
+                bucket.RelByteTokens -= byteCount;
+                bucket.RelMsgTokens -= 1f;
                 RecordActualSend(byteCount, isReliable: true);
                 base.Send(clientId, payload, networkDelivery);
                 return;
             }
 
-            // バジェット超過分は捨てずにコピー保持し、次フレーム以降へ平準化送信する
-            byte[] copy = new byte[byteCount];
+            // キュー上限を超えた場合はこれ以上のメモリ肥大化を防ぐ
+            if (bucket.ReliableQueue.Count >= MaxReliableQueueCountPerClient ||
+                bucket.ReliableQueueBytes + byteCount > MaxReliableQueueBytesPerClient)
+            {
+                Debug.LogWarning($"[ThrottledUnityTransport] WSS Reliable キュー上限超過のため送信を破棄しました (clientId={clientId}, count={bucket.ReliableQueue.Count}, bytes={bucket.ReliableQueueBytes})");
+                return;
+            }
+
+            // バジェット超過分は ArrayPool から借用してコピー保持し、次フレーム以降へ平準化送信する
+            byte[] copy = byteCount > 0 ? ArrayPool<byte>.Shared.Rent(byteCount) : Array.Empty<byte>();
             if (payload.Array != null && byteCount > 0)
             {
                 Buffer.BlockCopy(payload.Array, payload.Offset, copy, 0, byteCount);
             }
-            _reliableQueue.Enqueue(new QueuedReliablePacket
+            bucket.ReliableQueue.Enqueue(new QueuedReliablePacket
             {
-                ClientId = clientId,
                 Data = copy,
                 Length = byteCount,
                 Delivery = networkDelivery
             });
-            _reliableQueueBytes += byteCount;
+            bucket.ReliableQueueBytes += byteCount;
+            _totalReliableQueueCount++;
+            _totalReliableQueueBytes += byteCount;
             return;
         }
 
         // Unreliable は瞬間バースト超過分を安全にドロップして WSS/Relay 切断を防ぐ
-        if (_unrelByteTokens >= byteCount && _unrelMsgTokens >= 1f)
+        if (bucket.UnrelByteTokens >= byteCount && bucket.UnrelMsgTokens >= 1f)
         {
-            _unrelByteTokens -= byteCount;
-            _unrelMsgTokens -= 1f;
+            bucket.UnrelByteTokens -= byteCount;
+            bucket.UnrelMsgTokens -= 1f;
             RecordActualSend(byteCount, isReliable: false);
             base.Send(clientId, payload, networkDelivery);
         }
@@ -178,25 +281,59 @@ public class ThrottledUnityTransport : UnityTransport
         }
     }
 
-    private void FlushReliableQueue()
+    private void FlushReliableQueue(NetworkManager nm)
     {
-        while (_reliableQueue.Count > 0)
+        if (_totalReliableQueueCount <= 0 || _clientBuckets.Count == 0) return;
+
+        bool isServer = nm != null && nm.IsServer;
+        _clientIdScratch.Clear();
+        foreach (ulong cid in _clientBuckets.Keys)
         {
-            var next = _reliableQueue.Peek();
-            // 1パケットがバースト上限より大きい巨大Reliableメッセージも詰まらないよう、満タン時なら通す
-            bool canSendLarge = next.Length > WssReliableBurstBytes && _relByteTokens >= WssReliableBurstBytes * 0.9f;
-            if (!canSendLarge && (_relByteTokens < next.Length || _relMsgTokens < 1f))
+            _clientIdScratch.Add(cid);
+        }
+
+        for (int i = 0; i < _clientIdScratch.Count; i++)
+        {
+            ulong clientId = _clientIdScratch[i];
+            if (!_clientBuckets.TryGetValue(clientId, out var bucket)) continue;
+
+            // サーバー側で既に切断済みのクライアント宛キューは破棄する
+            if (isServer && clientId != ServerClientId && nm.ConnectedClients != null && !nm.ConnectedClients.ContainsKey(clientId))
             {
-                break;
+                ClearClientBucket(clientId);
+                continue;
             }
 
-            _reliableQueue.Dequeue();
-            _reliableQueueBytes = Mathf.Max(0, _reliableQueueBytes - next.Length);
-            _relByteTokens = Mathf.Max(0f, _relByteTokens - next.Length);
-            _relMsgTokens = Mathf.Max(0f, _relMsgTokens - 1f);
+            while (bucket.ReliableQueue.Count > 0)
+            {
+                var next = bucket.ReliableQueue.Peek();
+                // 1パケットがバースト上限より大きい巨大Reliableメッセージも詰まらないよう、満タン時なら通す
+                bool canSendLarge = next.Length > WssReliableBurstBytes && bucket.RelByteTokens >= WssReliableBurstBytes * 0.9f;
+                if (!canSendLarge && (bucket.RelByteTokens < next.Length || bucket.RelMsgTokens < 1f))
+                {
+                    break;
+                }
 
-            RecordActualSend(next.Length, isReliable: true);
-            base.Send(next.ClientId, new ArraySegment<byte>(next.Data, 0, next.Length), next.Delivery);
+                bucket.ReliableQueue.Dequeue();
+                bucket.ReliableQueueBytes = Mathf.Max(0, bucket.ReliableQueueBytes - next.Length);
+                _totalReliableQueueCount = Mathf.Max(0, _totalReliableQueueCount - 1);
+                _totalReliableQueueBytes = Mathf.Max(0, _totalReliableQueueBytes - next.Length);
+                bucket.RelByteTokens = Mathf.Max(0f, bucket.RelByteTokens - next.Length);
+                bucket.RelMsgTokens = Mathf.Max(0f, bucket.RelMsgTokens - 1f);
+
+                RecordActualSend(next.Length, isReliable: true);
+                try
+                {
+                    base.Send(clientId, new ArraySegment<byte>(next.Data, 0, next.Length), next.Delivery);
+                }
+                finally
+                {
+                    if (next.Data != null && next.Data.Length > 0)
+                    {
+                        ArrayPool<byte>.Shared.Return(next.Data);
+                    }
+                }
+            }
         }
     }
 
@@ -206,10 +343,14 @@ public class ThrottledUnityTransport : UnityTransport
         _lastTokenUpdateTime = now;
         if (dt <= 0f) return;
 
-        _relByteTokens = Mathf.Min(WssReliableBurstBytes, _relByteTokens + WssReliableBytesPerSecond * dt);
-        _relMsgTokens = Mathf.Min(WssReliableBurstMsgs, _relMsgTokens + WssReliableMsgsPerSecond * dt);
-        _unrelByteTokens = Mathf.Min(WssUnreliableBurstBytes, _unrelByteTokens + WssUnreliableBytesPerSecond * dt);
-        _unrelMsgTokens = Mathf.Min(WssUnreliableBurstMsgs, _unrelMsgTokens + WssUnreliableMsgsPerSecond * dt);
+        foreach (var kvp in _clientBuckets)
+        {
+            var bucket = kvp.Value;
+            bucket.RelByteTokens = Mathf.Min(WssReliableBurstBytes, bucket.RelByteTokens + WssReliableBytesPerSecond * dt);
+            bucket.RelMsgTokens = Mathf.Min(WssReliableBurstMsgs, bucket.RelMsgTokens + WssReliableMsgsPerSecond * dt);
+            bucket.UnrelByteTokens = Mathf.Min(WssUnreliableBurstBytes, bucket.UnrelByteTokens + WssUnreliableBytesPerSecond * dt);
+            bucket.UnrelMsgTokens = Mathf.Min(WssUnreliableBurstMsgs, bucket.UnrelMsgTokens + WssUnreliableMsgsPerSecond * dt);
+        }
     }
 
     private void RecordActualSend(int byteCount, bool isReliable)

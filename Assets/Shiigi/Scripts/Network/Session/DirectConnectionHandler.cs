@@ -301,6 +301,11 @@ public class DirectConnectionHandler
         float startTime = Time.unscaledTime;
         while (Time.unscaledTime - startTime < effectiveTimeout)
         {
+            if (nm == null)
+            {
+                return false;
+            }
+
             if (cancellationToken.IsCancellationRequested)
             {
                 nm.Shutdown();
@@ -316,6 +321,7 @@ public class DirectConnectionHandler
             if (!nm.IsListening && (Time.unscaledTime - startTime) > ClientListenGracePeriodSeconds)
             {
                 Debug.LogWarning($"[DirectConn] 直接接続に失敗しました（接続拒否または到達不可: {safeAddress}:{port}, Proto={(useWebSockets ? "WS/TCP" : "UDP")}）。");
+                nm.Shutdown();
                 return false;
             }
 
@@ -324,22 +330,35 @@ public class DirectConnectionHandler
                 .SuppressCancellationThrow();
             if (canceled)
             {
-                nm.Shutdown();
+                if (nm != null) nm.Shutdown();
                 return false;
             }
         }
 
         Debug.LogWarning($"[DirectConn] 直接接続がタイムアウトしました ({safeAddress}:{port}, Proto={(useWebSockets ? "WS/TCP" : "UDP")}, {effectiveTimeout:F1}秒)。");
-        nm.Shutdown();
+        if (nm != null) nm.Shutdown();
         return false;
     }
 
     private static async UniTask ShutdownIfRunningAsync(NetworkManager nm, CancellationToken ct)
     {
-        if (nm.IsListening || nm.IsServer || nm.IsClient)
+        if (nm == null) return;
+        if (nm.IsListening || nm.IsServer || nm.IsClient || nm.ShutdownInProgress)
         {
-            nm.Shutdown();
-            await UniTask.Yield(PlayerLoopTiming.Update, ct).SuppressCancellationThrow();
+            if (!nm.ShutdownInProgress)
+            {
+                nm.Shutdown();
+            }
+            float deadline = Time.realtimeSinceStartup + 1.5f;
+            while (nm != null && nm.ShutdownInProgress && Time.realtimeSinceStartup < deadline)
+            {
+                bool canceled = await UniTask.Yield(PlayerLoopTiming.Update, ct).SuppressCancellationThrow();
+                if (canceled) return;
+            }
+            if (!ct.IsCancellationRequested)
+            {
+                await UniTask.Yield(PlayerLoopTiming.Update, ct).SuppressCancellationThrow();
+            }
         }
     }
 

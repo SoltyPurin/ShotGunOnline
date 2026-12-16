@@ -30,7 +30,7 @@ public class EnemyBatchPositionSync : MonoBehaviour
     private const float DequantizeScale = 0.01f;
 
     // 1パケットあたりの最大エントリ数（MTU 1400バイト未満に収める安全上限）
-    private const int MaxEntriesPerPacket = 160;
+    private const int MaxEntriesPerPacket = 96;
     // 時間ベースの最大 Despawn レート（120FPS等の高FPSホストでもReliable Despawnがスパイクしないよう最大40体/秒に制御）
     private const int MaxDespawnsPerStep = 2;
     private const float DespawnStepIntervalSeconds = 0.05f;
@@ -189,6 +189,10 @@ public class EnemyBatchPositionSync : MonoBehaviour
             if (_handlerRegistered)
             {
                 UnregisterMessageHandler();
+                s_activeEnemies.Clear();
+                s_enemyByNetId.Clear();
+                s_pendingDespawns.Clear();
+                s_pendingDespawnSet.Clear();
             }
             return;
         }
@@ -341,7 +345,16 @@ public class EnemyBatchPositionSync : MonoBehaviour
         reader.ReadValueSafe(out ushort count);
         for (int i = 0; i < count; i++)
         {
-            ByteUnpacker.ReadValueBitPacked(reader, out ulong netId);
+            if (!reader.TryBeginRead(1)) break;
+            ulong netId;
+            try
+            {
+                ByteUnpacker.ReadValueBitPacked(reader, out netId);
+            }
+            catch (Exception)
+            {
+                break;
+            }
             if (!reader.TryBeginRead(sizeof(short) * 2)) break;
             reader.ReadValueSafe(out short qx);
             reader.ReadValueSafe(out short qy);

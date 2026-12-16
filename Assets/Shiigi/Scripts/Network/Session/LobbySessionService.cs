@@ -25,12 +25,14 @@ public class LobbySessionService : ILobbySessionService, IDisposable
 
     private ISession _currentSession;
     private CancellationTokenSource _connectionCts;
+    private UniTask? _leaveTask;
     private bool _isSessionConnected;
     private bool _isLeavingIntentionally;
     private bool _isConnecting;
     private bool _isLeaving;
 
     public ISession CurrentSession => _currentSession;
+    public bool IsConnecting => _isConnecting;
 
     public event Action OnSessionChanged;
 
@@ -92,23 +94,29 @@ public class LobbySessionService : ILobbySessionService, IDisposable
         _isConnecting = true;
         uint tickRate = RelayConnectionHandler.DefaultTickRate;
 
-        // 起動時 UDP 疎通プローブが進行中なら短時間だけ待機して結果を利用する
-        if (protocol != RelayProtocol.WSS && RelayUdpConnectivityProbe.IsRunning)
-        {
-            await RelayUdpConnectivityProbe.WaitIfRunningAsync();
-        }
-
-        RelayProtocol initialProtocol = (protocol != RelayProtocol.WSS && RelayUdpConnectivityProbe.PreferWebSockets)
-            ? RelayProtocol.WSS
-            : protocol;
-        bool allowWssFallback = initialProtocol != RelayProtocol.WSS;
-        var cancellationToken = BeginConnectionAttempt(
-            initialProtocol,
-            tickRate,
-            allowWssFallback ? FallbackPrimaryMaxConnectAttempts : (int?)null);
-
         try
         {
+            var cancellationToken = CreateConnectionAttemptToken();
+
+            // 起動時 UDP 疎通プローブが進行中なら短時間だけ待機して結果を利用する
+            if (protocol != RelayProtocol.WSS && RelayUdpConnectivityProbe.IsRunning)
+            {
+                await RelayUdpConnectivityProbe.WaitIfRunningAsync();
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    return false;
+                }
+            }
+
+            RelayProtocol initialProtocol = (protocol != RelayProtocol.WSS && RelayUdpConnectivityProbe.PreferWebSockets)
+                ? RelayProtocol.WSS
+                : protocol;
+            bool allowWssFallback = initialProtocol != RelayProtocol.WSS;
+            ConfigureConnectionAttemptTransport(
+                initialProtocol,
+                tickRate,
+                allowWssFallback ? FallbackPrimaryMaxConnectAttempts : (int?)null);
+
             RelayProtocol activeProtocol = initialProtocol;
             ISession connectedSession = await TryCreateHostSessionOnceAsync(
                 roomName,
@@ -124,7 +132,8 @@ public class LobbySessionService : ILobbySessionService, IDisposable
                 Debug.LogWarning($"[MSM]: {initialProtocol} でのホスト作成に失敗したため、WSS へフォールバックします。");
                 activeProtocol = RelayProtocol.WSS;
                 _relayConnectionHandler.Shutdown();
-                await UniTask.Yield(PlayerLoopTiming.Update, cancellationToken).SuppressCancellationThrow();
+                await WaitForNetworkShutdownAsync(cancellationToken);
+                if (cancellationToken.IsCancellationRequested) return false;
                 _relayConnectionHandler.ConfigureTransport(activeProtocol, tickRate);
                 connectedSession = await TryCreateHostSessionOnceAsync(
                     roomName,
@@ -143,6 +152,10 @@ public class LobbySessionService : ILobbySessionService, IDisposable
 
             if (connectedSession == null || cancellationToken.IsCancellationRequested)
             {
+                if (connectedSession != null)
+                {
+                    await LeaveOrphanSessionAsync(connectedSession);
+                }
                 await LeaveRoomSessionAsync();
                 return false;
             }
@@ -266,13 +279,14 @@ public class LobbySessionService : ILobbySessionService, IDisposable
         _isConnecting = true;
         bool allowWssFallback = protocol != RelayProtocol.WSS;
         uint tickRate = RelayConnectionHandler.DefaultTickRate;
-        var cancellationToken = BeginConnectionAttempt(
-            protocol,
-            tickRate,
-            allowWssFallback ? FallbackPrimaryMaxConnectAttempts : (int?)null);
 
         try
         {
+            var cancellationToken = BeginConnectionAttempt(
+                protocol,
+                tickRate,
+                allowWssFallback ? FallbackPrimaryMaxConnectAttempts : (int?)null);
+
             RelayProtocol activeProtocol = protocol;
             ISession connectedSession = await TryCreateDedicatedServerSessionOnceAsync(
                 roomName,
@@ -288,7 +302,8 @@ public class LobbySessionService : ILobbySessionService, IDisposable
                 ServerConsoleLog.Warn($"Relay publish via {protocol} failed. Falling back to WSS...");
                 activeProtocol = RelayProtocol.WSS;
                 _relayConnectionHandler.Shutdown();
-                await UniTask.Yield(PlayerLoopTiming.Update, cancellationToken).SuppressCancellationThrow();
+                await WaitForNetworkShutdownAsync(cancellationToken);
+                if (cancellationToken.IsCancellationRequested) return false;
                 _relayConnectionHandler.ConfigureTransport(activeProtocol, tickRate);
                 connectedSession = await TryCreateDedicatedServerSessionOnceAsync(
                     roomName,
@@ -302,6 +317,10 @@ public class LobbySessionService : ILobbySessionService, IDisposable
 
             if (connectedSession == null || cancellationToken.IsCancellationRequested)
             {
+                if (connectedSession != null)
+                {
+                    await LeaveOrphanSessionAsync(connectedSession);
+                }
                 await LeaveRoomSessionAsync();
                 return false;
             }
@@ -462,22 +481,28 @@ public class LobbySessionService : ILobbySessionService, IDisposable
         // UDP 不可環境では最初から WSS、可能環境では DTLS 優先 → 失敗時 WSS へ自動フォールバックする。
         uint targetTickRate = SessionPlayerPropertyHelper.GetSessionTickRate(targetRoom);
 
-        if (RelayUdpConnectivityProbe.IsRunning)
-        {
-            await RelayUdpConnectivityProbe.WaitIfRunningAsync();
-        }
-
-        RelayProtocol initialProtocol = RelayUdpConnectivityProbe.PreferWebSockets
-            ? RelayProtocol.WSS
-            : RelayProtocol.DTLS;
-        bool allowWssFallback = initialProtocol != RelayProtocol.WSS;
-        var cancellationToken = BeginConnectionAttempt(
-            initialProtocol,
-            targetTickRate,
-            allowWssFallback ? FallbackPrimaryMaxConnectAttempts : (int?)null);
-
         try
         {
+            var cancellationToken = CreateConnectionAttemptToken();
+
+            if (RelayUdpConnectivityProbe.IsRunning)
+            {
+                await RelayUdpConnectivityProbe.WaitIfRunningAsync();
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    return false;
+                }
+            }
+
+            RelayProtocol initialProtocol = RelayUdpConnectivityProbe.PreferWebSockets
+                ? RelayProtocol.WSS
+                : RelayProtocol.DTLS;
+            bool allowWssFallback = initialProtocol != RelayProtocol.WSS;
+            ConfigureConnectionAttemptTransport(
+                initialProtocol,
+                targetTickRate,
+                allowWssFallback ? FallbackPrimaryMaxConnectAttempts : (int?)null);
+
             RelayProtocol activeProtocol = initialProtocol;
             ISession connectedSession = await TryJoinSessionOnceAsync(
                 targetRoom.Id,
@@ -490,7 +515,8 @@ public class LobbySessionService : ILobbySessionService, IDisposable
                 Debug.LogWarning("[MSM]: DTLS でのルーム参加に失敗したため、WSS へフォールバックして再接続します。");
                 activeProtocol = RelayProtocol.WSS;
                 _relayConnectionHandler.Shutdown();
-                await UniTask.Yield(PlayerLoopTiming.Update, cancellationToken).SuppressCancellationThrow();
+                await WaitForNetworkShutdownAsync(cancellationToken);
+                if (cancellationToken.IsCancellationRequested) return false;
                 _relayConnectionHandler.ConfigureTransport(activeProtocol, targetTickRate);
                 connectedSession = await TryJoinSessionOnceAsync(
                     targetRoom.Id,
@@ -506,6 +532,10 @@ public class LobbySessionService : ILobbySessionService, IDisposable
 
             if (connectedSession == null || cancellationToken.IsCancellationRequested)
             {
+                if (connectedSession != null)
+                {
+                    await LeaveOrphanSessionAsync(connectedSession);
+                }
                 await LeaveRoomSessionAsync();
                 return false;
             }
@@ -574,10 +604,21 @@ public class LobbySessionService : ILobbySessionService, IDisposable
         }
     }
 
-    public async UniTask LeaveRoomSessionAsync()
+    public UniTask LeaveRoomSessionAsync()
     {
-        if (_isLeaving) return;
+        if (_isLeaving && _leaveTask.HasValue)
+        {
+            return _leaveTask.Value;
+        }
+
         _isLeaving = true;
+        var task = LeaveRoomSessionCoreAsync().Preserve();
+        _leaveTask = task;
+        return task;
+    }
+
+    private async UniTask LeaveRoomSessionCoreAsync()
+    {
         _isLeavingIntentionally = true;
         _isSessionConnected = false;
         CancelPendingConnectionAttempt();
@@ -611,6 +652,7 @@ public class LobbySessionService : ILobbySessionService, IDisposable
             GameModeRuntimeContext.ResetToDefault();
             _isLeavingIntentionally = false;
             _isLeaving = false;
+            _leaveTask = null;
         }
     }
 
@@ -670,17 +712,47 @@ public class LobbySessionService : ILobbySessionService, IDisposable
         return false;
     }
 
-    private CancellationToken BeginConnectionAttempt(
-        RelayProtocol protocol,
-        uint tickRate = RelayConnectionHandler.DefaultTickRate,
-        int? maxConnectAttemptsOverride = null)
+    private CancellationToken CreateConnectionAttemptToken()
     {
         CancelPendingConnectionAttempt();
         _connectionCts = new CancellationTokenSource();
         _isSessionConnected = false;
         _isLeavingIntentionally = false;
-        _relayConnectionHandler.ConfigureTransport(protocol, tickRate, maxConnectAttemptsOverride);
         return _connectionCts.Token;
+    }
+
+    private void ConfigureConnectionAttemptTransport(
+        RelayProtocol protocol,
+        uint tickRate = RelayConnectionHandler.DefaultTickRate,
+        int? maxConnectAttemptsOverride = null)
+    {
+        _relayConnectionHandler.ConfigureTransport(protocol, tickRate, maxConnectAttemptsOverride);
+    }
+
+    private CancellationToken BeginConnectionAttempt(
+        RelayProtocol protocol,
+        uint tickRate = RelayConnectionHandler.DefaultTickRate,
+        int? maxConnectAttemptsOverride = null)
+    {
+        var token = CreateConnectionAttemptToken();
+        ConfigureConnectionAttemptTransport(protocol, tickRate, maxConnectAttemptsOverride);
+        return token;
+    }
+
+    private static async UniTask WaitForNetworkShutdownAsync(CancellationToken cancellationToken)
+    {
+        float deadline = Time.realtimeSinceStartup + 1.5f;
+        var nm = Unity.Netcode.NetworkManager.Singleton;
+        while (nm != null && nm.ShutdownInProgress && Time.realtimeSinceStartup < deadline)
+        {
+            bool cancelled = await UniTask.Yield(PlayerLoopTiming.Update, cancellationToken).SuppressCancellationThrow();
+            if (cancelled) return;
+            nm = Unity.Netcode.NetworkManager.Singleton;
+        }
+        if (!cancellationToken.IsCancellationRequested)
+        {
+            await UniTask.Yield(PlayerLoopTiming.Update, cancellationToken).SuppressCancellationThrow();
+        }
     }
 
     private void CompleteConnectionAttempt(string logMessage)

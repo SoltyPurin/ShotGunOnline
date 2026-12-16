@@ -20,6 +20,7 @@ public interface IRoomMatchmakingService
 public interface IRoomSessionControl
 {
     ISession CurrentSession { get; }
+    bool IsConnecting { get; }
     event Action OnSessionChanged;
 
     UniTask LeaveRoomSessionAsync();

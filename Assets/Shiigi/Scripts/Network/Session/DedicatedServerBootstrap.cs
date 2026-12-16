@@ -543,14 +543,24 @@ public class DedicatedServerBootstrap : MonoBehaviour
     private async UniTaskVoid CheckEmptyAndResetAsync()
     {
         _isResettingToLobby = true;
-        await UniTask.Delay(TimeSpan.FromSeconds(2.0f), ignoreTimeScale: true);
-
-        var nm = NetworkManager.Singleton;
-        if (nm != null && nm.IsServer && nm.ConnectedClientsList.Count == 0)
+        try
         {
-            await ReturnToLobbyCleanlyAsync("All players disconnected.");
+            await UniTask.Delay(TimeSpan.FromSeconds(2.0f), ignoreTimeScale: true);
+
+            var nm = NetworkManager.Singleton;
+            if (nm != null && nm.IsServer && nm.ConnectedClientsList.Count == 0)
+            {
+                await ReturnToLobbyCleanlyAsync("All players disconnected.");
+            }
         }
-        _isResettingToLobby = false;
+        catch (Exception ex)
+        {
+            ServerConsoleLog.Error($"CheckEmptyAndResetAsync failed: {ex}");
+        }
+        finally
+        {
+            _isResettingToLobby = false;
+        }
     }
 
     /// <summary>
@@ -593,7 +603,14 @@ public class DedicatedServerBootstrap : MonoBehaviour
                     if (!isGameplayLeak) continue;
                 }
 
-                netObj.Despawn(true);
+                try
+                {
+                    netObj.Despawn(true);
+                }
+                catch (Exception ex)
+                {
+                    ServerConsoleLog.Warn($"Failed to despawn '{netObj.name}' during lobby reset: {ex.Message}");
+                }
             }
         }
 
@@ -732,12 +749,21 @@ public class DedicatedServerBootstrap : MonoBehaviour
                 ushort prevPort = _port;
                 bool prevWs = _useWebSockets;
                 bool prevPublish = _publishToLobby;
+                string prevAddress = _address;
+                int prevQueryPort = _queryPort;
                 string prevMode = _gameModeId;
                 LoadConfigFile(_configPath);
                 Application.targetFrameRate = _targetFps;
-                if (_port != prevPort || _useWebSockets != prevWs || _publishToLobby != prevPublish)
+                if (_port != prevPort || _useWebSockets != prevWs || _publishToLobby != prevPublish ||
+                    !string.Equals(_address, prevAddress, StringComparison.Ordinal) || _queryPort != prevQueryPort)
                 {
-                    ServerConsoleLog.Warn("Note: server-port, protocol, and publish-to-lobby changes require a server restart.");
+                    ServerConsoleLog.Warn("Note: server-port, bind-address, query-port, protocol, and publish-to-lobby changes require a server restart.");
+                    // 実行中リスナー／セッションと不整合にならないよう、再起動必須項目は現在の稼働値へ戻す
+                    _port = prevPort;
+                    _useWebSockets = prevWs;
+                    _publishToLobby = prevPublish;
+                    _address = prevAddress;
+                    _queryPort = prevQueryPort;
                 }
                 if (_publishToLobby && !string.Equals(prevMode, _gameModeId, StringComparison.OrdinalIgnoreCase))
                 {
@@ -757,6 +783,11 @@ public class DedicatedServerBootstrap : MonoBehaviour
 
             case "start":
             {
+                if (_matchStarted || _isResettingToLobby || _isShuttingDown)
+                {
+                    ServerConsoleLog.Warn("Cannot start match right now (already started, resetting, or shutting down).");
+                    return;
+                }
                 string mode = parts.Length >= 2 ? parts[1] : _gameModeId;
                 var msm = MultiplayerSessionManager.Instance;
                 if (msm == null)
