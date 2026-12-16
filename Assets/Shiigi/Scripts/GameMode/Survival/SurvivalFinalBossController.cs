@@ -468,8 +468,9 @@ public class SurvivalFinalBossController : NetworkBehaviour
             Vector3 spawnPos = transform.position + (Vector3)(initDir * 1.15f);
             ulong targetClientId = target != null ? target.OwnerClientId : ulong.MaxValue;
 
+            int orbId = _nextOrbId++;
             SpawnBossOrbProjectileClientRpc(
-                _nextOrbId++,
+                orbId,
                 spawnPos,
                 initDir,
                 speed,
@@ -477,6 +478,21 @@ public class SurvivalFinalBossController : NetworkBehaviour
                 _homingLifetime,
                 targetClientId,
                 isHoming: true);
+
+            // Dedicated Server (IsServer && !IsClient) では ClientRpc がローカル実行されないため、
+            // 弾破壊同期（_activeOrbs 登録）用にサーバー側でも生成する
+            if (!IsClient)
+            {
+                SpawnBossOrbProjectileLocal(
+                    orbId,
+                    spawnPos,
+                    initDir,
+                    speed,
+                    _homingTurnRateDeg,
+                    _homingLifetime,
+                    targetClientId,
+                    isHoming: true);
+            }
 
             yield return new WaitForSeconds(_homingFireInterval);
         }
@@ -570,6 +586,12 @@ public class SurvivalFinalBossController : NetworkBehaviour
             int startOrbId = _nextOrbId;
             _nextOrbId += orbCount;
             SpawnSpiralOrbRingClientRpc(startOrbId, origin, angleOffset, orbCount, speed, lifetime: 3.4f);
+
+            // Dedicated Server (IsServer && !IsClient) でも _activeOrbs 追跡用にローカル生成する
+            if (!IsClient)
+            {
+                SpawnSpiralOrbRingLocal(startOrbId, origin, angleOffset, orbCount, speed, lifetime: 3.4f);
+            }
 
             if (w < ringWaves - 1)
             {
@@ -867,6 +889,11 @@ public class SurvivalFinalBossController : NetworkBehaviour
 
     [ClientRpc]
     private void SpawnSpiralOrbRingClientRpc(int startOrbId, Vector3 origin, float angleOffset, int orbCount, float speed, float lifetime)
+    {
+        SpawnSpiralOrbRingLocal(startOrbId, origin, angleOffset, orbCount, speed, lifetime);
+    }
+
+    private void SpawnSpiralOrbRingLocal(int startOrbId, Vector3 origin, float angleOffset, int orbCount, float speed, float lifetime)
     {
         int safeCount = Mathf.Clamp(orbCount, 1, 32);
         for (int i = 0; i < safeCount; i++)
@@ -1276,7 +1303,10 @@ public class SurvivalFinalBossOrb : MonoBehaviour
         if (_destroyed) return;
         _destroyed = true;
 
-        if (_isServerAuthority)
+        // 各プレイヤーの Owner（ローカル端末）側で自機への命中時に被弾・ダメージ報告を適用する
+        // （Dedicated Server では ClientRpc がサーバー自身で実行されないため、従来の _isServerAuthority 限定だと
+        //   オーブ弾が誰にもダメージを与えられなかった問題を解消し、見た目とのズレも防ぐ）
+        if (agent != null && agent.IsLocalPlayer)
         {
             Vector3 kbSource = hitPos - (Vector3)(_dir * 0.6f);
             SurvivalFinalBossController.ApplyExistingPlayerDamageKnockback(
