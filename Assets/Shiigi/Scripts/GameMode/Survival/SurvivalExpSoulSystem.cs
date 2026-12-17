@@ -20,8 +20,16 @@ public class SurvivalExpSoulSystem
         public float SpawnTime;
     }
 
+    private struct PlayerCollectSnapshot
+    {
+        public ulong ClientId;
+        public Vector2 Position;
+        public float RadiusSqr;
+    }
+
     private int _nextSoulId = 1;
     private readonly List<ActiveExpSoul> _serverSouls = new List<ActiveExpSoul>(64);
+    private readonly List<PlayerCollectSnapshot> _playerSnapshotsScratch = new List<PlayerCollectSnapshot>(8);
     private readonly Dictionary<int, SurvivalExpSoulView> _clientViews = new Dictionary<int, SurvivalExpSoulView>(64);
     private readonly List<SurvivalExpSoulView> _absorbingViews = new List<SurvivalExpSoulView>(32);
 
@@ -105,6 +113,29 @@ public class SurvivalExpSoulSystem
         float safeLifetime = Mathf.Max(2f, lifetimeSeconds);
         float baseCollectRadius = Mathf.Max(0.2f, collectRadius);
 
+        // 内側ループでの Dictionary 検索・Transform ネイティブ呼び出しを避けるため、有効プレイヤー情報を事前展開する
+        _playerSnapshotsScratch.Clear();
+        for (int j = 0; j < agents.Count; j++)
+        {
+            var agent = agents[j];
+            if (agent == null) continue;
+
+            ulong cid = agent.OwnerClientId;
+            var state = getState(cid);
+            if (state == null || state.IsIncapacitated) continue;
+
+            float radiusMul = Mathf.Max(0.2f, state.Upgrades.SoulCollectRadiusMultiplier);
+            float agentRadius = baseCollectRadius * radiusMul;
+            _playerSnapshotsScratch.Add(new PlayerCollectSnapshot
+            {
+                ClientId = cid,
+                Position = agent.transform.position,
+                RadiusSqr = Mathf.Max(0.0001f, agentRadius * agentRadius)
+            });
+        }
+
+        int validPlayerCount = _playerSnapshotsScratch.Count;
+
         for (int i = _serverSouls.Count - 1; i >= 0; i--)
         {
             var soul = _serverSouls[i];
@@ -119,42 +150,38 @@ public class SurvivalExpSoulSystem
             }
 
             // ドロップ直後の跳ね演出が終わるまで取得判定をわずかに待つ
-            if (age < PickupGraceSeconds) continue;
+            if (age < PickupGraceSeconds || validPlayerCount == 0) continue;
 
-            SurvivalPlayerAgent nearest = null;
+            ulong nearestClientId = 0UL;
+            bool hasNearest = false;
             float bestNormalizedDist = 1f;
+            float sx = soul.Position.x;
+            float sy = soul.Position.y;
 
-            for (int j = 0; j < agents.Count; j++)
+            for (int j = 0; j < validPlayerCount; j++)
             {
-                var agent = agents[j];
-                if (agent == null) continue;
-
-                var state = getState(agent.OwnerClientId);
-                if (state == null || state.IsIncapacitated) continue;
-
-                float radiusMul = Mathf.Max(0.2f, state.Upgrades.SoulCollectRadiusMultiplier);
-                float agentRadius = baseCollectRadius * radiusMul;
-                float agentRadiusSqr = agentRadius * agentRadius;
-
-                Vector2 diff = (Vector2)agent.transform.position - (Vector2)soul.Position;
-                float distSqr = diff.sqrMagnitude;
-                if (distSqr <= agentRadiusSqr)
+                var p = _playerSnapshotsScratch[j];
+                float dx = p.Position.x - sx;
+                float dy = p.Position.y - sy;
+                float distSqr = dx * dx + dy * dy;
+                if (distSqr <= p.RadiusSqr)
                 {
-                    float normalized = distSqr / Mathf.Max(0.0001f, agentRadiusSqr);
-                    if (nearest == null || normalized < bestNormalizedDist)
+                    float normalized = distSqr / p.RadiusSqr;
+                    if (!hasNearest || normalized < bestNormalizedDist)
                     {
                         bestNormalizedDist = normalized;
-                        nearest = agent;
+                        nearestClientId = p.ClientId;
+                        hasNearest = true;
                     }
                 }
             }
 
-            if (nearest != null)
+            if (hasNearest)
             {
                 // 一定範囲に入ったらその場で取得確定とし、見た目はプレイヤーへ吸い寄せられるアニメーションへ移行する
                 _serverSouls.RemoveAt(i);
-                StartLocalAbsorbAnimation(soul.SoulId, nearest.OwnerClientId, absorbSpeed, disappearDistance);
-                onCollected?.Invoke(nearest.OwnerClientId, soul.SoulId, soul.ExpValue);
+                StartLocalAbsorbAnimation(soul.SoulId, nearestClientId, absorbSpeed, disappearDistance);
+                onCollected?.Invoke(nearestClientId, soul.SoulId, soul.ExpValue);
             }
         }
     }
