@@ -578,12 +578,13 @@ public class WaveManager : Unity.Netcode.NetworkBehaviour
             {
                 _bgmControll.BGM_UnPause();
             }
-            if (_uiManager != null && IsServer)
+            if (_uiManager != null)
             {
-                _uiManager.TextChangeClientRpc(string.Empty, 0);
-                _uiManager.TextChangeClientRpc(string.Empty, 1);
-                _uiManager.HiddenTextClientRpc(0);
-                _uiManager.HiddenTextClientRpc(1);
+                // StartWaveProduction は既に StartWaveClientRpc 経由で各クライアント上で実行されているためローカル更新する
+                _uiManager.SetTextLocal(string.Empty, 0);
+                _uiManager.SetTextLocal(string.Empty, 1);
+                _uiManager.HiddenText(0);
+                _uiManager.HiddenText(1);
             }
             return;
         }
@@ -593,15 +594,8 @@ public class WaveManager : Unity.Netcode.NetworkBehaviour
         {
             Debug.Log("ボスウェーブ開始");
             _isBossWave = true;
-            _uiManager.TextChangeClientRpc("BOSS", 0);
-            if (_uiManager.IsSpawned)
-            {
-                _uiManager.HiddenTextClientRpc(0);
-            }
-            else
-            {
-                _uiManager.HiddenText(0);
-            }
+            _uiManager.SetTextLocal("BOSS", 0);
+            _uiManager.HiddenText(0);
             _bgmControll.BGM_Start(1);
         }
         else
@@ -620,24 +614,16 @@ public class WaveManager : Unity.Netcode.NetworkBehaviour
                     string startText = GetWaveStartTextAt(index);
                     if (!string.IsNullOrEmpty(startText))
                     {
-                        _uiManager.TextChangeClientRpc(startText, 0);
+                        _uiManager.SetTextLocal(startText, 0);
                     }
                     else
                     {
-                        _uiManager.TextChangeClientRpc("Wave " + waveCount, 0);
+                        _uiManager.SetTextLocal("Wave " + waveCount, 0);
                     }
 
-                    _uiManager.TextChangeClientRpc(waveCount + " / " + TotalWaveCount, 1);
-                    if (_uiManager.IsSpawned)
-                    {
-                        _uiManager.HiddenTextClientRpc(0);
-                        _uiManager.HiddenTextClientRpc(1);
-                    }
-                    else
-                    {
-                        _uiManager.HiddenText(0);
-                        _uiManager.HiddenText(1);
-                    }
+                    _uiManager.SetTextLocal(waveCount + " / " + TotalWaveCount, 1);
+                    _uiManager.HiddenText(0);
+                    _uiManager.HiddenText(1);
                     break;
 
                 case WaveType.Tutorial:
