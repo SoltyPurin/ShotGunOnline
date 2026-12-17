@@ -41,32 +41,68 @@ public class EnemySpawnAnim : NetworkBehaviour
     public AnimState _state = AnimState.Wait;
 
     private float _timer = 0.0f;
+    private bool _hasHiddenInitialVisuals = false;
+    private bool _isBodyVisible = false;
+    private bool _hasCompletedSpawn = false;
+
+    /// <summary>出現予告〜出現完了までの演出中かどうか</summary>
+    public bool IsSpawning => _state != AnimState.Wait || (!_hasCompletedSpawn && !_isBodyVisible);
+
+    /// <summary>敵本体のスプライトが表示済みかどうか</summary>
+    public bool IsBodyVisible => _isBodyVisible;
+
+    private void Awake()
+    {
+        // Instantiate 直後の1フレーム目から本体や当たり判定が先に見えないよう、Awake で即座に非表示化する
+        PrepareHiddenVisualsIfNeeded();
+    }
 
     private void Start()
     {
-        if(_enemyCollider == null)
+        if (_enemyCollider == null)
         {
             return;
         }
-        //初期化
-        _timer = 0.0f;
-        
-        //出てくる前の敵の当たり判定を消し、移動しないようにする。
-        _enemyCollider.enabled = false;
-        _enemyMove.EnemyState = EnemyState.Wait;
 
-        //敵のHPインジゲーターを見えなくする。
+        // すでに StartAnimLocal() が開始済み・完了済みの場合はタイマーや表示状態を上書きしない
+        if (!_hasCompletedSpawn && !_isBodyVisible)
+        {
+            PrepareHiddenVisualsIfNeeded();
+        }
+
+        if (!_hasCompletedSpawn && _enemyMove != null && _enemyMove.EnemyState != EnemyState.fall)
+        {
+            _enemyMove.EnemyState = EnemyState.Wait;
+        }
+    }
+
+    /// <summary>
+    /// 出現前に敵本体・当たり判定・HPバーを確実に非表示・無効化する
+    /// </summary>
+    private void PrepareHiddenVisualsIfNeeded()
+    {
+        if (_hasHiddenInitialVisuals) return;
+        _hasHiddenInitialVisuals = true;
+        _isBodyVisible = false;
+
+        if (_enemyCollider != null)
+        {
+            _enemyCollider.enabled = false;
+        }
+
         if (_spriteCanvas != null)
         {
             _spriteCanvas.enabled = false;
         }
 
-        //敵のスプライトを全て見えなくする。
-        foreach (SpriteRenderer sr in _spriteRenderers)
+        if (_spriteRenderers != null)
         {
-            if (sr != null)
+            foreach (SpriteRenderer sr in _spriteRenderers)
             {
-                sr.enabled = false;
+                if (sr != null)
+                {
+                    sr.enabled = false;
+                }
             }
         }
     }
@@ -74,7 +110,7 @@ public class EnemySpawnAnim : NetworkBehaviour
     private void FixedUpdate()
     {
         //switchを使い、stateによってアニメーションの遷移を管理
-        switch(_state)
+        switch (_state)
         {
             case AnimState.Wait:
                 break;
@@ -97,20 +133,24 @@ public class EnemySpawnAnim : NetworkBehaviour
         if (_timer >= _spawnTime)
         {
             //_spriteRenderers内にあるスプライト全てを見えるようにする。
-            foreach (SpriteRenderer sr in _spriteRenderers)
+            if (_spriteRenderers != null)
             {
-                if (sr != null)
+                foreach (SpriteRenderer sr in _spriteRenderers)
                 {
-                    sr.enabled = true;
+                    if (sr != null)
+                    {
+                        sr.enabled = true;
+                    }
                 }
             }
+            _isBodyVisible = true;
             PopAnim();
             _timer = 0.0f;
             _state = AnimState.EnemySpawn;
             return;
         }
 
-        _timer += Time.deltaTime;
+        _timer += Time.fixedDeltaTime;
     }
 
     /// <summary>
@@ -127,19 +167,26 @@ public class EnemySpawnAnim : NetworkBehaviour
                 || (TryGetComponent<EnemyTakeDamage>(out var td) && td.IsDead);
             if (!isAlreadyDeadOrFalling)
             {
-                _enemyCollider.enabled = true;
-                _enemyMove.EnemyState = EnemyState.move;
-                if(_spriteCanvas != null)
+                if (_enemyCollider != null)
+                {
+                    _enemyCollider.enabled = true;
+                }
+                if (_enemyMove != null)
+                {
+                    _enemyMove.EnemyState = EnemyState.move;
+                }
+                if (_spriteCanvas != null)
                 {
                     _spriteCanvas.enabled = true;
                 }
             }
+            _hasCompletedSpawn = true;
             _timer = 0.0f;
             _state = AnimState.Wait;
             return;
         }
 
-        _timer += Time.deltaTime;
+        _timer += Time.fixedDeltaTime;
     }
 
     /// <summary>
@@ -147,6 +194,18 @@ public class EnemySpawnAnim : NetworkBehaviour
     /// </summary>
     public void StartAnimLocal()
     {
+        // すでにスポーン演出が進行中または完了済みなら二重起動しない
+        if (_state != AnimState.Wait || _hasCompletedSpawn)
+        {
+            return;
+        }
+
+        PrepareHiddenVisualsIfNeeded();
+        if (_enemyMove != null && _enemyMove.EnemyState != EnemyState.fall)
+        {
+            _enemyMove.EnemyState = EnemyState.Wait;
+        }
+
         if (_spawnPoint != null)
         {
             _spawnPoint.SetTrigger("Spawn");
@@ -169,7 +228,13 @@ public class EnemySpawnAnim : NetworkBehaviour
     /// </summary>
     private void PopAnim()
     {
-        _spawnPoint.SetTrigger("Wait");
-        _enemySprite.SetTrigger("Spawn");
+        if (_spawnPoint != null)
+        {
+            _spawnPoint.SetTrigger("Wait");
+        }
+        if (_enemySprite != null)
+        {
+            _enemySprite.SetTrigger("Spawn");
+        }
     }
 }
