@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using Unity.Netcode;
 using UnityEngine;
 
 public enum StoneState
@@ -18,13 +19,13 @@ public class SetKnockBackStone : EnemyKnockBack
     public override void SetDirectionAndForce(Vector2 playerPos, float chargeTime, bool isCrit, bool isUlt)
     {
         _blowAwayDirection = ((playerPos - (Vector2)this.transform.position) * -1).normalized;
-        //ƒ`ƒƒ[ƒWŠÔ‚Ìæ‚ğ‹‚ß‚é
+        //ãƒãƒ£ãƒ¼ã‚¸æ™‚é–“ã®ä¹—ã‚’æ±‚ã‚ã‚‹
         _powValue = Mathf.Pow(chargeTime, _forceMultiplier);
-        //Å’á6‚©‚çpowValue‚Ü‚Å‚ÌŠÔ‚ÅüŒ`•â³‚ğs‚¢Aƒ`ƒƒ[ƒW’l‚²‚Æ‚Ì‚«”ò‚Î‚µ‚ğ‚È‚ß‚ç‚©‚É
-        //“G‚ÌƒmƒbƒNƒoƒbƒN‚Í‰‘¬Å‘¬‚ÅuŠÔ“I‚ÉÅ‚‘¬“x‚©‚ç’ïR‚É•‰‚¯‚ÄŒ¸‘¬‚·‚é‚İ‚½‚¢‚ÈƒVƒXƒeƒ€‚É‚·‚é
-        //’·‹——£”ò‚Ô‚í‚¯‚Å‚Í‚È‚¢‚¯‚Ç‘òR”ò‚Ô‚í‚¯‚Å‚Í‚È‚¢
-        //3‚ÂƒvƒŒƒCƒ„[‚É‹C‚Ã‚©‚¹‚é‚±‚Æ‚ÅƒvƒŒƒCƒ„[‚Í–Ê”’‚¢‚ÆŠ´‚¶‚é
-        //ÅŒã‚Ü‚Å‹C‚Ã‚©‚ê‚È‚¢‚Ì‚Íâ‘Îƒ_ƒ
+        //æœ€ä½6ã‹ã‚‰powValueã¾ã§ã®é–“ã§ç·šå½¢è£œæ­£ã‚’è¡Œã„ã€ãƒãƒ£ãƒ¼ã‚¸å€¤ã”ã¨ã®å¹ãé£›ã°ã—ã‚’ãªã‚ã‚‰ã‹ã«
+        //æ•µã®ãƒãƒƒã‚¯ãƒãƒƒã‚¯ã¯åˆé€Ÿæœ€é€Ÿã§ç¬é–“çš„ã«æœ€é«˜é€Ÿåº¦ã‹ã‚‰æŠµæŠ—ã«è² ã‘ã¦æ¸›é€Ÿã™ã‚‹ã¿ãŸã„ãªã‚·ã‚¹ãƒ†ãƒ ã«ã™ã‚‹
+        //é•·è·é›¢é£›ã¶ã‚ã‘ã§ã¯ãªã„ã‘ã©æ²¢å±±é£›ã¶ã‚ã‘ã§ã¯ãªã„
+        //3ã¤ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼ã«æ°—ã¥ã‹ã›ã‚‹ã“ã¨ã§ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼ã¯é¢ç™½ã„ã¨æ„Ÿã˜ã‚‹
+        //æœ€å¾Œã¾ã§æ°—ã¥ã‹ã‚Œãªã„ã®ã¯çµ¶å¯¾ãƒ€ãƒ¡
         _force = Mathf.Lerp(_minForce, _powValue, 0.5f);
         _canKnockBack = true;
 
@@ -42,5 +43,14 @@ public class SetKnockBackStone : EnemyKnockBack
             _force = 0;
         }
         transform.position += (Vector3)_blowAwayDirection * _force * Time.fixedDeltaTime;
+    }
+
+    [ClientRpc]
+    public void TriggerStoneFallClientRpc(bool useSnapPosition, Vector2 snapPosition)
+    {
+        if (TryGetComponent<StoneFallToCliff>(out var stoneFall))
+        {
+            stoneFall.PlayFallLocal(useSnapPosition, snapPosition);
+        }
     }
 }
