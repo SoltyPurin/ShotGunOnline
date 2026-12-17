@@ -2306,6 +2306,9 @@ public class SurvivalModeManager : MonoBehaviour
         ShowResultLocal(reachedWave, bestWave, isNewRecord, isClear);
     }
 
+    private static readonly List<ulong> s_nonHostClientIdsScratch = new List<ulong>(8);
+    private static readonly ContactFilter2D s_overlapNoFilter = ContactFilter2D.noFilter;
+
     private static void SendToNonHostClients(
         NetworkManager nm,
         string msgName,
@@ -2314,11 +2317,18 @@ public class SurvivalModeManager : MonoBehaviour
     {
         var clientIds = nm.ConnectedClientsIds;
         bool isHost = nm.IsHost;
+        ulong localId = nm.LocalClientId;
+        s_nonHostClientIdsScratch.Clear();
         for (int i = 0; i < clientIds.Count; i++)
         {
             ulong clientId = clientIds[i];
-            if (isHost && clientId == nm.LocalClientId) continue;
-            nm.CustomMessagingManager.SendNamedMessage(msgName, clientId, writer, delivery);
+            if (isHost && clientId == localId) continue;
+            s_nonHostClientIdsScratch.Add(clientId);
+        }
+
+        if (s_nonHostClientIdsScratch.Count > 0)
+        {
+            nm.CustomMessagingManager.SendNamedMessage(msgName, s_nonHostClientIdsScratch, writer, delivery);
         }
     }
 
@@ -2505,7 +2515,48 @@ public class SurvivalModeManager : MonoBehaviour
         }
     }
 
-    private readonly HashSet<GameObject> _skillExplosionHitBuffer = new HashSet<GameObject>();
+    private readonly Stack<List<Collider2D>> _overlapListPool = new Stack<List<Collider2D>>(4);
+    private readonly Stack<HashSet<GameObject>> _hitObjectSetPool = new Stack<HashSet<GameObject>>(4);
+    private readonly Stack<List<Vector3>> _targetPosListPool = new Stack<List<Vector3>>(2);
+
+    private List<Collider2D> RentOverlapList()
+    {
+        var list = _overlapListPool.Count > 0 ? _overlapListPool.Pop() : new List<Collider2D>(32);
+        list.Clear();
+        return list;
+    }
+
+    private void ReturnOverlapList(List<Collider2D> list)
+    {
+        list.Clear();
+        _overlapListPool.Push(list);
+    }
+
+    private HashSet<GameObject> RentHitObjectSet()
+    {
+        var set = _hitObjectSetPool.Count > 0 ? _hitObjectSetPool.Pop() : new HashSet<GameObject>();
+        set.Clear();
+        return set;
+    }
+
+    private void ReturnHitObjectSet(HashSet<GameObject> set)
+    {
+        set.Clear();
+        _hitObjectSetPool.Push(set);
+    }
+
+    private List<Vector3> RentTargetPosList()
+    {
+        var list = _targetPosListPool.Count > 0 ? _targetPosListPool.Pop() : new List<Vector3>(10);
+        list.Clear();
+        return list;
+    }
+
+    private void ReturnTargetPosList(List<Vector3> list)
+    {
+        list.Clear();
+        _targetPosListPool.Push(list);
+    }
 
     /// <summary>
     /// 死体爆破などのスキル範囲爆発をサーバー権威で実行し、全クライアントへ爆風VFXを同期する。
@@ -2549,27 +2600,36 @@ public class SurvivalModeManager : MonoBehaviour
             SendHeatVentCoolDownServer(attackerClientId, extraParam);
         }
 
-        Collider2D[] hits = Physics2D.OverlapCircleAll(position, safeRadius);
-        _skillExplosionHitBuffer.Clear();
-
-        for (int i = 0; i < hits.Length; i++)
+        var hits = RentOverlapList();
+        var hitSet = RentHitObjectSet();
+        try
         {
-            Collider2D col = hits[i];
-            if (col == null) continue;
+            int hitCount = Physics2D.OverlapCircle(position, safeRadius, s_overlapNoFilter, hits);
 
-            GameObject targetGo = LightweightEnemyHandle.ResolveRootObject(col);
-            if (targetGo == null || targetGo == ignoreObject) continue;
-            if (targetGo.CompareTag("Player")) continue;
-            if (!_skillExplosionHitBuffer.Add(targetGo)) continue;
-
-            EnemyTakeDamage takeDamage = targetGo.GetComponent<EnemyTakeDamage>();
-            if (takeDamage == null || takeDamage.IsDead) continue;
-
-            if (knockbackCharge > 0f && targetGo.TryGetComponent<EnemyKnockBack>(out var knockBack))
+            for (int i = 0; i < hitCount; i++)
             {
-                knockBack.SetDirectionAndForce((Vector2)position, knockbackCharge, false, false);
+                Collider2D col = hits[i];
+                if (col == null) continue;
+
+                GameObject targetGo = LightweightEnemyHandle.ResolveRootObject(col);
+                if (targetGo == null || targetGo == ignoreObject) continue;
+                if (targetGo.CompareTag("Player")) continue;
+                if (!hitSet.Add(targetGo)) continue;
+
+                EnemyTakeDamage takeDamage = targetGo.GetComponent<EnemyTakeDamage>();
+                if (takeDamage == null || takeDamage.IsDead) continue;
+
+                if (knockbackCharge > 0f && targetGo.TryGetComponent<EnemyKnockBack>(out var knockBack))
+                {
+                    knockBack.SetDirectionAndForce((Vector2)position, knockbackCharge, false, false);
+                }
+                takeDamage.ApplySurvivalSkillDamageServer(rawDamage, attackerClientId);
             }
-            takeDamage.ApplySurvivalSkillDamageServer(rawDamage, attackerClientId);
+        }
+        finally
+        {
+            ReturnOverlapList(hits);
+            ReturnHitObjectSet(hitSet);
         }
     }
 
@@ -2587,55 +2647,67 @@ public class SurvivalModeManager : MonoBehaviour
         int safeCount = Mathf.Clamp(strikeCount, 1, 10);
         float safeRadius = Mathf.Max(0.8f, impactRadius);
 
-        var targets = new List<Vector3>(safeCount) { anchorPos };
-        if (safeCount > 1)
+        var targets = RentTargetPosList();
+        var hits = RentOverlapList();
+        var seen = RentHitObjectSet();
+        try
         {
-            Collider2D[] nearby = Physics2D.OverlapCircleAll(anchorPos, Mathf.Max(4f, searchRadius));
-            var seen = new HashSet<GameObject>();
-            for (int i = 0; i < nearby.Length && targets.Count < safeCount; i++)
+            targets.Add(anchorPos);
+            if (safeCount > 1)
             {
-                var col = nearby[i];
-                if (col == null) continue;
-                GameObject go = LightweightEnemyHandle.ResolveRootObject(col);
-                if (go == null || go.CompareTag("Player") || !seen.Add(go)) continue;
-                var dmg = go.GetComponent<EnemyTakeDamage>();
-                if (dmg == null || dmg.IsDead) continue;
-                if (Vector2.Distance(go.transform.position, anchorPos) < 1.2f) continue;
-                targets.Add(go.transform.position);
+                int nearbyCount = Physics2D.OverlapCircle(anchorPos, Mathf.Max(4f, searchRadius), s_overlapNoFilter, hits);
+                for (int i = 0; i < nearbyCount && targets.Count < safeCount; i++)
+                {
+                    var col = hits[i];
+                    if (col == null) continue;
+                    GameObject go = LightweightEnemyHandle.ResolveRootObject(col);
+                    if (go == null || go.CompareTag("Player") || !seen.Add(go)) continue;
+                    var dmg = go.GetComponent<EnemyTakeDamage>();
+                    if (dmg == null || dmg.IsDead) continue;
+                    if (Vector2.Distance(go.transform.position, anchorPos) < 1.2f) continue;
+                    targets.Add(go.transform.position);
+                }
+
+                if (fillRemainingInRing && targets.Count < safeCount)
+                {
+                    int remaining = safeCount - targets.Count;
+                    float ringRadius = Mathf.Max(2.6f, safeRadius * 1.35f);
+                    float baseAngle = UnityEngine.Random.Range(0f, Mathf.PI * 2f);
+                    for (int r = 0; r < remaining; r++)
+                    {
+                        float ang = baseAngle + (Mathf.PI * 2f * r / remaining);
+                        Vector3 pos = anchorPos + new Vector3(Mathf.Cos(ang) * ringRadius, Mathf.Sin(ang) * ringRadius, 0f);
+                        targets.Add(pos);
+                    }
+                }
             }
 
-            if (fillRemainingInRing && targets.Count < safeCount)
+            for (int s = 0; s < targets.Count; s++)
             {
-                int remaining = safeCount - targets.Count;
-                float ringRadius = Mathf.Max(2.6f, safeRadius * 1.35f);
-                float baseAngle = UnityEngine.Random.Range(0f, Mathf.PI * 2f);
-                for (int r = 0; r < remaining; r++)
+                Vector3 strikePos = targets[s];
+                PlaySkillVfxLocal(vfxKind, strikePos, strikePos, safeRadius, attackerClientId, 0f);
+                BroadcastSkillVfx(vfxKind, strikePos, strikePos, safeRadius, attackerClientId, 0f);
+
+                hits.Clear();
+                int hitCount = Physics2D.OverlapCircle(strikePos, safeRadius, s_overlapNoFilter, hits);
+                seen.Clear();
+                for (int i = 0; i < hitCount; i++)
                 {
-                    float ang = baseAngle + (Mathf.PI * 2f * r / remaining);
-                    Vector3 pos = anchorPos + new Vector3(Mathf.Cos(ang) * ringRadius, Mathf.Sin(ang) * ringRadius, 0f);
-                    targets.Add(pos);
+                    var col = hits[i];
+                    if (col == null) continue;
+                    GameObject go = LightweightEnemyHandle.ResolveRootObject(col);
+                    if (go == null || go.CompareTag("Player") || !seen.Add(go)) continue;
+                    var dmg = go.GetComponent<EnemyTakeDamage>();
+                    if (dmg == null || dmg.IsDead) continue;
+                    dmg.ApplySurvivalSkillDamageServer(rawDamage, attackerClientId);
                 }
             }
         }
-
-        for (int s = 0; s < targets.Count; s++)
+        finally
         {
-            Vector3 strikePos = targets[s];
-            PlaySkillVfxLocal(vfxKind, strikePos, strikePos, safeRadius, attackerClientId, 0f);
-            BroadcastSkillVfx(vfxKind, strikePos, strikePos, safeRadius, attackerClientId, 0f);
-
-            Collider2D[] hits = Physics2D.OverlapCircleAll(strikePos, safeRadius);
-            _skillExplosionHitBuffer.Clear();
-            for (int i = 0; i < hits.Length; i++)
-            {
-                var col = hits[i];
-                if (col == null) continue;
-                GameObject go = LightweightEnemyHandle.ResolveRootObject(col);
-                if (go == null || go.CompareTag("Player") || !_skillExplosionHitBuffer.Add(go)) continue;
-                var dmg = go.GetComponent<EnemyTakeDamage>();
-                if (dmg == null || dmg.IsDead) continue;
-                dmg.ApplySurvivalSkillDamageServer(rawDamage, attackerClientId);
-            }
+            ReturnTargetPosList(targets);
+            ReturnOverlapList(hits);
+            ReturnHitObjectSet(seen);
         }
     }
 
@@ -2655,58 +2727,68 @@ public class SurvivalModeManager : MonoBehaviour
         float safeRange = Mathf.Max(1.5f, chainRange);
         bool applySlow = slowDurationSeconds > 0f && slowSpeedMultiplier < 0.999f;
 
-        var visited = new HashSet<GameObject>();
-        Vector3 currentPos = originPos;
-
-        for (int step = 0; step < safeChains; step++)
+        var visited = RentHitObjectSet();
+        var nearby = RentOverlapList();
+        try
         {
-            Collider2D[] nearby = Physics2D.OverlapCircleAll(currentPos, safeRange);
-            GameObject bestTarget = null;
-            float bestDistSqr = float.MaxValue;
+            Vector3 currentPos = originPos;
 
-            for (int i = 0; i < nearby.Length; i++)
+            for (int step = 0; step < safeChains; step++)
             {
-                var col = nearby[i];
-                if (col == null) continue;
-                GameObject go = LightweightEnemyHandle.ResolveRootObject(col);
-                if (go == null || go.CompareTag("Player") || visited.Contains(go)) continue;
-                var dmg = go.GetComponent<EnemyTakeDamage>();
-                if (dmg == null || dmg.IsDead) continue;
+                nearby.Clear();
+                int nearbyCount = Physics2D.OverlapCircle(currentPos, safeRange, s_overlapNoFilter, nearby);
+                GameObject bestTarget = null;
+                float bestDistSqr = float.MaxValue;
 
-                float dSqr = ((Vector2)go.transform.position - (Vector2)currentPos).sqrMagnitude;
-                if (step == 0 && dSqr < 0.04f)
+                for (int i = 0; i < nearbyCount; i++)
                 {
-                    visited.Add(go);
-                    if (applySlow && go.TryGetComponent<EnemyMove>(out var originMove))
+                    var col = nearby[i];
+                    if (col == null) continue;
+                    GameObject go = LightweightEnemyHandle.ResolveRootObject(col);
+                    if (go == null || go.CompareTag("Player") || visited.Contains(go)) continue;
+                    var dmg = go.GetComponent<EnemyTakeDamage>();
+                    if (dmg == null || dmg.IsDead) continue;
+
+                    float dSqr = ((Vector2)go.transform.position - (Vector2)currentPos).sqrMagnitude;
+                    if (step == 0 && dSqr < 0.04f)
                     {
-                        originMove.ApplySlowServer(slowSpeedMultiplier, slowDurationSeconds);
+                        visited.Add(go);
+                        if (applySlow && go.TryGetComponent<EnemyMove>(out var originMove))
+                        {
+                            originMove.ApplySlowServer(slowSpeedMultiplier, slowDurationSeconds);
+                        }
+                        continue;
                     }
-                    continue;
+                    if (dSqr < bestDistSqr)
+                    {
+                        bestDistSqr = dSqr;
+                        bestTarget = go;
+                    }
                 }
-                if (dSqr < bestDistSqr)
+
+                if (bestTarget == null) break;
+
+                visited.Add(bestTarget);
+                Vector3 nextPos = bestTarget.transform.position;
+                PlaySkillVfxLocal(vfxKind, currentPos, nextPos, 0.5f, attackerClientId, 0f);
+                BroadcastSkillVfx(vfxKind, currentPos, nextPos, 0.5f, attackerClientId, 0f);
+
+                if (applySlow && bestTarget.TryGetComponent<EnemyMove>(out var targetMove))
                 {
-                    bestDistSqr = dSqr;
-                    bestTarget = go;
+                    targetMove.ApplySlowServer(slowSpeedMultiplier, slowDurationSeconds);
                 }
+
+                if (bestTarget.TryGetComponent<EnemyTakeDamage>(out var takeDamage) && !takeDamage.IsDead)
+                {
+                    takeDamage.ApplySurvivalSkillDamageServer(rawDamage, attackerClientId);
+                }
+                currentPos = nextPos;
             }
-
-            if (bestTarget == null) break;
-
-            visited.Add(bestTarget);
-            Vector3 nextPos = bestTarget.transform.position;
-            PlaySkillVfxLocal(vfxKind, currentPos, nextPos, 0.5f, attackerClientId, 0f);
-            BroadcastSkillVfx(vfxKind, currentPos, nextPos, 0.5f, attackerClientId, 0f);
-
-            if (applySlow && bestTarget.TryGetComponent<EnemyMove>(out var targetMove))
-            {
-                targetMove.ApplySlowServer(slowSpeedMultiplier, slowDurationSeconds);
-            }
-
-            if (bestTarget.TryGetComponent<EnemyTakeDamage>(out var takeDamage) && !takeDamage.IsDead)
-            {
-                takeDamage.ApplySurvivalSkillDamageServer(rawDamage, attackerClientId);
-            }
-            currentPos = nextPos;
+        }
+        finally
+        {
+            ReturnHitObjectSet(visited);
+            ReturnOverlapList(nearby);
         }
     }
 

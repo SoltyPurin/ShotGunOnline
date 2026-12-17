@@ -75,6 +75,7 @@ public class SessionDisconnectHandler : IDisposable
     public void TryCacheDialogFromScene()
     {
         if (_isApplicationQuitting || !Application.isPlaying || _dialogInstance != null) return;
+        if (DedicatedServerBootstrap.IsDedicatedServerMode) return;
 
         var activeScene = SceneManager.GetActiveScene();
         if (_hasSearchedScene && _lastSearchedScene == activeScene) return;

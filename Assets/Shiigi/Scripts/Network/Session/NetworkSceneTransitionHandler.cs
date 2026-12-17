@@ -19,6 +19,9 @@ public class NetworkSceneTransitionHandler : IDisposable
     private readonly string _defaultGameSceneName;
     private string _activeTargetSceneName;
     private readonly List<NetworkObject> _despawnBuffer = new();
+    private readonly List<ulong> _nonHostClientIdsBuffer = new(8);
+    private static readonly List<GameObject> s_rootObjectsBuffer = new(64);
+    private static readonly List<Component> s_componentScratch = new(128);
     private NetworkManager _networkManager;
     private CancellationTokenSource _transitionCts;
     private bool _isTransitioning;
@@ -131,14 +134,19 @@ public class NetworkSceneTransitionHandler : IDisposable
                 writer.WriteValueSafe(fixedModeId);
 
                 var clientIds = networkManager.ConnectedClientsIds;
+                _nonHostClientIdsBuffer.Clear();
                 for (int i = 0; i < clientIds.Count; i++)
                 {
                     ulong clientId = clientIds[i];
                     if (networkManager.IsHost && clientId == networkManager.LocalClientId) continue;
+                    _nonHostClientIdsBuffer.Add(clientId);
+                }
 
+                if (_nonHostClientIdsBuffer.Count > 0)
+                {
                     networkManager.CustomMessagingManager.SendNamedMessage(
                         GameStartingMessageName,
-                        clientId,
+                        _nonHostClientIdsBuffer,
                         writer,
                         NetworkDelivery.ReliableSequenced);
                 }
@@ -255,62 +263,57 @@ public class NetworkSceneTransitionHandler : IDisposable
             camFollow.SetTarget(null);
         }
 
-        // 待機フレーム中に Animator やプレイヤー制御が SpriteRenderer を再有効化するのを防ぐ
-        DisableSceneBehaviours<PlayerMove>();
-        DisableSceneBehaviours<PlayerAiming>();
-        DisableSceneBehaviours<InputPlayerShot>();
+        // アクティブシーン配下のルートから直接走査することで、FindObjectsByType の連発と DontDestroyOnLoad の全件文字列比較を回避する
+        var activeScene = SceneManager.GetActiveScene();
+        if (!activeScene.IsValid() || !activeScene.isLoaded) return;
 
-        var animators = UnityEngine.Object.FindObjectsByType<Animator>(FindObjectsInactive.Include);
-        for (int i = 0; i < animators.Length; i++)
+        s_rootObjectsBuffer.Clear();
+        activeScene.GetRootGameObjects(s_rootObjectsBuffer);
+
+        for (int r = 0; r < s_rootObjectsBuffer.Count; r++)
         {
-            var anim = animators[i];
-            if (anim == null || anim.gameObject.scene.name == "DontDestroyOnLoad") continue;
-            anim.enabled = false;
+            var root = s_rootObjectsBuffer[r];
+            if (root == null) continue;
+
+            s_componentScratch.Clear();
+            root.GetComponentsInChildren(true, s_componentScratch);
+            for (int c = 0; c < s_componentScratch.Count; c++)
+            {
+                var comp = s_componentScratch[c];
+                if (comp == null) continue;
+
+                // 待機フレーム中に Animator やプレイヤー制御が SpriteRenderer を再有効化するのを防ぐ
+                if (comp is PlayerMove || comp is PlayerAiming || comp is InputPlayerShot)
+                {
+                    var mb = (MonoBehaviour)comp;
+                    mb.StopAllCoroutines();
+                    mb.enabled = false;
+                }
+                else if (comp is Animator anim)
+                {
+                    anim.enabled = false;
+                }
+                else if (comp is ParticleSystem ps)
+                {
+                    ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+                }
+                else if (comp is SpriteRenderer sr)
+                {
+                    sr.enabled = false;
+                }
+                else if (comp is LineRenderer lr)
+                {
+                    lr.enabled = false;
+                }
+                else if (comp is TrailRenderer tr)
+                {
+                    tr.enabled = false;
+                }
+            }
         }
 
-        var particles = UnityEngine.Object.FindObjectsByType<ParticleSystem>(FindObjectsInactive.Include);
-        for (int i = 0; i < particles.Length; i++)
-        {
-            var ps = particles[i];
-            if (ps == null || ps.gameObject.scene.name == "DontDestroyOnLoad") continue;
-            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
-        }
-
-        var spriteRenderers = UnityEngine.Object.FindObjectsByType<SpriteRenderer>(FindObjectsInactive.Include);
-        for (int i = 0; i < spriteRenderers.Length; i++)
-        {
-            var sr = spriteRenderers[i];
-            if (sr == null || sr.gameObject.scene.name == "DontDestroyOnLoad") continue;
-            sr.enabled = false;
-        }
-
-        var lineRenderers = UnityEngine.Object.FindObjectsByType<LineRenderer>(FindObjectsInactive.Include);
-        for (int i = 0; i < lineRenderers.Length; i++)
-        {
-            var lr = lineRenderers[i];
-            if (lr == null || lr.gameObject.scene.name == "DontDestroyOnLoad") continue;
-            lr.enabled = false;
-        }
-
-        var trailRenderers = UnityEngine.Object.FindObjectsByType<TrailRenderer>(FindObjectsInactive.Include);
-        for (int i = 0; i < trailRenderers.Length; i++)
-        {
-            var tr = trailRenderers[i];
-            if (tr == null || tr.gameObject.scene.name == "DontDestroyOnLoad") continue;
-            tr.enabled = false;
-        }
-    }
-
-    private static void DisableSceneBehaviours<T>() where T : MonoBehaviour
-    {
-        var behaviours = UnityEngine.Object.FindObjectsByType<T>(FindObjectsInactive.Include);
-        for (int i = 0; i < behaviours.Length; i++)
-        {
-            var b = behaviours[i];
-            if (b == null || b.gameObject.scene.name == "DontDestroyOnLoad") continue;
-            b.StopAllCoroutines();
-            b.enabled = false;
-        }
+        s_componentScratch.Clear();
+        s_rootObjectsBuffer.Clear();
     }
 
     private void HandleSceneEvent(SceneEvent sceneEvent)

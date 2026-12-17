@@ -38,6 +38,8 @@ public class EnemyNetworkTransform : NetworkTransform
     public Vector2 ServerPosition { get; private set; }
 
     // バッチ同期用の内部状態（EnemyBatchPositionSync から参照・更新）
+    internal int BatchListIndex { get; set; } = -1;
+    internal Transform CachedTransform { get; private set; }
     internal float NextBatchSendTime { get; set; }
     internal Vector2 LastBatchSentPosition { get; set; }
     internal bool ForceNextBatchSend { get; set; }
@@ -138,8 +140,9 @@ public class EnemyNetworkTransform : NetworkTransform
 
     internal void InitializeBatchSyncState(float initialNextSendTime)
     {
+        CachedTransform = transform;
         NextBatchSendTime = initialNextSendTime;
-        LastBatchSentPosition = transform.position;
+        LastBatchSentPosition = CachedTransform.position;
         ForceNextBatchSend = false;
     }
 
