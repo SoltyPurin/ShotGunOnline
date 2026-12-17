@@ -112,33 +112,32 @@ public class EnemyCountAndCreateTime : NetworkBehaviour
                 return;
             }
 
+            int serverPlayerCount = Mathf.Max(1, NetworkManager.Singleton.ConnectedClientsIds.Count);
             // Dedicated Server (IsServer && !IsClient) では ClientRpc が自端末で実行されないため、サーバー側もタイマーを初期化する
             if (!IsClient)
             {
-                SetupTimerLocal(count, difficulty, type, zombiModeSpawnInterval);
+                SetupTimerLocal(count, difficulty, type, zombiModeSpawnInterval, serverPlayerCount);
             }
-            EnemyCountClientRpc(count, difficulty, type, zombiModeSpawnInterval);
+            EnemyCountClientRpc(count, difficulty, type, zombiModeSpawnInterval, serverPlayerCount);
 
             return;
         }
-            // オフライン / ソロプレイ時は直接ローカルで実行
-            SetupTimerLocal(count, difficulty, type, zombiModeSpawnInterval);
+        // オフライン / ソロプレイ時は直接ローカルで実行
+        SetupTimerLocal(count, difficulty, type, zombiModeSpawnInterval, 1);
     }
 
     [ClientRpc]
-    private void EnemyCountClientRpc(int count, int difficulty, Wave.WaveEnemyType type,float zombiModeSpawnInterval)
+    private void EnemyCountClientRpc(int count, int difficulty, Wave.WaveEnemyType type, float zombiModeSpawnInterval, int playerCount)
     {
-        SetupTimerLocal(count, difficulty, type, zombiModeSpawnInterval);
+        SetupTimerLocal(count, difficulty, type, zombiModeSpawnInterval, playerCount);
     }
 
-    private void SetupTimerLocal(int count, int difficulty, Wave.WaveEnemyType type,float zombiModeSpawnInterval)
+    private void SetupTimerLocal(int count, int difficulty, Wave.WaveEnemyType type, float zombiModeSpawnInterval, int playerCount = 1)
     {
         _currentWaveTime = 0f;
         _canCountTimer = false;
 
-        int curPlayerCount = NetworkManager.Singleton != null
-            ? Mathf.Max(1, NetworkManager.Singleton.ConnectedClientsList.Count)
-            : 1;
+        int curPlayerCount = Mathf.Max(1, playerCount);
         float modifyValue = curPlayerCount * _modifyTimeForPlayers;
         switch (type)
         {
@@ -288,7 +287,13 @@ public class EnemyCountAndCreateTime : NetworkBehaviour
         WaveManager waveManager = FindAnyObjectByType<WaveManager>();
         if (waveManager != null)
         {
-            waveManager.SyncScoreClientRpc(_timeRank, _scoreData.DamageTakenCount, _currentWaveTime);
+            int damageCount = _scoreData.DamageTakenCount;
+            // Dedicated Server では ClientRpc が自端末で実行されないため、サーバー側の ScoreData にも反映して最終同期に備える
+            if (isDedicatedServer)
+            {
+                _scoreData.SetScore(_timeRank, damageCount, _currentWaveTime);
+            }
+            waveManager.SyncScoreClientRpc(_timeRank, damageCount, _currentWaveTime);
         }
         //_scoreData.SetScore(_timeRank, _playerDamage.DamageCount, _initWaveTime);
         if (_playerDamage != null)
