@@ -13,6 +13,7 @@ public class StoneFallToCliff : EnemyFallToCliff
     /// </summary>
     public override void FallMethod()
     {
+        Debug.Log("落下のアニメーション再生");
         _seManager.PlayDropSound();
         _animator.SetTrigger(FALLTRIGGER);
         if (this.gameObject.activeInHierarchy)
