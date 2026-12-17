@@ -272,8 +272,14 @@ public class LobbySessionService : ILobbySessionService, IDisposable
             roomName = roomName.Substring(0, MaxRoomNameLength);
         }
 
-        int playerCapacity = Mathf.Clamp(maxPlayers, 1, 16);
-        // 専用サーバー自身がホストとして 1 枠消費するため、UGS セッションの MaxPlayers は +1 で作成する
+        // UGS Lobby の MaxPlayers 上限（8）に専用サーバー自身の 1 枠が含まれるため、
+        // Lobby 公開時の実参加プレイヤー上限は MaxPlayers - 1（最大 7 人）にクランプする
+        int maxLobbyPlayerCapacity = Mathf.Max(1, MaxPlayers - 1);
+        int playerCapacity = Mathf.Clamp(maxPlayers, 1, maxLobbyPlayerCapacity);
+        if (maxPlayers > maxLobbyPlayerCapacity)
+        {
+            ServerConsoleLog.Warn($"Requested maxPlayers={maxPlayers} exceeds UGS Lobby limit (server slot + {maxLobbyPlayerCapacity} players = {MaxPlayers}). Clamped to {playerCapacity}.");
+        }
         int sessionMaxPlayers = playerCapacity + 1;
 
         _isConnecting = true;
