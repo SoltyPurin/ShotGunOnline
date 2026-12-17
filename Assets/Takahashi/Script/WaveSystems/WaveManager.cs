@@ -740,8 +740,20 @@ public class WaveManager : Unity.Netcode.NetworkBehaviour
             int min = _scoreManager.Minute;
             float sec = _scoreManager.Second;
             int totalDamage = ScoreData._scoreData != null ? ScoreData._scoreData.TotalTakenDamage : 0;
+            int onlinePlayerCount = NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening
+                ? Mathf.Max(1, NetworkManager.Singleton.ConnectedClientsIds.Count)
+                : 1;
+            int[] scoreList = ScoreData._scoreData != null && ScoreData._scoreData.ScoreList != null
+                ? ScoreData._scoreData.ScoreList
+                : System.Array.Empty<int>();
+
+            if (ScoreData._scoreData != null)
+            {
+                ScoreData._scoreData.SetSyncedOnlinePlayerCount(onlinePlayerCount);
+            }
+
             FreezeWatchdogLogger.Checkpoint("WaveManager.BossWaveEnd: SyncFinalScoreClientRpc 送信直前");
-            SyncFinalScoreClientRpc(min, sec, totalDamage);
+            SyncFinalScoreClientRpc(min, sec, totalDamage, onlinePlayerCount, scoreList);
         }
 
         FreezeWatchdogLogger.Checkpoint("WaveManager.BossWaveEnd: StartSceneTransition 呼出直前");
@@ -749,10 +761,10 @@ public class WaveManager : Unity.Netcode.NetworkBehaviour
     }
 
     /// <summary>
-    /// 全クライアント端末の GetScoreManager にクリアタイムを同期書き込みする RPC
+    /// 全クライアント端末の GetScoreManager・ScoreData に最終クリアタイム・スコア配列・被弾数・参加人数を同期する RPC
     /// </summary>
     [ClientRpc]
-    private void SyncFinalScoreClientRpc(int minute, float seconds, int totalDamageCount)
+    private void SyncFinalScoreClientRpc(int minute, float seconds, int totalDamageCount, int onlinePlayerCount, int[] scoreList)
     {
         FreezeWatchdogLogger.Checkpoint("WaveManager.SyncFinalScoreClientRpc: 受信");
         if (GetScoreManager._this != null)
@@ -766,7 +778,7 @@ public class WaveManager : Unity.Netcode.NetworkBehaviour
 
         if (ScoreData._scoreData != null)
         {
-            ScoreData._scoreData.SyncTotalDamageFromHost(totalDamageCount);
+            ScoreData._scoreData.SyncFinalScoresFromHost(totalDamageCount, onlinePlayerCount, scoreList);
         }
     }
 

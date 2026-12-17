@@ -35,6 +35,7 @@ public class ScoreData : MonoBehaviour
     private int _totalEnemyCount = 0;
     private int _survivalReachedWave = 1;
     private int _survivalBestWave = 1;
+    private int _syncedOnlinePlayerCount = 0;
     #endregion
 
     #region ゲッター変数群
@@ -92,6 +93,12 @@ public class ScoreData : MonoBehaviour
 
     public int SurvivalReachedWave => _survivalReachedWave;
     public int SurvivalBestWave => _survivalBestWave;
+    public int SyncedOnlinePlayerCount => _syncedOnlinePlayerCount;
+
+    public void SetSyncedOnlinePlayerCount(int count)
+    {
+        _syncedOnlinePlayerCount = Mathf.Max(1, count);
+    }
 
     public void SetSurvivalWaveRecord(int reachedWave, int bestWave)
     {
@@ -135,10 +142,14 @@ public class ScoreData : MonoBehaviour
     {
         _enemyCountAndCreateTime = GetComponent<EnemyCountAndCreateTime>();
         _scoreUIManager = FindAnyObjectByType<ScoreUIManager>();
-        _waveManager = GameObject.FindWithTag(WAVEMANAGER).GetComponent<WaveManager>();
-        int waveCount = _waveManager.TotalWaveCount;
-        _scoreList = new int[waveCount];
-        _scoreCharList = new string[waveCount];
+        GameObject waveManObj = GameObject.FindWithTag(WAVEMANAGER);
+        _waveManager = waveManObj != null ? waveManObj.GetComponent<WaveManager>() : FindAnyObjectByType<WaveManager>();
+        if (_waveManager != null && (_scoreList == null || _scoreList.Length == 0))
+        {
+            int waveCount = _waveManager.TotalWaveCount;
+            _scoreList = new int[waveCount];
+            _scoreCharList = new string[waveCount];
+        }
     }
 
     public void SaveMaxCombo(int maxCombo)
@@ -276,5 +287,38 @@ public class ScoreData : MonoBehaviour
     public void SyncTotalDamageFromHost(int totalDamage)
     {
         _totalTakenDamage = totalDamage;
+    }
+
+    /// <summary>
+    /// ホスト／サーバーから最終リザルト用の全ウェーブスコア・通算被弾数・参加人数を同期する
+    /// </summary>
+    public void SyncFinalScoresFromHost(int totalDamage, int onlinePlayerCount, int[] hostScoreList)
+    {
+        _totalTakenDamage = totalDamage;
+        _syncedOnlinePlayerCount = Mathf.Max(1, onlinePlayerCount);
+
+        if (hostScoreList != null && hostScoreList.Length > 0)
+        {
+            _scoreList = new int[hostScoreList.Length];
+            _scoreCharList = new string[hostScoreList.Length];
+            for (int i = 0; i < hostScoreList.Length; i++)
+            {
+                int val = hostScoreList[i];
+                _scoreList[i] = val;
+                if (val >= _sRankValue)
+                {
+                    _scoreCharList[i] = "S";
+                }
+                else if (val >= _aRankValue)
+                {
+                    _scoreCharList[i] = "A";
+                }
+                else
+                {
+                    _scoreCharList[i] = "B";
+                }
+            }
+            _initListIndex = hostScoreList.Length;
+        }
     }
 }

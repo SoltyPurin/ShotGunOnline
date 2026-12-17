@@ -109,6 +109,10 @@ public class PlayerDamageKnockBack : NetworkBehaviour
     #endregion
 
     private Coroutine _hitStopCoroutine = null;
+    private Rigidbody2D _rigidBody = default;
+    private const float WallCastSkinWidth = 0.04f;
+    private const int EnemyLayer = 6;
+    private readonly RaycastHit2D[] _wallCastHits = new RaycastHit2D[16];
     private bool IsLocalControl => IsOwner || !IsSpawned;
 
     private void Start()
@@ -121,6 +125,7 @@ public class PlayerDamageKnockBack : NetworkBehaviour
         if (hpObj != null) _hpSprite = hpObj.GetComponent<HPSprite>();
 
         _knockBack = GetComponent<PlayerKnockBack>();
+        _rigidBody = GetComponent<Rigidbody2D>();
         _playerSE = GetComponent<PlayerSEControlScript>();
         _inputPlayerShot = GetComponent<InputPlayerShot>();
         _trenble = GetComponent<PlayerTrenble>();
@@ -722,8 +727,14 @@ public class PlayerDamageKnockBack : NetworkBehaviour
         if (_isKnockBacking)
         {
             _playerAnim.KnockBack();
-            //吹き飛び方向に移動させる
-            transform.position += (Vector3)_contactNormal * _force * Time.fixedDeltaTime;
+            //吹き飛び方向に壁貫通を防ぎながら移動させる
+            Vector2 moveDir = _contactNormal.normalized;
+            float moveDist = _force * Time.fixedDeltaTime;
+            if (moveDist > 0.0001f && moveDir.sqrMagnitude > 0.0001f && TryMoveWithWallSweep(moveDir, moveDist))
+            {
+                CollisionWall();
+                return;
+            }
             //ステートをダメージノックバックにする
             if (IsLocalControl)
             {
@@ -781,5 +792,52 @@ public class PlayerDamageKnockBack : NetworkBehaviour
                     break;
             }
         }
+    }
+
+    private bool TryMoveWithWallSweep(Vector2 direction, float distance)
+    {
+        if (_rigidBody == null)
+        {
+            _rigidBody = GetComponent<Rigidbody2D>();
+        }
+
+        if (_rigidBody == null)
+        {
+            transform.position += (Vector3)(direction * distance);
+            return false;
+        }
+
+        ContactFilter2D filter = new ContactFilter2D
+        {
+            useTriggers = false,
+            useLayerMask = true,
+            layerMask = Physics2D.GetLayerCollisionMask(gameObject.layer)
+        };
+
+        int hitCount = _rigidBody.Cast(direction, filter, _wallCastHits, distance + WallCastSkinWidth);
+        float minHitDist = float.MaxValue;
+        bool hitWall = false;
+
+        for (int i = 0; i < hitCount; i++)
+        {
+            var col = _wallCastHits[i].collider;
+            if (col == null || col.isTrigger) continue;
+            if (col.gameObject == gameObject || col.transform.IsChildOf(transform)) continue;
+            if (col.CompareTag("Player") || col.gameObject.layer == EnemyLayer) continue;
+
+            if (_wallCastHits[i].distance < minHitDist)
+            {
+                minHitDist = _wallCastHits[i].distance;
+                hitWall = true;
+            }
+        }
+
+        float safeDist = hitWall ? Mathf.Max(0f, minHitDist - WallCastSkinWidth) : distance;
+        if (safeDist > 0.0001f)
+        {
+            transform.position += (Vector3)(direction * safeDist);
+        }
+
+        return hitWall;
     }
 }
