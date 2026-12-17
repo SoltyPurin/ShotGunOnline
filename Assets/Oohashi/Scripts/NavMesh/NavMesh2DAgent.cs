@@ -42,6 +42,8 @@ public class NavMesh2DAgent : Unity.Netcode.NetworkBehaviour
     // シーンに NavMesh が存在するかのキャッシュ（シーン切替時に自動リセット）
     private static int s_sceneNavMeshHandle = -1;
     private static bool s_sceneHasNavMesh = true;
+    private static readonly RaycastHit2D[] s_fallbackWallHits = new RaycastHit2D[4];
+    private static readonly float[] s_fallbackMidRatios = { 0.7f, 0.4f };
 
     /// <summary>
     /// クライアント側でもローカルに移動計算を行うか(雑魚敵のローカルシミュレーション用)
@@ -163,7 +165,10 @@ public class NavMesh2DAgent : Unity.Netcode.NetworkBehaviour
         float effectiveRepathInterval = GetAdaptiveRepathInterval();
         bool targetMovedFar = (_lastTargetPos - target).sqrMagnitude > TARGET_MOVED_SQR;
         bool selfDisplacedFar = (_lastCurrentPos - current).sqrMagnitude > SELF_DISPLACED_SQR;
-        bool hasNoPath = _cornerCount == 0 || _path.status == NavMeshPathStatus.PathInvalid;
+        bool isStuckAtSingleCorner = _cornerCount == 1
+            && (current - (Vector2)_cornerBuffer[0]).sqrMagnitude <= CORNER_ARRIVE_SQR
+            && (current - target).sqrMagnitude > CORNER_ARRIVE_SQR;
+        bool hasNoPath = _cornerCount == 0 || _path.status == NavMeshPathStatus.PathInvalid || isStuckAtSingleCorner;
 
         // 一定時間経過、目的地/現在地が大きく変化、または経路が空のときのみNavMesh経路を再計算
         if (_repathTimer >= effectiveRepathInterval || targetMovedFar || selfDisplacedFar || hasNoPath)
@@ -179,19 +184,25 @@ public class NavMesh2DAgent : Unity.Netcode.NetworkBehaviour
 
                 if (TrySampleTargetNavMeshCached(target, out Vector3 targetHitPos))
                 {
-                    NavMesh.CalculatePath(startHit.position, targetHitPos, NavMesh.AllAreas, _path);
-                    if (_path.status == NavMeshPathStatus.PathInvalid)
+                    if (!TryBuildValidPath(startHit.position, targetHitPos, current))
                     {
-                        _path.ClearCorners();
-                        _cornerCount = 0;
-                    }
-                    else
-                    {
-                        // GetCornersNonAlloc でヒープアロケーションを完全ゼロ化
-                        _cornerCount = _path.GetCornersNonAlloc(_cornerBuffer);
-                        if (_cornerCount > 1 && (current - (Vector2)_cornerBuffer[0]).sqrMagnitude <= CORNER_ARRIVE_SQR)
+                        // ターゲットが壁際・崖際等で到達不能な点にスナップされた場合、中間点へ寄せて代替経路を探索する
+                        bool recovered = false;
+                        for (int r = 0; r < s_fallbackMidRatios.Length; r++)
                         {
-                            _currentCornerIndex = 1;
+                            Vector2 mid = Vector2.Lerp(current, target, s_fallbackMidRatios[r]);
+                            if (NavMesh.SamplePosition(mid, out NavMeshHit midHit, TARGET_SAMPLE_RADIUS, NavMesh.AllAreas)
+                                && TryBuildValidPath(startHit.position, midHit.position, current))
+                            {
+                                recovered = true;
+                                break;
+                            }
+                        }
+
+                        if (!recovered)
+                        {
+                            _path.ClearCorners();
+                            _cornerCount = 0;
                         }
                     }
                 }
@@ -209,22 +220,35 @@ public class NavMesh2DAgent : Unity.Netcode.NetworkBehaviour
         }
 
         // 経路が見つからなかった場合の安全なフォールバック
-        if (_cornerCount == 0 || _path.status == NavMeshPathStatus.PathInvalid)
+        bool isInvalidOrStuck = _cornerCount == 0
+            || _path.status == NavMeshPathStatus.PathInvalid
+            || (_cornerCount == 1
+                && (current - (Vector2)_cornerBuffer[0]).sqrMagnitude <= CORNER_ARRIVE_SQR
+                && (current - target).sqrMagnitude > CORNER_ARRIVE_SQR);
+        if (isInvalidOrStuck)
         {
+            float effectiveSpeed = _moveSpeed * (_enemyMove != null ? _enemyMove.SlowSpeedMultiplier : 1f);
+
             if (_hasValidNavMeshNearSelf)
             {
-                // NavMeshが存在するステージでは、崖や穴を無視してtargetへ直進させない。
-                // ノックバック等でNavMesh外へ少し出た場合のみ、最寄りのNavMesh上へ安全に戻す。
+                // ノックバック等でNavMesh外へ少し出た場合は最寄りのNavMesh上へ安全に戻す
                 if ((current - _nearestNavMeshPos).sqrMagnitude > 0.15f * 0.15f)
                 {
-                    Vector2 safePos = Vector2.MoveTowards(current, _nearestNavMeshPos, _moveSpeed * Time.fixedDeltaTime);
+                    Vector2 safePos = Vector2.MoveTowards(current, _nearestNavMeshPos, effectiveSpeed * Time.fixedDeltaTime);
                     transform.position = new Vector3(safePos.x, safePos.y, transform.position.z);
                     _lastCurrentPos = safePos;
+                    return;
                 }
-                else
+
+                // NavMesh上かつターゲット方向の一歩先に安全な床とNavMeshがあり壁に塞がれていない場合のみ前進し、全員棒立ちを防ぐ
+                if (TryStepSafelyTowardTarget(current, target, effectiveSpeed * Time.fixedDeltaTime, out Vector2 safeStep))
                 {
-                    _lastCurrentPos = current;
+                    transform.position = new Vector3(safeStep.x, safeStep.y, transform.position.z);
+                    _lastCurrentPos = safeStep;
+                    return;
                 }
+
+                _lastCurrentPos = current;
                 return;
             }
 
@@ -232,7 +256,6 @@ public class NavMesh2DAgent : Unity.Netcode.NetworkBehaviour
             if (!CheckSceneHasNavMesh(current))
             {
                 Vector2 directDir = (target - current).normalized;
-                float effectiveSpeed = _moveSpeed * (_enemyMove != null ? _enemyMove.SlowSpeedMultiplier : 1f);
                 Vector2 nextDirect = current + directDir * effectiveSpeed * Time.fixedDeltaTime;
                 transform.position = new Vector3(nextDirect.x, nextDirect.y, transform.position.z);
                 _lastCurrentPos = nextDirect;
@@ -267,6 +290,89 @@ public class NavMesh2DAgent : Unity.Netcode.NetworkBehaviour
         {
             _lastCurrentPos = current;
         }
+    }
+
+    /// <summary>
+    /// NavMesh.CalculatePath を実行し、実際に移動可能なコーナー列が得られた場合のみ true を返す。
+    /// </summary>
+    private bool TryBuildValidPath(Vector3 startPos, Vector3 endPos, Vector2 current)
+    {
+        NavMesh.CalculatePath(startPos, endPos, NavMesh.AllAreas, _path);
+        if (_path.status == NavMeshPathStatus.PathInvalid)
+        {
+            _cornerCount = 0;
+            return false;
+        }
+
+        _cornerCount = _path.GetCornersNonAlloc(_cornerBuffer);
+        if (_cornerCount <= 0)
+        {
+            return false;
+        }
+
+        if (_cornerCount == 1 && (current - (Vector2)_cornerBuffer[0]).sqrMagnitude <= CORNER_ARRIVE_SQR)
+        {
+            return false;
+        }
+
+        _currentCornerIndex = 0;
+        if (_cornerCount > 1 && (current - (Vector2)_cornerBuffer[0]).sqrMagnitude <= CORNER_ARRIVE_SQR)
+        {
+            _currentCornerIndex = 1;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// 経路計算失敗時に、崖や穴へ落ちず壁にもめり込まない安全な範囲でターゲット方向へ1ステップ前進できるか判定する。
+    /// </summary>
+    private static bool TryStepSafelyTowardTarget(Vector2 current, Vector2 target, float stepDistance, out Vector2 nextPos)
+    {
+        nextPos = current;
+        if (stepDistance <= 0.0001f) return false;
+
+        Vector2 toTarget = target - current;
+        float distSqr = toTarget.sqrMagnitude;
+        if (distSqr <= CORNER_ARRIVE_SQR) return false;
+
+        Vector2 dir = toTarget / Mathf.Sqrt(distSqr);
+        Vector2 candidate = Vector2.MoveTowards(current, target, stepDistance);
+
+        // 崖落ち防止: 一歩先とその少し前方（0.35m先）に床があることを確認
+        if (FallToCliff.HasActiveFallToCliff)
+        {
+            Vector2 probeAhead = current + dir * Mathf.Max(stepDistance, 0.35f);
+            if (!FallToCliff.HasGroundAt(candidate, 0.45f, 0.45f) ||
+                !FallToCliff.HasGroundAt(probeAhead, 0.35f, 0.35f))
+            {
+                return false;
+            }
+        }
+
+        // NavMesh 上に留まることを確認
+        if (!NavMesh.SamplePosition(candidate, out NavMeshHit hit, 0.55f, NavMesh.AllAreas))
+        {
+            return false;
+        }
+        if (((Vector2)hit.position - candidate).sqrMagnitude > 0.35f * 0.35f)
+        {
+            return false;
+        }
+
+        // 壁コライダーに塞がれていないことを確認
+        int hitCount = Physics2D.Raycast(current, dir, ContactFilter2D.noFilter, s_fallbackWallHits, stepDistance + 0.35f);
+        for (int i = 0; i < hitCount; i++)
+        {
+            Collider2D col = s_fallbackWallHits[i].collider;
+            if (col != null && !col.isTrigger && col.CompareTag("Wall"))
+            {
+                return false;
+            }
+        }
+
+        nextPos = candidate;
+        return true;
     }
 
     /// <summary>

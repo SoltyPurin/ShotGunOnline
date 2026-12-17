@@ -135,7 +135,7 @@ public class SurvivalArenaLocator
             Vector3 chosen = center;
             bool found = false;
 
-            for (int retry = 0; retry < 4; retry++)
+            for (int retry = 0; retry < 8; retry++)
             {
                 float jitterAngle = Random.Range(-0.35f, 0.35f) * angleStep;
                 float angle = baseAngleOffset + angleStep * i + jitterAngle + retry * 0.6f;
@@ -155,15 +155,16 @@ public class SurvivalArenaLocator
 
             if (!found)
             {
-                // 最終フォールバック: NavMesh があれば中心付近へスナップ、なければ最小半径上の点
+                // 最終フォールバック: 崖外・穴上を避けるため、最寄りの安全な床へ必ずスナップする
                 float fallbackAngle = baseAngleOffset + angleStep * i;
-                chosen = new Vector3(
+                Vector3 fallbackCandidate = new Vector3(
                     center.x + Mathf.Cos(fallbackAngle) * safeMinR,
                     center.y + Mathf.Sin(fallbackAngle) * safeMinR,
                     0f);
-                if (sceneHasNavMesh && NavMesh.SamplePosition(chosen, out NavMeshHit hit, safeMaxR, NavMesh.AllAreas))
+                chosen = ResolveNearestSafeFloorPoint(fallbackCandidate, SurvivalPlayerAgent.ActiveAgents);
+                if (!HasSafeGroundMargin(chosen) || HasBlockingColliderOrHazard(chosen))
                 {
-                    chosen = new Vector3(hit.position.x, hit.position.y, 0f);
+                    chosen = ResolveNearestSafeFloorPoint(center, SurvivalPlayerAgent.ActiveAgents);
                 }
             }
 
@@ -177,6 +178,11 @@ public class SurvivalArenaLocator
     public bool IsSafeFloorPoint(Vector3 point)
     {
         if (HasBlockingColliderOrHazard(point))
+        {
+            return false;
+        }
+
+        if (!HasSafeGroundMargin(point))
         {
             return false;
         }
@@ -208,7 +214,7 @@ public class SurvivalArenaLocator
         if (hasNavHit)
         {
             snapped = new Vector3(navHit.position.x, navHit.position.y, 0f);
-            if (!HasBlockingColliderOrHazard(snapped))
+            if (!HasBlockingColliderOrHazard(snapped) && HasSafeGroundMargin(snapped))
             {
                 return snapped;
             }
@@ -224,14 +230,14 @@ public class SurvivalArenaLocator
             if (NavMesh.SamplePosition(probe, out NavMeshHit stepHit, 1.8f, NavMesh.AllAreas))
             {
                 Vector3 candidate = new Vector3(stepHit.position.x, stepHit.position.y, 0f);
-                if (!HasBlockingColliderOrHazard(candidate))
+                if (!HasBlockingColliderOrHazard(candidate) && HasSafeGroundMargin(candidate))
                 {
                     return candidate;
                 }
             }
         }
 
-        return hasNavHit ? snapped : arenaCenter;
+        return HasSafeGroundMargin(arenaCenter) ? arenaCenter : (hasNavHit ? snapped : arenaCenter);
     }
 
     private bool TrySnapAndValidateWalkable(Vector3 candidate, bool sceneHasNavMesh, out Vector3 validated)
@@ -251,7 +257,34 @@ public class SurvivalArenaLocator
             return false;
         }
 
+        if (!HasSafeGroundMargin(validated))
+        {
+            return false;
+        }
+
         return true;
+    }
+
+    /// <summary>
+    /// FallToCliff が有効なステージにおいて、敵の足元および崖際マージン内に確実に床コライダーが存在するかを検証する。
+    /// </summary>
+    private static bool HasSafeGroundMargin(Vector2 point)
+    {
+        if (!FallToCliff.HasActiveFallToCliff)
+        {
+            return true;
+        }
+
+        if (!FallToCliff.HasGroundAt(point, 0.5f, 0.5f))
+        {
+            return false;
+        }
+
+        const float margin = 0.35f;
+        return FallToCliff.HasGroundAt(new Vector2(point.x + margin, point.y), 0.2f, 0.2f)
+            && FallToCliff.HasGroundAt(new Vector2(point.x - margin, point.y), 0.2f, 0.2f)
+            && FallToCliff.HasGroundAt(new Vector2(point.x, point.y + margin), 0.2f, 0.2f)
+            && FallToCliff.HasGroundAt(new Vector2(point.x, point.y - margin), 0.2f, 0.2f);
     }
 
     private bool HasBlockingColliderOrHazard(Vector2 point)

@@ -1820,26 +1820,75 @@ public class SurvivalModeManager : MonoBehaviour
         RefreshWaveHudLocal();
     }
 
+    private const int MaxSyncPlayersNonFragmentedBytes = 1000;
+    private readonly List<SurvivalPlayerState> _playerSyncBatchScratch = new List<SurvivalPlayerState>(8);
+
     private void BroadcastPlayerStates()
     {
         _playerStatesDirty = false;
         _lastPlayerSyncSendTime = Time.unscaledTime;
         var nm = NetworkManager.Singleton;
         if (nm == null || !nm.IsServer || nm.CustomMessagingManager == null) return;
+        if (_playerStates.Count == 0) return;
 
-        int count = _playerStates.Count;
-        int capacity = 32;
+        // NGO の ReliableSequenced は非フラグメント上限(約1,280B)を超えると OverflowException を投げるため、
+        // 8人プレイ＋多数の強化所持時でも上限を超えないようチャンク分割して送信する。
+        _playerSyncBatchScratch.Clear();
+        int batchEstimatedBytes = 16;
+
         foreach (var kv in _playerStates)
         {
-            capacity += kv.Value.EstimateSerializedBytes();
+            var state = kv.Value;
+            if (state == null) continue;
+
+            int entryBytes = state.EstimateSerializedBytes();
+            if (_playerSyncBatchScratch.Count > 0 && batchEstimatedBytes + entryBytes > MaxSyncPlayersNonFragmentedBytes)
+            {
+                SendPlayerStatesBatch(nm, _playerSyncBatchScratch, batchEstimatedBytes);
+                _playerSyncBatchScratch.Clear();
+                batchEstimatedBytes = 16;
+            }
+
+            _playerSyncBatchScratch.Add(state);
+            batchEstimatedBytes += entryBytes;
         }
-        using var writer = new FastBufferWriter(capacity, Unity.Collections.Allocator.Temp);
+
+        if (_playerSyncBatchScratch.Count > 0)
+        {
+            SendPlayerStatesBatch(nm, _playerSyncBatchScratch, batchEstimatedBytes);
+            _playerSyncBatchScratch.Clear();
+        }
+    }
+
+    private static void SendPlayerStatesBatch(
+        NetworkManager nm,
+        List<SurvivalPlayerState> batch,
+        int estimatedCapacity)
+    {
+        int count = batch.Count;
+        if (count <= 0) return;
+
+        int capacity = Mathf.Max(32, estimatedCapacity + 32);
+        using var writer = new FastBufferWriter(capacity, Unity.Collections.Allocator.Temp, Mathf.Max(capacity * 2, 4096));
         writer.WriteValueSafe(count);
-        foreach (var kv in _playerStates)
+        for (int i = 0; i < count; i++)
         {
-            kv.Value.WriteTo(writer);
+            batch[i].WriteTo(writer);
         }
-        SendToNonHostClients(nm, SyncPlayersMsg, writer);
+
+        // 万が一 1 人分だけでも非フラグメント上限を超える場合はフラグメント配信へフォールバックする
+        NetworkDelivery delivery = writer.Length > MaxSyncPlayersNonFragmentedBytes
+            ? NetworkDelivery.ReliableFragmentedSequenced
+            : NetworkDelivery.ReliableSequenced;
+
+        try
+        {
+            SendToNonHostClients(nm, SyncPlayersMsg, writer, delivery);
+        }
+        catch (Exception ex)
+        {
+            Debug.LogError($"[SurvivalMode] SyncPlayersMsg 送信に失敗しました (count={count}, bytes={writer.Length}, delivery={delivery}): {ex}");
+        }
     }
 
     private void OnSyncPlayersReceived(ulong senderId, FastBufferReader reader)

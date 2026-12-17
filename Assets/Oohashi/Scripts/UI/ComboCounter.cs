@@ -5,47 +5,47 @@ using UnityEngine.UI;
 
 public class ComboCounter : MonoBehaviour
 {
-    [SerializeField, Header("ƒRƒ“ƒ{‚ğˆê’â~‚·‚é‚½‚ß‚ÌƒEƒF[ƒuƒ}ƒl[ƒWƒƒ[")]
+    [SerializeField, Header("ã‚³ãƒ³ãƒœã‚’ä¸€æ™‚åœæ­¢ã™ã‚‹ãŸã‚ã®ã‚¦ã‚§ãƒ¼ãƒ–ãƒãƒãƒ¼ã‚¸ãƒ£ãƒ¼")]
     private WaveManager _waveManager = default;
 
-    [SerializeField, Header("ƒRƒ“ƒ{‚ª‘±‚­‚Ü‚Å‚ÌŠÔ")]
+    [SerializeField, Header("ã‚³ãƒ³ãƒœãŒç¶šãã¾ã§ã®æ™‚é–“")]
     private float _comboLimitTime = 5;
 
-    [SerializeField, Header("ƒvƒŒƒCƒ„[‚ÌˆÚ“®ƒXƒNƒŠƒvƒg")]
+    [SerializeField, Header("ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼ã®ç§»å‹•ã‚¹ã‚¯ãƒªãƒ—ãƒˆ")]
     private PlayerMove _playerMove = default;
 
-    [SerializeField,Header("ƒ`ƒƒ[ƒWŠÔ‚ÌƒXƒNƒŠƒvƒg")]
+    [SerializeField,Header("ãƒãƒ£ãƒ¼ã‚¸æ™‚é–“ã®ã‚¹ã‚¯ãƒªãƒ—ãƒˆ")]
     private InputPlayerShot _inputPlayerShot = default;
 
-    [SerializeField, Header("ƒXƒRƒAƒf[ƒ^")]
+    [SerializeField, Header("ã‚¹ã‚³ã‚¢ãƒ‡ãƒ¼ã‚¿")]
     private ScoreData _scoreData = default;
 
-    [SerializeField,Header("“Gˆê‘Ì‚É‚Â‚«‚²–J”ü‚É‰ÁZ‚·‚é”š")]
+    [SerializeField,Header("æ•µä¸€ä½“ã«ã¤ãã”è¤’ç¾ã«åŠ ç®—ã™ã‚‹æ•°å­—")]
     private float _bonusValue = 0.01f;
 
-    //‚²–J”üŒp‘±ŠÔ
+    //ã”è¤’ç¾ç¶™ç¶šæ™‚é–“
     private float _bonusContinuationTime = 0;
 
-    //‚²–J”ü‚ÌŒø‰Ê‚Ì‹­‚³
+    //ã”è¤’ç¾ã®åŠ¹æœã®å¼·ã•
     private float _bonusStrengthOfEffect = 0;
 
-    //‚²–J”ü‚ªŒp‘±’†‚©‚Ç‚¤‚©
+    //ã”è¤’ç¾ãŒç¶™ç¶šä¸­ã‹ã©ã†ã‹
     private bool _isContinuationBonus = false;
 
-    //Å‰‚ÌƒRƒ“ƒ{Œp‘±‰Â”\ŠÔ‚ğ•Û‘¶
+    //æœ€åˆã®ã‚³ãƒ³ãƒœç¶™ç¶šå¯èƒ½æ™‚é–“ã‚’ä¿å­˜
     private float _originLimitTime = default;
 
-    //“G‚ğ“|‚µ‚½”
+    //æ•µã‚’å€’ã—ãŸæ•°
     private int _deathCounter = 0;
     public int DeathCounter
     {
         get { return _deathCounter; }
     }
 
-    //ƒRƒ“ƒ{‚ª“rØ‚ê‚½‚ÉŒ‚”j”‚ğ•Û‘¶‚·‚é’l
+    //ã‚³ãƒ³ãƒœãŒé€”åˆ‡ã‚ŒãŸæ™‚ã«æ’ƒç ´æ•°ã‚’ä¿å­˜ã™ã‚‹å€¤
     private int _saveDeathCounter = 0;
 
-    //ƒRƒ“ƒ{‚ÌŒp‘±‚ğŠJn‚µ‚½‚©‚Ç‚¤‚©
+    //ã‚³ãƒ³ãƒœã®ç¶™ç¶šã‚’é–‹å§‹ã—ãŸã‹ã©ã†ã‹
     private bool _isContinuation = false;
 
 
@@ -57,10 +57,14 @@ public class ComboCounter : MonoBehaviour
     }
 
     /// <summary>
-    /// “G‚ª€‚ñ‚¾‚Æ‚«‚ÉƒRƒ“ƒ{’l‚ğƒvƒ‰ƒX‚·‚é
+    /// æ•µãŒæ­»ã‚“ã ã¨ãã«ã‚³ãƒ³ãƒœå€¤ã‚’ãƒ—ãƒ©ã‚¹ã™ã‚‹
     /// </summary>
     public void ComboPlus()
     {
+        if (SurvivalModeManager.Instance != null)
+        {
+            return;
+        }
         _comboLimitTime = _originLimitTime;
         _deathCounter++;
         _isContinuation = true;
@@ -68,9 +72,21 @@ public class ComboCounter : MonoBehaviour
 
     private void FixedUpdate()
     {
+        if (SurvivalModeManager.Instance != null)
+        {
+            if (_isContinuationBonus)
+            {
+                if (_playerMove != null) _playerMove.ResetMoveSpeed();
+                if (_inputPlayerShot != null) _inputPlayerShot.ResetBonusMultiplier();
+                _isContinuationBonus = false;
+            }
+            _isContinuation = false;
+            _deathCounter = 0;
+            return;
+        }
         if (_waveManager.NowTransitionState == WaveManager.TransitionState.Transition)
         {
-            return; //ƒEƒF[ƒuˆÚs’†‚Í‘S‚Ä‚Ì“®ì‚ğ’â~‚·‚é‚½‚ß‘ŠúƒŠƒ^[ƒ“
+            return; //ã‚¦ã‚§ãƒ¼ãƒ–ç§»è¡Œä¸­ã¯å…¨ã¦ã®å‹•ä½œã‚’åœæ­¢ã™ã‚‹ãŸã‚æ—©æœŸãƒªã‚¿ãƒ¼ãƒ³
         }
         if(_playerMove == null)
         {
@@ -111,13 +127,13 @@ public class ComboCounter : MonoBehaviour
     }
 
     /// <summary>
-    /// ƒ{[ƒiƒXŠÔ‚ÆŒø‰Ê—Ê‚ğŒvZ‚·‚é
+    /// ãƒœãƒ¼ãƒŠã‚¹æ™‚é–“ã¨åŠ¹æœé‡ã‚’è¨ˆç®—ã™ã‚‹
     /// </summary>
     private void CalcBonusTimeAndEffect()
     {
         if(_deathCounter < _saveDeathCounter)
         {
-            return;//‘O‰ñ‚Ì“¢”°”‚ğã‰ñ‚Á‚Ä‚È‚¯‚ê‚ÎƒŠƒ^[ƒ“
+            return;//å‰å›ã®è¨ä¼æ•°ã‚’ä¸Šå›ã£ã¦ãªã‘ã‚Œã°ãƒªã‚¿ãƒ¼ãƒ³
         }
         if(_maxCombo < _deathCounter)
         {
@@ -129,7 +145,7 @@ public class ComboCounter : MonoBehaviour
         _isContinuationBonus = true;
         _saveDeathCounter = _deathCounter;
         _bonusContinuationTime = _deathCounter * 2;
-        //+1‚µ‚È‚¢‚Æ¬”“_ˆÈ‰º‚É‚È‚Á‚ÄŒ¸‘¬‚·‚é‚½‚ß‘«‚·
+        //+1ã—ãªã„ã¨å°æ•°ç‚¹ä»¥ä¸‹ã«ãªã£ã¦æ¸›é€Ÿã™ã‚‹ãŸã‚è¶³ã™
         _bonusStrengthOfEffect = 1+_deathCounter * _bonusValue;
         _playerMove.BonusSet(_bonusStrengthOfEffect );
         _inputPlayerShot.BonusSet(_bonusStrengthOfEffect );
