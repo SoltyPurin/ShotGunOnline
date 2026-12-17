@@ -38,6 +38,8 @@ public class EnemyNetworkTransform : NetworkTransform
     public Vector2 ServerPosition { get; private set; }
 
     // バッチ同期用の内部状態（EnemyBatchPositionSync から参照・更新）
+    internal int BatchListIndex { get; set; } = -1;
+    internal Transform CachedTransform { get; private set; }
     internal float NextBatchSendTime { get; set; }
     internal Vector2 LastBatchSentPosition { get; set; }
     internal bool ForceNextBatchSend { get; set; }
@@ -138,8 +140,9 @@ public class EnemyNetworkTransform : NetworkTransform
 
     internal void InitializeBatchSyncState(float initialNextSendTime)
     {
+        CachedTransform = transform;
         NextBatchSendTime = initialNextSendTime;
-        LastBatchSentPosition = transform.position;
+        LastBatchSentPosition = CachedTransform.position;
         ForceNextBatchSend = false;
     }
 
@@ -221,8 +224,12 @@ public class EnemyNetworkTransform : NetworkTransform
         transform.position = localPosition;
     }
 
+    private bool _syncWindowOpen;
+    private int _syncWindowOpenTick;
+
     /// <summary>
     /// サーバー側での送信頻度を状態とプロトコル(UDP/WSS)に応じて制御する。
+    /// フレームレート低下時にも更新が丸ごとスキップされないよう、NGO の Tick 進行で送信ウィンドウを閉じる。
     /// </summary>
     private void UpdateServerSyncThrottle()
     {
@@ -231,10 +238,7 @@ public class EnemyNetworkTransform : NetworkTransform
                         || _enemyMove.IsFloating;
 
         float now = Time.unscaledTime;
-        uint tickRate = NetworkManager != null && NetworkManager.NetworkConfig != null && NetworkManager.NetworkConfig.TickRate > 0
-            ? NetworkManager.NetworkConfig.TickRate
-            : 20u;
-        float tickWindow = 1.1f / tickRate;
+        int currentTick = NetworkManager != null ? NetworkManager.LocalTime.Tick : Time.frameCount;
 
         if (highFreq)
         {
@@ -242,6 +246,7 @@ public class EnemyNetworkTransform : NetworkTransform
             {
                 _wasHighFreqMode = true;
                 _nextSyncTime = now;
+                _syncWindowOpen = false;
             }
 
             if (!_isWebSocketTransport)
@@ -251,19 +256,7 @@ public class EnemyNetworkTransform : NetworkTransform
             }
 
             // WSS(TCP)時はノックバック中でも約15Hzに間引いて一斉吹き飛ばし時の帯域スパイクを抑える
-            if (now < _nextSyncTime)
-            {
-                PositionThreshold = SuppressPositionThreshold;
-            }
-            else if (now < _nextSyncTime + tickWindow)
-            {
-                PositionThreshold = HighFreqPositionThreshold;
-            }
-            else
-            {
-                _nextSyncTime = now + WssHighFreqSyncInterval;
-                PositionThreshold = SuppressPositionThreshold;
-            }
+            ApplyTickBasedSyncWindow(now, currentTick, HighFreqPositionThreshold, WssHighFreqSyncInterval);
             return;
         }
 
@@ -272,23 +265,40 @@ public class EnemyNetworkTransform : NetworkTransform
         {
             _wasHighFreqMode = false;
             _nextSyncTime = now;
+            _syncWindowOpen = false;
         }
 
         float normalInterval = _isWebSocketTransport ? WssNormalMoveSyncInterval : UdpNormalMoveSyncInterval;
+        ApplyTickBasedSyncWindow(now, currentTick, NormalMovePositionThreshold, normalInterval);
+    }
 
-        if (now < _nextSyncTime)
+    private void ApplyTickBasedSyncWindow(float now, int currentTick, float activeThreshold, float interval)
+    {
+        if (!_syncWindowOpen)
         {
-            PositionThreshold = SuppressPositionThreshold;
+            if (now >= _nextSyncTime)
+            {
+                _syncWindowOpen = true;
+                _syncWindowOpenTick = currentTick;
+                PositionThreshold = activeThreshold;
+            }
+            else
+            {
+                PositionThreshold = SuppressPositionThreshold;
+            }
+            return;
         }
-        else if (now < _nextSyncTime + tickWindow)
+
+        // 少なくとも 1 Tick 経過して送信機会が与えられたら次の送信タイミングまで抑制する
+        if (currentTick != _syncWindowOpenTick)
         {
-            PositionThreshold = NormalMovePositionThreshold;
+            _syncWindowOpen = false;
+            _nextSyncTime = now + interval;
+            PositionThreshold = SuppressPositionThreshold;
         }
         else
         {
-            // 1Tick分の送信ウィンドウを終えたら次の送信タイミングまで抑制する
-            _nextSyncTime = now + normalInterval;
-            PositionThreshold = SuppressPositionThreshold;
+            PositionThreshold = activeThreshold;
         }
     }
 }

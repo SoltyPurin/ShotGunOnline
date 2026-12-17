@@ -101,7 +101,7 @@ public class EnemySyncManager : MonoBehaviour
         public ushort EnemyId;
         public byte Flags;
         public byte ChargeQ; // 0〜255 (0.02秒単位, 最大5.1秒)
-        public byte AttackerShortId;
+        public ulong AttackerClientId; // ulong.MaxValue = 不明/なし
     }
 
     private struct PendingBulletEntry
@@ -110,14 +110,17 @@ public class EnemySyncManager : MonoBehaviour
         public short Qx;
         public short Qy;
         public short AngleQ;
-        public byte TargetClientShortId; // 255 = ターゲットなし
+        public ulong TargetClientId; // ulong.MaxValue = ターゲットなし
     }
 
     private static EnemySyncManager s_instance;
     private static readonly Dictionary<ushort, LightweightEnemyHandle> s_handlesById = new Dictionary<ushort, LightweightEnemyHandle>(256);
     private static readonly List<LightweightEnemyHandle> s_activeHandles = new List<LightweightEnemyHandle>(256);
+    private static readonly Dictionary<ulong, GameObject> s_playerByClientId = new Dictionary<ulong, GameObject>(8);
+    private static readonly List<ulong> s_nonHostClientIdsScratch = new List<ulong>(8);
     private static readonly List<GameObject> s_prefabsById = new List<GameObject>(128);
     private static readonly Dictionary<string, byte> s_prefabIdByName = new Dictionary<string, byte>(128, StringComparer.Ordinal);
+    private static readonly Dictionary<GameObject, byte> s_prefabIdByObject = new Dictionary<GameObject, byte>(128);
     private static bool s_prefabTableBuilt = false;
     private static ushort s_nextEnemyId = 1;
     private static int s_posSlotCounter = 0;
@@ -130,12 +133,15 @@ public class EnemySyncManager : MonoBehaviour
     private readonly List<PendingHitFxEntry> _pendingHitFx = new List<PendingHitFxEntry>(32);
     private readonly List<PendingBulletEntry> _pendingBullets = new List<PendingBulletEntry>(32);
     private readonly List<LightweightEnemyHandle> _posScratch = new List<LightweightEnemyHandle>(160);
+    private readonly List<ushort> _recvHitIdsScratch = new List<ushort>(32);
+    private readonly HashSet<ushort> _recvHitIdDedupScratch = new HashSet<ushort>();
 
     private NetworkManager _registeredNetworkManager;
     private bool _handlersRegistered = false;
     private float _nextRelSendTime = 0f;
     private float _nextUnrelSendTime = 0f;
     private float _nextEventFlushTime = 0f;
+    private int _highFreqRoundRobinCursor = 0;
     private int _posRoundRobinCursor = 0;
     private int _lastDeathFxFrame = -1;
     private int _deathFxCountThisFrame = 0;
@@ -155,8 +161,11 @@ public class EnemySyncManager : MonoBehaviour
         s_instance = null;
         s_handlesById.Clear();
         s_activeHandles.Clear();
+        s_playerByClientId.Clear();
+        s_nonHostClientIdsScratch.Clear();
         s_prefabsById.Clear();
         s_prefabIdByName.Clear();
+        s_prefabIdByObject.Clear();
         s_prefabTableBuilt = false;
         s_nextEnemyId = 1;
         s_posSlotCounter = 0;
@@ -186,8 +195,13 @@ public class EnemySyncManager : MonoBehaviour
         }
         else
         {
+            for (int i = 0; i < s_activeHandles.Count; i++)
+            {
+                if (s_activeHandles[i] != null) s_activeHandles[i].ActiveListIndex = -1;
+            }
             s_handlesById.Clear();
             s_activeHandles.Clear();
+            s_playerByClientId.Clear();
             s_nextEnemyId = 1;
         }
     }
@@ -325,17 +339,14 @@ public class EnemySyncManager : MonoBehaviour
             bulletScript.SetupLightweightLocal(targetPlayer, direction);
         }
 
-        byte targetShortId = 255;
+        ulong targetClientId = ulong.MaxValue;
         if (targetPlayer != null && targetPlayer.TryGetComponent<NetworkObject>(out var playerNetObj) && playerNetObj.IsSpawned)
         {
-            if (playerNetObj.OwnerClientId < 255)
-            {
-                targetShortId = (byte)playerNetObj.OwnerClientId;
-            }
+            targetClientId = playerNetObj.OwnerClientId;
         }
 
         float angleDeg = Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg;
-        if (inst._pendingBullets.Count < MaxBulletsPerPacket * 2)
+        if (inst._pendingBullets.Count < MaxBulletsPerPacket * 4)
         {
             inst._pendingBullets.Add(new PendingBulletEntry
             {
@@ -343,7 +354,7 @@ public class EnemySyncManager : MonoBehaviour
                 Qx = QuantizePos(position.x),
                 Qy = QuantizePos(position.y),
                 AngleQ = QuantizeAngle(angleDeg),
-                TargetClientShortId = targetShortId
+                TargetClientId = targetClientId
             });
         }
 
@@ -456,14 +467,13 @@ public class EnemySyncManager : MonoBehaviour
         if (playDamageEffects) flags |= HitFlagPlayDamage;
 
         byte chargeQ = (byte)Mathf.Clamp(Mathf.RoundToInt(chargeTime * 50f), 0, 255);
-        byte attackerShort = attackerClientId < 255 ? (byte)attackerClientId : (byte)255;
 
         inst._pendingHitFx.Add(new PendingHitFxEntry
         {
             EnemyId = handle.EnemyId,
             Flags = flags,
             ChargeQ = chargeQ,
-            AttackerShortId = attackerShort
+            AttackerClientId = attackerClientId
         });
     }
 
@@ -563,8 +573,17 @@ public class EnemySyncManager : MonoBehaviour
     internal static void RegisterHandle(LightweightEnemyHandle handle)
     {
         if (handle == null || handle.EnemyId == 0) return;
-        if (!s_handlesById.ContainsKey(handle.EnemyId))
+        if (s_handlesById.TryGetValue(handle.EnemyId, out var existing))
         {
+            if (existing != handle && existing != null && existing.ActiveListIndex >= 0)
+            {
+                RemoveActiveHandleAt(existing.ActiveListIndex);
+            }
+        }
+
+        if (handle.ActiveListIndex < 0)
+        {
+            handle.ActiveListIndex = s_activeHandles.Count;
             s_activeHandles.Add(handle);
         }
         s_handlesById[handle.EnemyId] = handle;
@@ -577,7 +596,42 @@ public class EnemySyncManager : MonoBehaviour
         {
             s_handlesById.Remove(handle.EnemyId);
         }
-        s_activeHandles.Remove(handle);
+
+        int idx = handle.ActiveListIndex;
+        if (idx >= 0 && idx < s_activeHandles.Count && s_activeHandles[idx] == handle)
+        {
+            RemoveActiveHandleAt(idx);
+        }
+        else if (idx >= 0)
+        {
+            handle.ActiveListIndex = -1;
+            int fallbackIdx = s_activeHandles.IndexOf(handle);
+            if (fallbackIdx >= 0)
+            {
+                RemoveActiveHandleAt(fallbackIdx);
+            }
+        }
+    }
+
+    private static void RemoveActiveHandleAt(int index)
+    {
+        int lastIdx = s_activeHandles.Count - 1;
+        var removed = s_activeHandles[index];
+        if (removed != null)
+        {
+            removed.ActiveListIndex = -1;
+        }
+
+        if (index != lastIdx)
+        {
+            var moved = s_activeHandles[lastIdx];
+            s_activeHandles[index] = moved;
+            if (moved != null)
+            {
+                moved.ActiveListIndex = index;
+            }
+        }
+        s_activeHandles.RemoveAt(lastIdx);
     }
 
     private void Awake()
@@ -608,8 +662,13 @@ public class EnemySyncManager : MonoBehaviour
         }
         else
         {
+            for (int i = 0; i < s_activeHandles.Count; i++)
+            {
+                if (s_activeHandles[i] != null) s_activeHandles[i].ActiveListIndex = -1;
+            }
             s_handlesById.Clear();
             s_activeHandles.Clear();
+            s_playerByClientId.Clear();
             s_nextEnemyId = 1;
         }
     }
@@ -641,19 +700,23 @@ public class EnemySyncManager : MonoBehaviour
 
     private void LateUpdate()
     {
-        if (s_isSceneTransitioning)
-        {
-            return;
-        }
-
         var nm = NetworkManager.Singleton;
         if (nm == null || !nm.IsListening)
         {
+            if (s_isSceneTransitioning)
+            {
+                s_isSceneTransitioning = false;
+            }
             if (_handlersRegistered)
             {
                 UnregisterHandlers();
                 ClearRuntimeState();
             }
+            return;
+        }
+
+        if (s_isSceneTransitioning)
+        {
             return;
         }
 
@@ -672,7 +735,7 @@ public class EnemySyncManager : MonoBehaviour
         {
             // 送信タイミング直前にダーティ状態を一括回収することで、同フレーム・同間隔内の複数HP/状態変化を1件へ集約する
             CollectDirtyStatesServer();
-            if (_pendingSpawns.Count > 0 || _pendingStates.Count > 0 || _pendingDeaths.Count > 0 || _pendingBombStarts.Count > 0)
+            if (_pendingSpawns.Count > 0 || _pendingStates.Count > 0 || _pendingDeaths.Count > 0 || _pendingBombStarts.Count > 0 || _pendingBullets.Count > 0)
             {
                 _nextRelSendTime = now + relInterval;
                 FlushReliableBatchServer(nm);
@@ -684,15 +747,15 @@ public class EnemySyncManager : MonoBehaviour
 
     private void ClearRuntimeState(bool destroyActiveObjects = false)
     {
-        if (destroyActiveObjects)
+        for (int i = s_activeHandles.Count - 1; i >= 0; i--)
         {
-            for (int i = s_activeHandles.Count - 1; i >= 0; i--)
+            var handle = s_activeHandles[i];
+            if (handle == null) continue;
+            handle.ActiveListIndex = -1;
+            handle.DeathReportedToClients = true;
+            if (destroyActiveObjects && handle.gameObject != null)
             {
-                var handle = s_activeHandles[i];
-                if (handle != null && handle.gameObject != null)
-                {
-                    Destroy(handle.gameObject);
-                }
+                Destroy(handle.gameObject);
             }
         }
 
@@ -704,6 +767,7 @@ public class EnemySyncManager : MonoBehaviour
         _pendingBullets.Clear();
         s_handlesById.Clear();
         s_activeHandles.Clear();
+        s_playerByClientId.Clear();
         s_nextEnemyId = 1;
     }
 
@@ -714,7 +778,7 @@ public class EnemySyncManager : MonoBehaviour
             var handle = s_activeHandles[i];
             if (handle == null || !handle.IsLightweightActive)
             {
-                s_activeHandles.RemoveAt(i);
+                RemoveActiveHandleAt(i);
                 continue;
             }
             if (!handle.IsStateDirty) continue;
@@ -745,7 +809,7 @@ public class EnemySyncManager : MonoBehaviour
 
     private void FlushReliableBatchServer(NetworkManager nm)
     {
-        if (_pendingSpawns.Count == 0 && _pendingStates.Count == 0 && _pendingDeaths.Count == 0 && _pendingBombStarts.Count == 0)
+        if (_pendingSpawns.Count == 0 && _pendingStates.Count == 0 && _pendingDeaths.Count == 0 && _pendingBombStarts.Count == 0 && _pendingBullets.Count == 0)
         {
             return;
         }
@@ -756,6 +820,7 @@ public class EnemySyncManager : MonoBehaviour
             _pendingStates.Clear();
             _pendingDeaths.Clear();
             _pendingBombStarts.Clear();
+            _pendingBullets.Clear();
             return;
         }
 
@@ -763,51 +828,79 @@ public class EnemySyncManager : MonoBehaviour
         int stateIdx = 0;
         int deathIdx = 0;
         int bombIdx = 0;
+        int bulletIdx = 0;
 
-        while (spawnIdx < _pendingSpawns.Count || stateIdx < _pendingStates.Count || deathIdx < _pendingDeaths.Count || bombIdx < _pendingBombStarts.Count)
+        while (spawnIdx < _pendingSpawns.Count || stateIdx < _pendingStates.Count || deathIdx < _pendingDeaths.Count || bombIdx < _pendingBombStarts.Count || bulletIdx < _pendingBullets.Count)
         {
             int sCount = Mathf.Min(MaxSpawnsPerPacket, _pendingSpawns.Count - spawnIdx);
-            int stCount = Mathf.Min(MaxStatesPerPacket, _pendingStates.Count - stateIdx);
-            int dCount = Mathf.Min(MaxDeathsPerPacket, _pendingDeaths.Count - deathIdx);
-            int bCount = Mathf.Min(32, _pendingBombStarts.Count - bombIdx);
+            // 全スポーンを先に払い切ってから状態・死亡を詰める（同一バッチ内の順序逆転によるゴースト敵防止）
+            bool spawnsRemainingAfterThisPacket = (spawnIdx + sCount) < _pendingSpawns.Count;
+            int stCount = spawnsRemainingAfterThisPacket ? 0 : Mathf.Min(MaxStatesPerPacket, _pendingStates.Count - stateIdx);
+            int dCount = spawnsRemainingAfterThisPacket ? 0 : Mathf.Min(MaxDeathsPerPacket, _pendingDeaths.Count - deathIdx);
+            int bCount = spawnsRemainingAfterThisPacket ? 0 : Mathf.Min(32, _pendingBombStarts.Count - bombIdx);
+            int bulCount = spawnsRemainingAfterThisPacket ? 0 : Mathf.Min(MaxBulletsPerPacket, _pendingBullets.Count - bulletIdx);
 
-            int capacity = 12 + sCount * 9 + stCount * 8 + dCount * 3 + bCount * 2;
-            using var writer = new FastBufferWriter(capacity, Allocator.Temp);
+            int capacity = 16 + sCount * 9 + stCount * 8 + dCount * 3 + bCount * 2 + bulCount * 16;
+            using var writer = new FastBufferWriter(capacity, Allocator.Temp, Mathf.Max(capacity, 2048));
 
             writer.WriteValueSafe((ushort)sCount);
-            for (int i = 0; i < sCount; i++)
+            if (sCount > 0 && writer.TryBeginWrite(sCount * 9))
             {
-                var e = _pendingSpawns[spawnIdx + i];
-                writer.WriteValueSafe(e.PrefabId);
-                writer.WriteValueSafe(e.EnemyId);
-                writer.WriteValueSafe(e.Qx);
-                writer.WriteValueSafe(e.Qy);
-                writer.WriteValueSafe(e.MaxHp);
+                for (int i = 0; i < sCount; i++)
+                {
+                    var e = _pendingSpawns[spawnIdx + i];
+                    writer.WriteValue(e.PrefabId);
+                    writer.WriteValue(e.EnemyId);
+                    writer.WriteValue(e.Qx);
+                    writer.WriteValue(e.Qy);
+                    writer.WriteValue(e.MaxHp);
+                }
             }
 
             writer.WriteValueSafe((ushort)stCount);
-            for (int i = 0; i < stCount; i++)
+            if (stCount > 0 && writer.TryBeginWrite(stCount * 8))
             {
-                var e = _pendingStates[stateIdx + i];
-                writer.WriteValueSafe(e.EnemyId);
-                writer.WriteValueSafe(e.StateByte);
-                writer.WriteValueSafe(e.CurHp);
-                writer.WriteValueSafe(e.MaxHp);
-                writer.WriteValueSafe(e.SlowByte);
+                for (int i = 0; i < stCount; i++)
+                {
+                    var e = _pendingStates[stateIdx + i];
+                    writer.WriteValue(e.EnemyId);
+                    writer.WriteValue(e.StateByte);
+                    writer.WriteValue(e.CurHp);
+                    writer.WriteValue(e.MaxHp);
+                    writer.WriteValue(e.SlowByte);
+                }
             }
 
             writer.WriteValueSafe((ushort)dCount);
-            for (int i = 0; i < dCount; i++)
+            if (dCount > 0 && writer.TryBeginWrite(dCount * 3))
             {
-                var e = _pendingDeaths[deathIdx + i];
-                writer.WriteValueSafe(e.EnemyId);
-                writer.WriteValueSafe(e.Flags);
+                for (int i = 0; i < dCount; i++)
+                {
+                    var e = _pendingDeaths[deathIdx + i];
+                    writer.WriteValue(e.EnemyId);
+                    writer.WriteValue(e.Flags);
+                }
             }
 
             writer.WriteValueSafe((ushort)bCount);
-            for (int i = 0; i < bCount; i++)
+            if (bCount > 0 && writer.TryBeginWrite(bCount * 2))
             {
-                writer.WriteValueSafe(_pendingBombStarts[bombIdx + i]);
+                for (int i = 0; i < bCount; i++)
+                {
+                    writer.WriteValue(_pendingBombStarts[bombIdx + i]);
+                }
+            }
+
+            writer.WriteValueSafe((ushort)bulCount);
+            for (int i = 0; i < bulCount; i++)
+            {
+                var b = _pendingBullets[bulletIdx + i];
+                writer.WriteValueSafe(b.PrefabId);
+                writer.WriteValueSafe(b.Qx);
+                writer.WriteValueSafe(b.Qy);
+                writer.WriteValueSafe(b.AngleQ);
+                ulong encodedTarget = b.TargetClientId == ulong.MaxValue ? 0UL : (b.TargetClientId + 1UL);
+                BytePacker.WriteValueBitPacked(writer, encodedTarget);
             }
 
             SendToNonHostClients(nm, MsgReliableBatch, writer, NetworkDelivery.ReliableSequenced);
@@ -816,22 +909,26 @@ public class EnemySyncManager : MonoBehaviour
             stateIdx += stCount;
             deathIdx += dCount;
             bombIdx += bCount;
+            bulletIdx += bulCount;
         }
 
         _pendingSpawns.Clear();
         _pendingStates.Clear();
         _pendingDeaths.Clear();
         _pendingBombStarts.Clear();
+        _pendingBullets.Clear();
     }
 
     private static int CountRemoteClients(NetworkManager nm)
     {
         if (nm == null || nm.ConnectedClientsIds == null) return 0;
+        var ids = nm.ConnectedClientsIds;
         int count = 0;
         bool isHost = nm.IsHost;
-        foreach (ulong id in nm.ConnectedClientsIds)
+        ulong localId = nm.LocalClientId;
+        for (int i = 0; i < ids.Count; i++)
         {
-            if (isHost && id == nm.LocalClientId) continue;
+            if (isHost && ids[i] == localId) continue;
             count++;
         }
         return count;
@@ -888,7 +985,7 @@ public class EnemySyncManager : MonoBehaviour
         }
 
         bool sendPositions = now >= _nextUnrelSendTime && activeCount > 0;
-        bool hasEvents = _pendingHitFx.Count > 0 || _pendingBullets.Count > 0;
+        bool hasEvents = _pendingHitFx.Count > 0;
         bool sendEvents = hasEvents && (!isWebSocket || now >= _nextEventFlushTime);
 
         if (!sendPositions && !sendEvents)
@@ -899,7 +996,6 @@ public class EnemySyncManager : MonoBehaviour
         if (remoteClients == 0 || nm.CustomMessagingManager == null)
         {
             _pendingHitFx.Clear();
-            _pendingBullets.Clear();
             return;
         }
 
@@ -919,22 +1015,29 @@ public class EnemySyncManager : MonoBehaviour
                 var h = s_activeHandles[i];
                 if (h == null || !h.IsLightweightActive)
                 {
-                    s_activeHandles.RemoveAt(i);
+                    RemoveActiveHandleAt(i);
                 }
             }
 
             int total = s_activeHandles.Count;
             if (total > 0)
             {
-                // 第1パス：ノックバック・落下中など高頻度同期が必要な敵を優先（最大で枠の半分まで）
+                // 第1パス：ノックバック・落下中など高頻度同期が必要な敵をラウンドロビンで公平に優先（最大で枠の半分まで）
                 int highFreqCap = Mathf.Max(8, maxPosPerPacket / 2);
-                for (int i = 0; i < total && _posScratch.Count < highFreqCap; i++)
+                if (_highFreqRoundRobinCursor >= total) _highFreqRoundRobinCursor = 0;
+                int hfScanned = 0;
+                int hfCursor = _highFreqRoundRobinCursor;
+                while (hfScanned < total && _posScratch.Count < highFreqCap)
                 {
-                    var handle = s_activeHandles[i];
+                    var handle = s_activeHandles[hfCursor];
+                    hfCursor++;
+                    if (hfCursor >= total) hfCursor = 0;
+                    hfScanned++;
+
                     if (!handle.gameObject.activeInHierarchy) continue;
                     if (!handle.IsHighFrequencyPositionRequired()) continue;
 
-                    Vector2 curPos = handle.transform.position;
+                    Vector2 curPos = handle.CachedTransform.position;
                     if (!handle.ForceNextPosSend && (curPos - handle.LastSentPosition).sqrMagnitude < HighFreqMoveThreshSqr)
                     {
                         continue;
@@ -944,6 +1047,7 @@ public class EnemySyncManager : MonoBehaviour
                     handle.ForceNextPosSend = false;
                     _posScratch.Add(handle);
                 }
+                _highFreqRoundRobinCursor = hfCursor;
 
                 // 第2パス：通常移動中の敵をラウンドロビンで公平に選出（切り捨てた敵は送信済みにしない）
                 if (_posRoundRobinCursor >= total) _posRoundRobinCursor = 0;
@@ -960,7 +1064,7 @@ public class EnemySyncManager : MonoBehaviour
                     if (handle.IsHighFrequencyPositionRequired()) continue;
                     if (now < handle.NextPosSendTime) continue;
 
-                    Vector2 curPos = handle.transform.position;
+                    Vector2 curPos = handle.CachedTransform.position;
                     if (!handle.ForceNextPosSend && (curPos - handle.LastSentPosition).sqrMagnitude < NormalMoveThreshSqr)
                     {
                         handle.NextPosSendTime = now + normalInterval;
@@ -977,25 +1081,27 @@ public class EnemySyncManager : MonoBehaviour
             }
         }
 
-        if (_posScratch.Count == 0 && _pendingHitFx.Count == 0 && _pendingBullets.Count == 0)
+        int pCount = Mathf.Min(maxPosPerPacket, _posScratch.Count);
+        int fxCount = sendEvents ? Mathf.Min(MaxHitFxPerPacket, _pendingHitFx.Count) : 0;
+
+        if (pCount == 0 && fxCount == 0)
         {
             return;
         }
 
-        int pCount = Mathf.Min(maxPosPerPacket, _posScratch.Count);
-        int fxCount = Mathf.Min(MaxHitFxPerPacket, _pendingHitFx.Count);
-        int bulCount = Mathf.Min(MaxBulletsPerPacket, _pendingBullets.Count);
-
-        int capacity = 12 + pCount * 6 + fxCount * 5 + bulCount * 8;
-        using var writer = new FastBufferWriter(capacity, Allocator.Temp);
+        int capacity = 12 + pCount * 6 + fxCount * 13;
+        using var writer = new FastBufferWriter(capacity, Allocator.Temp, Mathf.Max(capacity, 1400));
 
         writer.WriteValueSafe((ushort)pCount);
-        for (int i = 0; i < pCount; i++)
+        if (pCount > 0 && writer.TryBeginWrite(pCount * 6))
         {
-            var h = _posScratch[i];
-            writer.WriteValueSafe(h.EnemyId);
-            writer.WriteValueSafe(QuantizePos(h.LastSentPosition.x));
-            writer.WriteValueSafe(QuantizePos(h.LastSentPosition.y));
+            for (int i = 0; i < pCount; i++)
+            {
+                var h = _posScratch[i];
+                writer.WriteValue(h.EnemyId);
+                writer.WriteValue(QuantizePos(h.LastSentPosition.x));
+                writer.WriteValue(QuantizePos(h.LastSentPosition.y));
+            }
         }
 
         writer.WriteValueSafe((ushort)fxCount);
@@ -1005,24 +1111,16 @@ public class EnemySyncManager : MonoBehaviour
             writer.WriteValueSafe(fx.EnemyId);
             writer.WriteValueSafe(fx.Flags);
             writer.WriteValueSafe(fx.ChargeQ);
-            writer.WriteValueSafe(fx.AttackerShortId);
-        }
-
-        writer.WriteValueSafe((ushort)bulCount);
-        for (int i = 0; i < bulCount; i++)
-        {
-            var b = _pendingBullets[i];
-            writer.WriteValueSafe(b.PrefabId);
-            writer.WriteValueSafe(b.Qx);
-            writer.WriteValueSafe(b.Qy);
-            writer.WriteValueSafe(b.AngleQ);
-            writer.WriteValueSafe(b.TargetClientShortId);
+            ulong encodedAttacker = fx.AttackerClientId == ulong.MaxValue ? 0UL : (fx.AttackerClientId + 1UL);
+            BytePacker.WriteValueBitPacked(writer, encodedAttacker);
         }
 
         SendToNonHostClients(nm, MsgUnreliableBatch, writer, NetworkDelivery.Unreliable);
 
-        _pendingHitFx.Clear();
-        _pendingBullets.Clear();
+        if (fxCount > 0)
+        {
+            _pendingHitFx.RemoveRange(0, fxCount);
+        }
     }
 
     private void OnReceiveReliableBatch(ulong senderClientId, FastBufferReader reader)
@@ -1034,30 +1132,30 @@ public class EnemySyncManager : MonoBehaviour
 
         // 1. Spawn
         if (!reader.TryBeginRead(sizeof(ushort))) return;
-        reader.ReadValueSafe(out ushort sCount);
+        reader.ReadValue(out ushort sCount);
         for (int i = 0; i < sCount; i++)
         {
             if (!reader.TryBeginRead(9)) return;
-            reader.ReadValueSafe(out byte prefabId);
-            reader.ReadValueSafe(out ushort enemyId);
-            reader.ReadValueSafe(out short qx);
-            reader.ReadValueSafe(out short qy);
-            reader.ReadValueSafe(out ushort maxHp);
+            reader.ReadValue(out byte prefabId);
+            reader.ReadValue(out ushort enemyId);
+            reader.ReadValue(out short qx);
+            reader.ReadValue(out short qy);
+            reader.ReadValue(out ushort maxHp);
 
             SpawnLightweightEnemyClient(prefabId, enemyId, new Vector2(qx * PosDequantizeScale, qy * PosDequantizeScale), maxHp);
         }
 
         // 2. State / HP
         if (!reader.TryBeginRead(sizeof(ushort))) return;
-        reader.ReadValueSafe(out ushort stCount);
+        reader.ReadValue(out ushort stCount);
         for (int i = 0; i < stCount; i++)
         {
             if (!reader.TryBeginRead(8)) return;
-            reader.ReadValueSafe(out ushort enemyId);
-            reader.ReadValueSafe(out byte stateByte);
-            reader.ReadValueSafe(out ushort curHp);
-            reader.ReadValueSafe(out ushort maxHp);
-            reader.ReadValueSafe(out byte slowByte);
+            reader.ReadValue(out ushort enemyId);
+            reader.ReadValue(out byte stateByte);
+            reader.ReadValue(out ushort curHp);
+            reader.ReadValue(out ushort maxHp);
+            reader.ReadValue(out byte slowByte);
 
             if (s_handlesById.TryGetValue(enemyId, out var handle) && handle != null)
             {
@@ -1074,12 +1172,12 @@ public class EnemySyncManager : MonoBehaviour
 
         // 3. Death / Despawn
         if (!reader.TryBeginRead(sizeof(ushort))) return;
-        reader.ReadValueSafe(out ushort dCount);
+        reader.ReadValue(out ushort dCount);
         for (int i = 0; i < dCount; i++)
         {
             if (!reader.TryBeginRead(3)) return;
-            reader.ReadValueSafe(out ushort enemyId);
-            reader.ReadValueSafe(out byte flags);
+            reader.ReadValue(out ushort enemyId);
+            reader.ReadValue(out byte flags);
 
             if (s_handlesById.TryGetValue(enemyId, out var handle) && handle != null)
             {
@@ -1122,6 +1220,35 @@ public class EnemySyncManager : MonoBehaviour
                 handle.CachedBombProtocol.StartSelfDestructLocal();
             }
         }
+
+        // 5. Lightweight Bullets (Reliable 配送によりパケットロス時の見えない弾を防止)
+        if (!reader.TryBeginRead(sizeof(ushort))) return;
+        reader.ReadValueSafe(out ushort bulCount);
+        for (int i = 0; i < bulCount; i++)
+        {
+            if (!reader.TryBeginRead(7)) return;
+            reader.ReadValueSafe(out byte prefabId);
+            reader.ReadValueSafe(out short qx);
+            reader.ReadValueSafe(out short qy);
+            reader.ReadValueSafe(out short angleQ);
+            if (!reader.TryBeginRead(1)) return;
+            ulong encodedTarget;
+            try
+            {
+                ByteUnpacker.ReadValueBitPacked(reader, out encodedTarget);
+            }
+            catch (Exception)
+            {
+                return;
+            }
+            ulong targetClientId = encodedTarget == 0UL ? ulong.MaxValue : (encodedTarget - 1UL);
+
+            SpawnLightweightBulletClient(
+                prefabId,
+                new Vector2(qx * PosDequantizeScale, qy * PosDequantizeScale),
+                angleQ * AngleDequantizeScale,
+                targetClientId);
+        }
     }
 
     private void OnReceiveUnreliableBatch(ulong senderClientId, FastBufferReader reader)
@@ -1133,13 +1260,13 @@ public class EnemySyncManager : MonoBehaviour
 
         // 1. Positions
         if (!reader.TryBeginRead(sizeof(ushort))) return;
-        reader.ReadValueSafe(out ushort pCount);
+        reader.ReadValue(out ushort pCount);
         for (int i = 0; i < pCount; i++)
         {
             if (!reader.TryBeginRead(6)) return;
-            reader.ReadValueSafe(out ushort enemyId);
-            reader.ReadValueSafe(out short qx);
-            reader.ReadValueSafe(out short qy);
+            reader.ReadValue(out ushort enemyId);
+            reader.ReadValue(out short qx);
+            reader.ReadValue(out short qy);
 
             if (s_handlesById.TryGetValue(enemyId, out var handle) && handle != null)
             {
@@ -1149,14 +1276,23 @@ public class EnemySyncManager : MonoBehaviour
 
         // 2. HitFx
         if (!reader.TryBeginRead(sizeof(ushort))) return;
-        reader.ReadValueSafe(out ushort fxCount);
+        reader.ReadValue(out ushort fxCount);
         for (int i = 0; i < fxCount; i++)
         {
-            if (!reader.TryBeginRead(5)) return;
-            reader.ReadValueSafe(out ushort enemyId);
-            reader.ReadValueSafe(out byte flags);
-            reader.ReadValueSafe(out byte chargeQ);
-            reader.ReadValueSafe(out byte attackerShortId);
+            if (!reader.TryBeginRead(4)) return;
+            reader.ReadValue(out ushort enemyId);
+            reader.ReadValue(out byte flags);
+            reader.ReadValue(out byte chargeQ);
+            if (!reader.TryBeginRead(1)) return;
+            ulong encodedAttacker;
+            try
+            {
+                ByteUnpacker.ReadValueBitPacked(reader, out encodedAttacker);
+            }
+            catch (Exception)
+            {
+                return;
+            }
 
             if (s_handlesById.TryGetValue(enemyId, out var handle) && handle != null && handle.CachedKnockBack != null)
             {
@@ -1164,29 +1300,10 @@ public class EnemySyncManager : MonoBehaviour
                 bool isUlt = (flags & HitFlagUlt) != 0;
                 bool playDamage = (flags & HitFlagPlayDamage) != 0;
                 float chargeTime = chargeQ * 0.02f;
-                ulong attackerId = attackerShortId == 255 ? ulong.MaxValue : attackerShortId;
+                ulong attackerId = encodedAttacker == 0UL ? ulong.MaxValue : (encodedAttacker - 1UL);
 
                 handle.CachedKnockBack.ApplyLightweightKnockBackFxClient(isCrit, isUlt, chargeTime, attackerId, playDamage);
             }
-        }
-
-        // 3. Lightweight Bullets
-        if (!reader.TryBeginRead(sizeof(ushort))) return;
-        reader.ReadValueSafe(out ushort bulCount);
-        for (int i = 0; i < bulCount; i++)
-        {
-            if (!reader.TryBeginRead(8)) return;
-            reader.ReadValueSafe(out byte prefabId);
-            reader.ReadValueSafe(out short qx);
-            reader.ReadValueSafe(out short qy);
-            reader.ReadValueSafe(out short angleQ);
-            reader.ReadValueSafe(out byte targetShortId);
-
-            SpawnLightweightBulletClient(
-                prefabId,
-                new Vector2(qx * PosDequantizeScale, qy * PosDequantizeScale),
-                angleQ * AngleDequantizeScale,
-                targetShortId);
         }
     }
 
@@ -1203,20 +1320,24 @@ public class EnemySyncManager : MonoBehaviour
         reader.ReadValueSafe(out byte count);
 
         Vector2 playerPos = new Vector2(px * PosDequantizeScale, py * PosDequantizeScale);
-        float chargeTime = chargeQ * ChargeDequantizeScale;
+        float chargeTime = Mathf.Clamp(chargeQ * ChargeDequantizeScale, 0f, 10f);
         PlayerState state = (PlayerState)(stateAndFlags & 0x3F);
         bool isCrit = (stateAndFlags & 0x40) != 0;
         bool isUlt = (stateAndFlags & 0x80) != 0;
 
-        var ids = new List<ushort>(count);
+        _recvHitIdsScratch.Clear();
+        _recvHitIdDedupScratch.Clear();
         for (int i = 0; i < count; i++)
         {
             if (!reader.TryBeginRead(sizeof(ushort))) break;
             reader.ReadValueSafe(out ushort enemyId);
-            ids.Add(enemyId);
+            if (_recvHitIdDedupScratch.Add(enemyId))
+            {
+                _recvHitIdsScratch.Add(enemyId);
+            }
         }
 
-        ApplyHitBatchOnServer(senderClientId, playerPos, chargeTime, state, isCrit, isUlt, ids);
+        ApplyHitBatchOnServer(senderClientId, playerPos, chargeTime, state, isCrit, isUlt, _recvHitIdsScratch);
     }
 
     private void OnReceiveClientBombTrigger(ulong senderClientId, FastBufferReader reader)
@@ -1288,23 +1409,31 @@ public class EnemySyncManager : MonoBehaviour
         }
     }
 
-    private static void SpawnLightweightBulletClient(byte prefabId, Vector2 pos, float angleDeg, byte targetShortId)
+    private static void SpawnLightweightBulletClient(byte prefabId, Vector2 pos, float angleDeg, ulong targetClientId)
     {
         if (prefabId >= s_prefabsById.Count) return;
         GameObject prefab = s_prefabsById[prefabId];
         if (prefab == null) return;
 
         GameObject targetPlayer = null;
-        if (targetShortId != 255)
+        if (targetClientId != ulong.MaxValue)
         {
-            var players = GameObject.FindGameObjectsWithTag("Player");
-            for (int i = 0; i < players.Length; i++)
+            if (!s_playerByClientId.TryGetValue(targetClientId, out targetPlayer) || targetPlayer == null)
             {
-                var p = players[i];
-                if (p != null && p.TryGetComponent<NetworkObject>(out var netObj) && netObj.OwnerClientId == targetShortId)
+                targetPlayer = null;
+                var nm = NetworkManager.Singleton;
+                if (nm != null && nm.SpawnManager != null)
                 {
-                    targetPlayer = p;
-                    break;
+                    var spawned = nm.SpawnManager.SpawnedObjectsList;
+                    foreach (var netObj in spawned)
+                    {
+                        if (netObj != null && netObj.OwnerClientId == targetClientId && netObj.CompareTag("Player"))
+                        {
+                            targetPlayer = netObj.gameObject;
+                            s_playerByClientId[targetClientId] = targetPlayer;
+                            break;
+                        }
+                    }
                 }
             }
         }
@@ -1339,8 +1468,18 @@ public class EnemySyncManager : MonoBehaviour
         if (prefab == null) return false;
 
         EnsurePrefabTableBuilt(NetworkManager.Singleton);
+        if (s_prefabIdByObject.TryGetValue(prefab, out prefabId))
+        {
+            return true;
+        }
+
         string cleanName = prefab.name.Replace("(Clone)", "").Trim();
-        return s_prefabIdByName.TryGetValue(cleanName, out prefabId);
+        if (s_prefabIdByName.TryGetValue(cleanName, out prefabId))
+        {
+            s_prefabIdByObject[prefab] = prefabId;
+            return true;
+        }
+        return false;
     }
 
     private static void EnsurePrefabTableBuilt(NetworkManager nm)
@@ -1393,11 +1532,18 @@ public class EnemySyncManager : MonoBehaviour
     {
         var ids = nm.ConnectedClientsIds;
         bool isHost = nm.IsHost;
+        ulong localId = nm.LocalClientId;
+        s_nonHostClientIdsScratch.Clear();
         for (int i = 0; i < ids.Count; i++)
         {
             ulong clientId = ids[i];
-            if (isHost && clientId == nm.LocalClientId) continue;
-            nm.CustomMessagingManager.SendNamedMessage(msgName, clientId, writer, delivery);
+            if (isHost && clientId == localId) continue;
+            s_nonHostClientIdsScratch.Add(clientId);
+        }
+
+        if (s_nonHostClientIdsScratch.Count > 0)
+        {
+            nm.CustomMessagingManager.SendNamedMessage(msgName, s_nonHostClientIdsScratch, writer, delivery);
         }
     }
 
@@ -1410,7 +1556,7 @@ public class EnemySyncManager : MonoBehaviour
         {
             if (s_activeHandles[i] == null)
             {
-                s_activeHandles.RemoveAt(i);
+                RemoveActiveHandleAt(i);
             }
         }
     }

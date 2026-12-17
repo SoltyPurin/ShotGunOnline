@@ -78,10 +78,25 @@ public class ZombiModeDisplayScore : MonoBehaviour
         int onlinePlayerCount = 1;
         bool isMultiplay = false;
 
-        // 1. ネットワークセッションが稼働しているかチェック
+        // 1. ネットワークセッションが稼働しているかチェック（ConnectedClientsIds はサーバー専用のためクライアントは安全にフォールバック）
         if (NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening)
         {
-            onlinePlayerCount = Mathf.Max(1, NetworkManager.Singleton.ConnectedClientsIds.Count);
+            if (NetworkManager.Singleton.IsServer)
+            {
+                onlinePlayerCount = Mathf.Max(1, NetworkManager.Singleton.ConnectedClientsIds.Count);
+            }
+            else if (ScoreData._scoreData != null && ScoreData._scoreData.SyncedOnlinePlayerCount > 0)
+            {
+                onlinePlayerCount = ScoreData._scoreData.SyncedOnlinePlayerCount;
+            }
+            else if (MultiplayerSessionManager.Instance != null && MultiplayerSessionManager.Instance.CurrentSession != null)
+            {
+                onlinePlayerCount = Mathf.Max(1, SessionPlayerPropertyHelper.GetCurrentPlayerCount(MultiplayerSessionManager.Instance.CurrentSession));
+            }
+            else if (DirectLobbyReadySync.TotalCount > 0)
+            {
+                onlinePlayerCount = DirectLobbyReadySync.TotalCount;
+            }
             isMultiplay = (onlinePlayerCount > 1);
         }
         GameObject scoreObject = GameObject.FindWithTag(SCOREDATA);

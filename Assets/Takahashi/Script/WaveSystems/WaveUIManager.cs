@@ -20,10 +20,38 @@ public class WaveUIManager : NetworkBehaviour
     private Text _enemyCountText = default;
 
     private int _firstEnemyCount = 0;
+    private int _pendingHiddenMask = 0;
 
     private void Awake()
     {
         // シーン開始直後にプレハブの仮文言（「- ダンジョン 地下6階 -」等）が見え続けないよう初期化
+        ClearWaveBannerTexts();
+    }
+
+    private void Update()
+    {
+        if (_pendingHiddenMask == 0 || _animators == null) return;
+
+        for (int i = 0; i < _animators.Length; i++)
+        {
+            int bit = 1 << i;
+            if ((_pendingHiddenMask & bit) == 0) continue;
+
+            var anim = _animators[i];
+            if (anim != null && anim.isActiveAndEnabled && anim.gameObject.activeInHierarchy)
+            {
+                anim.SetTrigger("Hidden");
+                _pendingHiddenMask &= ~bit;
+            }
+        }
+    }
+
+    /// <summary>
+    /// ウェーブ開始テロップ（地下〇階・ウェーブ番号）を即座に空文字へクリアする
+    /// </summary>
+    public void ClearWaveBannerTexts()
+    {
+        _pendingHiddenMask = 0;
         if (_waveTexts != null)
         {
             if (_waveTexts.Length > 0 && _waveTexts[0] != null) _waveTexts[0].text = string.Empty;
@@ -72,7 +100,17 @@ public class WaveUIManager : NetworkBehaviour
     {
         if (_animators != null && count >= 0 && count < _animators.Length && _animators[count] != null)
         {
-            _animators[count].SetTrigger("Hidden");
+            var anim = _animators[count];
+            if (anim.isActiveAndEnabled && anim.gameObject.activeInHierarchy)
+            {
+                anim.SetTrigger("Hidden");
+                _pendingHiddenMask &= ~(1 << count);
+            }
+            else
+            {
+                // 開始ムービー中等で HUD Canvas が非アクティブな間に呼ばれた場合、表示直後に確実に再生する
+                _pendingHiddenMask |= (1 << count);
+            }
         }
     }
 

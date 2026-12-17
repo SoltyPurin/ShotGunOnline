@@ -61,13 +61,6 @@ public class GetAndDisplayScores : MonoBehaviour
         int onlinePlayerCount = 1;
         bool isMultiplay = false;
 
-        // 1. ネットワークセッションが稼働しているかチェック
-        if (NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening)
-        {
-            onlinePlayerCount = Mathf.Max(1, NetworkManager.Singleton.ConnectedClientsIds.Count);
-            isMultiplay = (onlinePlayerCount > 1);
-        }
-
         _sRankRatio *= 0.1f;
         _aRankRatio *= 0.1f;
         GameObject scoreObject = GameObject.FindWithTag(SCOREDATA);
@@ -75,11 +68,11 @@ public class GetAndDisplayScores : MonoBehaviour
         {
             _scoreData = scoreObject.GetComponent<ScoreData>();
             //ゾンビモードの場合は通常の処理を行わない
-            if (_scoreData.IsZombiMode)
+            if (_scoreData != null && _scoreData.IsZombiMode)
             {
                 return;
             }
-            _killCountText.enabled = false;
+            if (_killCountText != null) _killCountText.enabled = false;
             if (_scoreData != null && _scoreData.ScoreList != null && _scoreData.ScoreList.Length > 0)
             {
                 _scoreSize = _scoreData.ScoreList.Length;
@@ -95,6 +88,30 @@ public class GetAndDisplayScores : MonoBehaviour
         else
         {
             UseFallbackScoreData();
+        }
+
+        // 1. ネットワークセッションの参加人数を安全に取得
+        // ※ NGO の ConnectedClientsIds はサーバー専用のため、クライアントでは同期済み ScoreData 等を参照する
+        var nm = NetworkManager.Singleton;
+        if (nm != null && nm.IsListening)
+        {
+            if (nm.IsServer)
+            {
+                onlinePlayerCount = Mathf.Max(1, nm.ConnectedClientsIds.Count);
+            }
+            else if (_scoreData != null && _scoreData.SyncedOnlinePlayerCount > 0)
+            {
+                onlinePlayerCount = _scoreData.SyncedOnlinePlayerCount;
+            }
+            else if (MultiplayerSessionManager.Instance != null && MultiplayerSessionManager.Instance.CurrentSession != null)
+            {
+                onlinePlayerCount = Mathf.Max(1, SessionPlayerPropertyHelper.GetCurrentPlayerCount(MultiplayerSessionManager.Instance.CurrentSession));
+            }
+            else if (DirectLobbyReadySync.TotalCount > 0)
+            {
+                onlinePlayerCount = DirectLobbyReadySync.TotalCount;
+            }
+            isMultiplay = (onlinePlayerCount > 1);
         }
 
         FreezeWatchdogLogger.Checkpoint("GetAndDisplayScores.Start: スコア集計とScoreCircle初期化");

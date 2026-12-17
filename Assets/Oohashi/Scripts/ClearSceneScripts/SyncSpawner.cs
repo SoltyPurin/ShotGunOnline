@@ -10,6 +10,14 @@ public class SyncSpawner : NetworkBehaviour
     {
         if (!IsServer) return;
 
+        ScoreData data = ScoreData._scoreData;
+
+        // ゾンビモード以外では生成しない
+        if (data == null || !data.IsZombiMode)
+        {
+            return;
+        }
+
         GameObject obj = Instantiate(_resultSyncPrefab);
         obj.GetComponent<NetworkObject>().Spawn();
 

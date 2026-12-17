@@ -468,8 +468,9 @@ public class SurvivalFinalBossController : NetworkBehaviour
             Vector3 spawnPos = transform.position + (Vector3)(initDir * 1.15f);
             ulong targetClientId = target != null ? target.OwnerClientId : ulong.MaxValue;
 
+            int orbId = _nextOrbId++;
             SpawnBossOrbProjectileClientRpc(
-                _nextOrbId++,
+                orbId,
                 spawnPos,
                 initDir,
                 speed,
@@ -477,6 +478,21 @@ public class SurvivalFinalBossController : NetworkBehaviour
                 _homingLifetime,
                 targetClientId,
                 isHoming: true);
+
+            // Dedicated Server (IsServer && !IsClient) では ClientRpc がローカル実行されないため、
+            // 弾破壊同期（_activeOrbs 登録）用にサーバー側でも生成する
+            if (!IsClient)
+            {
+                SpawnBossOrbProjectileLocal(
+                    orbId,
+                    spawnPos,
+                    initDir,
+                    speed,
+                    _homingTurnRateDeg,
+                    _homingLifetime,
+                    targetClientId,
+                    isHoming: true);
+            }
 
             yield return new WaitForSeconds(_homingFireInterval);
         }
@@ -529,18 +545,16 @@ public class SurvivalFinalBossController : NetworkBehaviour
                 strikePositions.Add(transform.position + new Vector3(offset.x, offset.y, 0f));
             }
 
-            for (int i = 0; i < strikePositions.Count; i++)
-            {
-                PlayTelegraphRingClientRpc(strikePositions[i], _lightningRadius, _lightningTelegraphSeconds, isInwardCharge: false);
-            }
+            Vector3[] strikeArray = strikePositions.ToArray();
+            PlayTelegraphRingsBatchClientRpc(strikeArray, _lightningRadius, _lightningTelegraphSeconds);
 
             yield return new WaitForSeconds(_lightningTelegraphSeconds);
             if (!CanContinueSkillServer()) yield break;
 
-            for (int i = 0; i < strikePositions.Count; i++)
+            PlayCrimsonLightningStrikesBatchClientRpc(strikeArray, _lightningRadius);
+            for (int i = 0; i < strikeArray.Length; i++)
             {
-                PlayCrimsonLightningStrikeClientRpc(strikePositions[i], _lightningRadius);
-                DamageStandingPlayersInRadiusServer(strikePositions[i], _lightningRadius, knockbackPower: 2.15f, EnemyAttackType.Explosion);
+                DamageStandingPlayersInRadiusServer(strikeArray[i], _lightningRadius, knockbackPower: 2.15f, EnemyAttackType.Explosion);
             }
 
             if (w < waves - 1)
@@ -569,19 +583,14 @@ public class SurvivalFinalBossController : NetworkBehaviour
             float angleOffset = w * (180f / orbCount) + Random.Range(0f, 30f);
             Vector3 origin = transform.position;
 
-            for (int i = 0; i < orbCount; i++)
+            int startOrbId = _nextOrbId;
+            _nextOrbId += orbCount;
+            SpawnSpiralOrbRingClientRpc(startOrbId, origin, angleOffset, orbCount, speed, lifetime: 3.4f);
+
+            // Dedicated Server (IsServer && !IsClient) でも _activeOrbs 追跡用にローカル生成する
+            if (!IsClient)
             {
-                float rad = (angleOffset + (360f / orbCount) * i) * Mathf.Deg2Rad;
-                Vector2 dir = new Vector2(Mathf.Cos(rad), Mathf.Sin(rad));
-                SpawnBossOrbProjectileClientRpc(
-                    _nextOrbId++,
-                    origin + (Vector3)(dir * 0.9f),
-                    dir,
-                    speed,
-                    turnRateDeg: 0f,
-                    lifetime: 3.4f,
-                    targetClientId: ulong.MaxValue,
-                    isHoming: false);
+                SpawnSpiralOrbRingLocal(startOrbId, origin, angleOffset, orbCount, speed, lifetime: 3.4f);
             }
 
             if (w < ringWaves - 1)
@@ -641,7 +650,7 @@ public class SurvivalFinalBossController : NetworkBehaviour
             }
         }
 
-        yield return new WaitForSeconds(Mathf.Max(0.3f, _pursuitTelegraphSeconds * 0.65f));
+        yield return new WaitForSeconds(_pursuitTelegraphSeconds + 0.1f);
         _isChargingNova.Value = false;
     }
 
@@ -649,8 +658,7 @@ public class SurvivalFinalBossController : NetworkBehaviour
     {
         PlayTelegraphRingClientRpc(strikePos, radius, telegraphSeconds, isInwardCharge: false);
         yield return new WaitForSeconds(telegraphSeconds);
-        if (!IsServer || _bossHP == null || _bossHP.IsDead) yield break;
-        if (SurvivalModeManager.Instance == null || !SurvivalModeManager.Instance.IsGameActive) yield break;
+        if (!IsSpawned || !CanContinueSkillServer()) yield break;
 
         PlayCrimsonLightningStrikeClientRpc(strikePos, radius);
         DamageStandingPlayersInRadiusServer(strikePos, radius, knockbackPower: 2.15f, EnemyAttackType.Explosion);
@@ -809,6 +817,7 @@ public class SurvivalFinalBossController : NetworkBehaviour
     [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
     private void RequestDestroyBossOrbServerRpc(int orbId)
     {
+        if (!_activeOrbs.TryGetValue(orbId, out var orb) || orb == null) return;
         DestroyBossOrbClientRpc(orbId);
     }
 
@@ -830,13 +839,76 @@ public class SurvivalFinalBossController : NetworkBehaviour
         return new Vector2(v.x * c - v.y * s, v.x * s + v.y * c).normalized;
     }
 
+    private void PruneNullTelegraphs()
+    {
+        for (int i = _activeTelegraphs.Count - 1; i >= 0; i--)
+        {
+            if (_activeTelegraphs[i] == null)
+            {
+                _activeTelegraphs.RemoveAt(i);
+            }
+        }
+    }
+
     [ClientRpc]
     private void PlayTelegraphRingClientRpc(Vector3 center, float radius, float duration, bool isInwardCharge)
     {
+        PruneNullTelegraphs();
         var zone = SpawnTelegraphRingLocal(center, radius, duration, isInwardCharge);
         if (zone != null)
         {
             _activeTelegraphs.Add(zone);
+        }
+    }
+
+    [ClientRpc]
+    private void PlayTelegraphRingsBatchClientRpc(Vector3[] centers, float radius, float duration)
+    {
+        if (centers == null) return;
+        PruneNullTelegraphs();
+        for (int i = 0; i < centers.Length; i++)
+        {
+            var zone = SpawnTelegraphRingLocal(centers[i], radius, duration, isInwardCharge: false);
+            if (zone != null)
+            {
+                _activeTelegraphs.Add(zone);
+            }
+        }
+    }
+
+    [ClientRpc]
+    private void PlayCrimsonLightningStrikesBatchClientRpc(Vector3[] positions, float radius)
+    {
+        if (positions == null) return;
+        for (int i = 0; i < positions.Length; i++)
+        {
+            SurvivalLightningVfx.SpawnVioletThunderPillar(positions[i], radius);
+            SurvivalExplosionRingVfx.Spawn(positions[i], radius, new Color(1.0f, 0.14f, 0.42f, 0.96f));
+        }
+    }
+
+    [ClientRpc]
+    private void SpawnSpiralOrbRingClientRpc(int startOrbId, Vector3 origin, float angleOffset, int orbCount, float speed, float lifetime)
+    {
+        SpawnSpiralOrbRingLocal(startOrbId, origin, angleOffset, orbCount, speed, lifetime);
+    }
+
+    private void SpawnSpiralOrbRingLocal(int startOrbId, Vector3 origin, float angleOffset, int orbCount, float speed, float lifetime)
+    {
+        int safeCount = Mathf.Clamp(orbCount, 1, 32);
+        for (int i = 0; i < safeCount; i++)
+        {
+            float rad = (angleOffset + (360f / safeCount) * i) * Mathf.Deg2Rad;
+            Vector2 dir = new Vector2(Mathf.Cos(rad), Mathf.Sin(rad));
+            SpawnBossOrbProjectileLocal(
+                startOrbId + i,
+                origin + (Vector3)(dir * 0.9f),
+                dir,
+                speed,
+                turnRateDeg: 0f,
+                lifetime: lifetime,
+                targetClientId: ulong.MaxValue,
+                isHoming: false);
         }
     }
 
@@ -856,6 +928,19 @@ public class SurvivalFinalBossController : NetworkBehaviour
 
     [ClientRpc]
     private void SpawnBossOrbProjectileClientRpc(
+        int orbId,
+        Vector3 spawnPos,
+        Vector2 initialDir,
+        float speed,
+        float turnRateDeg,
+        float lifetime,
+        ulong targetClientId,
+        bool isHoming)
+    {
+        SpawnBossOrbProjectileLocal(orbId, spawnPos, initialDir, speed, turnRateDeg, lifetime, targetClientId, isHoming);
+    }
+
+    private void SpawnBossOrbProjectileLocal(
         int orbId,
         Vector3 spawnPos,
         Vector2 initialDir,
@@ -1218,7 +1303,10 @@ public class SurvivalFinalBossOrb : MonoBehaviour
         if (_destroyed) return;
         _destroyed = true;
 
-        if (_isServerAuthority)
+        // 各プレイヤーの Owner（ローカル端末）側で自機への命中時に被弾・ダメージ報告を適用する
+        // （Dedicated Server では ClientRpc がサーバー自身で実行されないため、従来の _isServerAuthority 限定だと
+        //   オーブ弾が誰にもダメージを与えられなかった問題を解消し、見た目とのズレも防ぐ）
+        if (agent != null && agent.IsLocalPlayer)
         {
             Vector3 kbSource = hitPos - (Vector3)(_dir * 0.6f);
             SurvivalFinalBossController.ApplyExistingPlayerDamageKnockback(

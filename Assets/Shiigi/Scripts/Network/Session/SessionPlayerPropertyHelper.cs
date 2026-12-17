@@ -188,7 +188,15 @@ public static class SessionPlayerPropertyHelper
     /// </summary>
     public static GameModeEntry GetSessionGameMode(ISessionInfo sessionInfo)
     {
-        return GameModeCatalogSO.Instance.GetModeById(GetSessionGameModeId(sessionInfo));
+        if (sessionInfo?.Properties != null &&
+            sessionInfo.Properties.TryGetValue(GameModeIdPropertyKey, out var prop) &&
+            !string.IsNullOrWhiteSpace(prop?.Value))
+        {
+            var resolved = GameModeCatalogSO.Instance.GetModeById(prop.Value);
+            if (resolved != null) return resolved;
+        }
+
+        return GameModeCatalogSO.Instance.GetDefaultMode();
     }
 
     /// <summary>
@@ -196,7 +204,15 @@ public static class SessionPlayerPropertyHelper
     /// </summary>
     public static GameModeEntry GetSessionGameMode(ISession session)
     {
-        return GameModeCatalogSO.Instance.GetModeById(GetSessionGameModeId(session));
+        if (session?.Properties != null &&
+            session.Properties.TryGetValue(GameModeIdPropertyKey, out var prop) &&
+            !string.IsNullOrWhiteSpace(prop?.Value))
+        {
+            var resolved = GameModeCatalogSO.Instance.GetModeById(prop.Value);
+            if (resolved != null) return resolved;
+        }
+
+        return GameModeCatalogSO.Instance.GetDefaultMode();
     }
 
     /// <summary>

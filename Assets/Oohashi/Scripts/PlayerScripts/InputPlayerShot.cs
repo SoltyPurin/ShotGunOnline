@@ -142,6 +142,9 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
     private bool _isKeyboardShootDown = false;
     private float _lastShotRpcTime = 0f;
     private const float MIN_SHOT_RPC_INTERVAL = 0.05f;
+    private int _lastNormalShotFrame = -1;
+    private float _lastRemoteShotEffectTime = -10f;
+    private const float MIN_REMOTE_SHOT_EFFECT_INTERVAL = 0.05f;
     private bool _localPushShootButton = false;
     private bool _suppressMouseFireUntilRelease = false;
     private bool _ultShootRequested = false;
@@ -382,7 +385,9 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
 
     private void Charge()
     {
-        _initChargeTime += Time.deltaTime * _bonusMultiplier * _survivalChargeMultiplier;
+        // FixedUpdate から呼ばれるため Time.fixedDeltaTime を使用（ラグスパイク時の過剰加算を防止）
+        float dt = Time.fixedDeltaTime;
+        _initChargeTime += dt * _bonusMultiplier * _survivalChargeMultiplier;
         if (_canCriticalShoot)
         {
             _chargeTime = _criticalPower;
@@ -390,7 +395,7 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
         else
         {
             //チャージ時間に加算
-            _chargeTime += Time.deltaTime * _bonusMultiplier * _survivalChargeMultiplier;
+            _chargeTime += dt * _bonusMultiplier * _survivalChargeMultiplier;
             //チャージ時間は最大2秒なのでその中に収まるようにする
             _chargeTime = Mathf.Clamp(_chargeTime, 0, MAXCHARGEVALUE);
         }
@@ -529,6 +534,16 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
                 {
                     if (IsLocalControl)
                     {
+                        // ラグによる同一フレーム内の FixedUpdate 多重実行での暴発連射のみを防止（手動連打速度は維持）
+                        if (_lastNormalShotFrame == Time.frameCount)
+                        {
+                            _initChargeTime = 0;
+                            _canDecChargeValue = false;
+                            _canCriticalShoot = false;
+                            _isCharge = false;
+                            break;
+                        }
+
                         float shotCharge = _chargeTime;
                         bool isCrit = _canCriticalShoot;
                         // 最大チャージ（2秒）の少し手前（1.9秒以上）で離しても最大チャージと判定する遊びを持たせる
@@ -537,6 +552,8 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
                         {
                             shotCharge = MAXCHARGEVALUE;
                         }
+
+                        _lastNormalShotFrame = Time.frameCount;
 
                         // 通常発射を実行し、非OwnerへワンショットRPCで通知
                         ExecuteShot(shotCharge, isCrit, isMaxCharge);
@@ -631,6 +648,10 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
         _canDecChargeValue = false;
         _canCriticalShoot = false;
         _isCharge = false;
+        if (_chargeTime > 0f)
+        {
+            _isDecChargeTime = true;
+        }
 
         // オーバーヒート加算
         if (!ignoreOverheat && _overHeat != null)
@@ -793,6 +814,14 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
     [Rpc(SendTo.NotOwner, Delivery = RpcDelivery.Unreliable, InvokePermission = RpcInvokePermission.Owner)]
     private void PlayShotEffectsRpc(float chargeTime, bool isCrit, bool isMaxCharge, Vector3 aimDirection)
     {
+        // ラグ復帰時に遅延RPCがまとめて着弾した際の連射演出バーストを抑制する
+        float now = Time.unscaledTime;
+        if ((now - _lastRemoteShotEffectTime) < MIN_REMOTE_SHOT_EFFECT_INTERVAL)
+        {
+            return;
+        }
+        _lastRemoteShotEffectTime = now;
+
         if (_muzzleFlashAnimation != null)
         {
             _muzzleFlashAnimation.PlayTheMuzzleFlash();

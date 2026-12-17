@@ -189,14 +189,14 @@ public class RelayConnectionHandler
 
         while (Time.unscaledTime - startTime < effectiveTimeout)
         {
-            if (cancellationToken.IsCancellationRequested)
+            if (cancellationToken.IsCancellationRequested || networkManager == null)
             {
                 return false;
             }
 
             float elapsedTime = Time.unscaledTime - startTime;
             var status = isHost
-                ? CheckHostConnectionStatus(networkManager, transport)
+                ? CheckHostConnectionStatus(networkManager, transport, elapsedTime)
                 : CheckClientConnectionStatus(networkManager, elapsedTime);
 
             if (status == ConnectionCheckResult.Connected)
@@ -223,10 +223,15 @@ public class RelayConnectionHandler
         return false;
     }
 
-    private static ConnectionCheckResult CheckHostConnectionStatus(NetworkManager networkManager, UnityTransport transport)
+    private static ConnectionCheckResult CheckHostConnectionStatus(NetworkManager networkManager, UnityTransport transport, float elapsedTime)
     {
         if (!networkManager.IsServer || !networkManager.IsListening)
         {
+            if (elapsedTime > ClientListenGracePeriodSeconds)
+            {
+                Debug.LogWarning("[MSM]: ホストのリスニング開始に失敗しました。");
+                return ConnectionCheckResult.Failed;
+            }
             return ConnectionCheckResult.Pending;
         }
 

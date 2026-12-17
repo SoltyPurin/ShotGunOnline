@@ -110,10 +110,13 @@ public class FallToCliff : MonoBehaviour
                 StartCoroutine(DeathCheck(collision, entityFall));
             }
         }
-        // 3. 岩（StoneFallToCliff）の落下判定
+        // 3. 岩（StoneFallToCliff）の落下判定（サーバー権威またはオフライン時のみ実行し、ClientRpc で全端末へ同期）
         else if (collision.GetComponent<StoneFallToCliff>() != null)
         {
-            StartCoroutine(StoneFall(collision, entityFall));
+            if (LightweightEnemyHandle.IsServerOrOffline)
+            {
+                StartCoroutine(StoneFall(collision, entityFall));
+            }
         }
     }
 
@@ -192,9 +195,9 @@ public class FallToCliff : MonoBehaviour
         StoneFallToCliff stoneFall = collision.GetComponent<StoneFallToCliff>();
         if (stoneFall != null)
         {
-            stoneFall.FallMethod();
+            stoneFall.Fall();
         }
-        if (entityFall != null)
+        else if (entityFall != null)
         {
             entityFall.Fall();
         }

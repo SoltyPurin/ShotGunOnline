@@ -47,6 +47,7 @@ public class MP_GameSyncManager : NetworkBehaviour
         CurrentPhase.OnValueChanged -= OnPhaseChanged;
         CurrentPhase.OnValueChanged += OnPhaseChanged;
 
+        _hasNotifiedPlaying = false;
         if (IsServer)
         {
             CurrentPhase.Value = GamePhase.Waiting;
@@ -93,6 +94,8 @@ public class MP_GameSyncManager : NetworkBehaviour
         }
     }
 
+    private bool _hasNotifiedPlaying;
+
     /// <summary>
     /// バックグラウンドで止まってた時の処理
     /// </summary>
@@ -100,10 +103,10 @@ public class MP_GameSyncManager : NetworkBehaviour
     {
         if (hasFocus && IsClient && !IsServer && IsSpawned)
         {
-            // バックグラウンド復帰時にホストの現在のフェーズと同期を取る
-            Debug.Log($"[MP_GameSyncManager] ウィンドウ復帰を検知。現在のフェーズ: {CurrentPhase.Value}");
-            if (CurrentPhase.Value == GamePhase.Playing)
+            // バックグラウンド復帰時にホストの現在のフェーズと同期を取る（未通知時のみ）
+            if (CurrentPhase.Value == GamePhase.Playing && !_hasNotifiedPlaying)
             {
+                Debug.Log($"[MP_GameSyncManager] ウィンドウ復帰を検知。現在のフェーズ: {CurrentPhase.Value}");
                 NotifyPhase(GamePhase.Playing);
             }
         }
@@ -116,8 +119,9 @@ public class MP_GameSyncManager : NetworkBehaviour
     {
         if (!IsServer) return;
 
-        // サーバーおよび接続中の全クライアントがシーンロードを完了した瞬間に発火
-        if (sceneEvent.SceneEventType == SceneEventType.LoadEventCompleted)
+        // サーバーおよび接続中の全クライアントがこのシーンのロードを完了した瞬間に発火
+        if (sceneEvent.SceneEventType == SceneEventType.LoadEventCompleted &&
+            sceneEvent.SceneName == gameObject.scene.name)
         {
             Debug.Log("[MP_GameSyncManager] 全プレイヤーのシーン読み込みが完了。開始シーケンスを開始します");
 
@@ -157,7 +161,12 @@ public class MP_GameSyncManager : NetworkBehaviour
     {
         if (phase == GamePhase.Playing)
         {
+            _hasNotifiedPlaying = true;
             Debug.Log("[MP_GameSyncManager] GamePhase.Playing を受信。開始フェーズを通知します。");
+        }
+        else
+        {
+            _hasNotifiedPlaying = false;
         }
         PhaseChanged?.Invoke(phase);
         GlobalPhaseChanged?.Invoke(phase);

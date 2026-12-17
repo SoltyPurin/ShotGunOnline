@@ -53,14 +53,31 @@ public class BossMachPunch : MonoBehaviour
         Vector3 _directionToPlayer = _stateManagement.Player.transform.position - this.gameObject.transform.position;
         _directionToPlayerNormalized = _directionToPlayer.normalized;
         _isTargeting = true;
+        ActivatePunchAreaAndVfxLocal();
+        if (_stateManagement.IsSpawned)
+        {
+            _stateManagement.NotifyMachPunchStartedClientRpc();
+        }
+        _initialPunchSpeed = _punchSpeed;
+        _lockRotate = true;
+    }
+
+    public void ActivatePunchAreaAndVfxLocal()
+    {
         if (_punchArea != null) _punchArea.SetActive(true);
 
         if (_dustSprite != null)
         {
             Instantiate(_dustSprite, transform.position, Quaternion.identity);
         }
-        _initialPunchSpeed = _punchSpeed;
-        _lockRotate = true;
+    }
+
+    public void ActivateKaisinLocal()
+    {
+        if (_kaisin != null)
+        {
+            _kaisin.SetActive(true);
+        }
     }
 
     public void PunchEnd()
@@ -74,6 +91,15 @@ public class BossMachPunch : MonoBehaviour
     }
 
     public void ResetPunchState()
+    {
+        ResetPunchStateLocal();
+        if (_stateManagement != null && _stateManagement.IsServer && _stateManagement.IsSpawned)
+        {
+            _stateManagement.NotifyMachPunchResetClientRpc();
+        }
+    }
+
+    public void ResetPunchStateLocal()
     {
         _lockRotate = false;
         _isTargeting = false;
@@ -106,9 +132,10 @@ public class BossMachPunch : MonoBehaviour
 
         _isTargeting = false;
         _punchSpeed = _initialPunchSpeed;
-        if (_kaisin != null)
+        ActivateKaisinLocal();
+        if (_stateManagement != null && _stateManagement.IsSpawned)
         {
-            _kaisin.SetActive(true);
+            _stateManagement.NotifyMachPunchEndTargetingClientRpc();
         }
     }
 }

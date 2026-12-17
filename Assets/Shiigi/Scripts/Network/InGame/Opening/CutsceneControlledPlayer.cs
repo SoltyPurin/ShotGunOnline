@@ -175,6 +175,7 @@ public class CutsceneControlledPlayer : MonoBehaviour
 
         if (_backSpriteRenderer != null)
         {
+            _backSpriteRendererEnabledCache = _backSpriteRenderer.enabled;
             _backSpriteRenderer.enabled = false;
         }
 
@@ -356,8 +357,14 @@ public class CutsceneControlledPlayer : MonoBehaviour
         SyncFinalTeleportIfOwner();
     }
 
+    private bool _backSpriteRendererEnabledCache;
+
     private void RestoreVisualObjects()
     {
+        if (_backSpriteRenderer != null)
+        {
+            _backSpriteRenderer.enabled = _backSpriteRendererEnabledCache;
+        }
         if (_burrelObject != null)
         {
             _burrelObject.SetActive(true);
@@ -461,6 +468,14 @@ public class CutsceneControlledPlayer : MonoBehaviour
 
     private void OnDisable()
     {
+        if (!IsInCutscene) return;
+        // シーンアンロードや NetworkManager シャットダウン中に子オブジェクトを SetActive(true) しない
+        var nm = NetworkManager.Singleton;
+        if (!gameObject.scene.isLoaded || (nm != null && nm.ShutdownInProgress))
+        {
+            IsInCutscene = false;
+            return;
+        }
         ExitCutscene();
     }
 }

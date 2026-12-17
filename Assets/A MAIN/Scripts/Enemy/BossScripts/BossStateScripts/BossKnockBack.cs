@@ -9,6 +9,14 @@ public class BossKnockBack : EnemyKnockBack
 
     [SerializeField, Header("ボスの現在のステートを取得するためのスクリプト")]
     private BossStateManagement _stateManagement = default;
+
+    /// <summary>
+    /// ボスは NetworkTransform で位置同期され ClientSimulate を使用しないため、
+    /// クライアント側での先行ノックバック予測（IsClientKnockbackPending の設定）を行わない。
+    /// </summary>
+    public override void PredictLocalKnockBack(Vector2 playerPos, float chargeTime, PlayerState state, bool isCrit, bool isUlt)
+    {
+    }
     
     public override void SetDirectionAndForce(Vector2 playerPos, float chargeTime,bool isCrit,bool isUlt)
     {

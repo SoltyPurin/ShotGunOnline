@@ -123,7 +123,7 @@ public class MP_OpeningSyncManager : NetworkBehaviour
     /// <summary>
     /// [全クライアント] 対応表を受け取り、全プレイヤーの出現を待ってから準備完了を報告する
     /// </summary>
-    [Rpc(SendTo.ClientsAndHost)]
+    [Rpc(SendTo.ClientsAndHost, InvokePermission = RpcInvokePermission.Server)]
     private void PrepareOpeningRpc(PlayerSlotAssignment assignment)
     {
         _currentAssignment = assignment;

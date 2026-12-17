@@ -30,7 +30,7 @@ public class EnemyBatchPositionSync : MonoBehaviour
     private const float DequantizeScale = 0.01f;
 
     // 1パケットあたりの最大エントリ数（MTU 1400バイト未満に収める安全上限）
-    private const int MaxEntriesPerPacket = 160;
+    private const int MaxEntriesPerPacket = 96;
     // 時間ベースの最大 Despawn レート（120FPS等の高FPSホストでもReliable Despawnがスパイクしないよう最大40体/秒に制御）
     private const int MaxDespawnsPerStep = 2;
     private const float DespawnStepIntervalSeconds = 0.05f;
@@ -44,6 +44,7 @@ public class EnemyBatchPositionSync : MonoBehaviour
     private static int s_offsetCounter = 0;
 
     private readonly List<EnemyNetworkTransform> _sendScratch = new List<EnemyNetworkTransform>(128);
+    private readonly List<ulong> _nonHostClientIdsScratch = new List<ulong>(8);
     private NetworkManager _registeredNetworkManager;
     private bool _handlerRegistered = false;
     private float _nextSendTime = 0f;
@@ -128,8 +129,17 @@ public class EnemyBatchPositionSync : MonoBehaviour
         EnsureInstance();
 
         ulong netId = enemy.NetworkObjectId;
-        if (!s_enemyByNetId.ContainsKey(netId))
+        if (s_enemyByNetId.TryGetValue(netId, out var existing))
         {
+            if (existing != enemy && existing != null && existing.BatchListIndex >= 0)
+            {
+                RemoveActiveEnemyAt(existing.BatchListIndex);
+            }
+        }
+
+        if (enemy.BatchListIndex < 0)
+        {
+            enemy.BatchListIndex = s_activeEnemies.Count;
             s_activeEnemies.Add(enemy);
         }
         s_enemyByNetId[netId] = enemy;
@@ -148,7 +158,42 @@ public class EnemyBatchPositionSync : MonoBehaviour
         {
             s_enemyByNetId.Remove(netId);
         }
-        s_activeEnemies.Remove(enemy);
+
+        int idx = enemy.BatchListIndex;
+        if (idx >= 0 && idx < s_activeEnemies.Count && s_activeEnemies[idx] == enemy)
+        {
+            RemoveActiveEnemyAt(idx);
+        }
+        else if (idx >= 0)
+        {
+            enemy.BatchListIndex = -1;
+            int fallbackIdx = s_activeEnemies.IndexOf(enemy);
+            if (fallbackIdx >= 0)
+            {
+                RemoveActiveEnemyAt(fallbackIdx);
+            }
+        }
+    }
+
+    private static void RemoveActiveEnemyAt(int index)
+    {
+        int lastIdx = s_activeEnemies.Count - 1;
+        var removed = s_activeEnemies[index];
+        if (removed != null)
+        {
+            removed.BatchListIndex = -1;
+        }
+
+        if (index != lastIdx)
+        {
+            var moved = s_activeEnemies[lastIdx];
+            s_activeEnemies[index] = moved;
+            if (moved != null)
+            {
+                moved.BatchListIndex = index;
+            }
+        }
+        s_activeEnemies.RemoveAt(lastIdx);
     }
 
     private void Awake()
@@ -189,6 +234,14 @@ public class EnemyBatchPositionSync : MonoBehaviour
             if (_handlerRegistered)
             {
                 UnregisterMessageHandler();
+                for (int i = 0; i < s_activeEnemies.Count; i++)
+                {
+                    if (s_activeEnemies[i] != null) s_activeEnemies[i].BatchListIndex = -1;
+                }
+                s_activeEnemies.Clear();
+                s_enemyByNetId.Clear();
+                s_pendingDespawns.Clear();
+                s_pendingDespawnSet.Clear();
             }
             return;
         }
@@ -243,16 +296,17 @@ public class EnemyBatchPositionSync : MonoBehaviour
     {
         var clientIds = nm.ConnectedClientsIds;
         bool isHost = nm.IsHost;
-        bool hasRemoteClient = false;
+        ulong localId = nm.LocalClientId;
+        _nonHostClientIdsScratch.Clear();
         for (int i = 0; i < clientIds.Count; i++)
         {
-            if (!isHost || clientIds[i] != nm.LocalClientId)
+            ulong cid = clientIds[i];
+            if (!isHost || cid != localId)
             {
-                hasRemoteClient = true;
-                break;
+                _nonHostClientIdsScratch.Add(cid);
             }
         }
-        if (!hasRemoteClient || nm.CustomMessagingManager == null) return;
+        if (_nonHostClientIdsScratch.Count == 0 || nm.CustomMessagingManager == null) return;
 
         float normalInterval = isWebSocket ? WssNormalMoveInterval : UdpNormalMoveInterval;
         _sendScratch.Clear();
@@ -262,7 +316,7 @@ public class EnemyBatchPositionSync : MonoBehaviour
             var enemy = s_activeEnemies[i];
             if (enemy == null || !enemy.IsSpawned)
             {
-                s_activeEnemies.RemoveAt(i);
+                RemoveActiveEnemyAt(i);
                 continue;
             }
             if (!enemy.gameObject.activeInHierarchy) continue;
@@ -273,7 +327,7 @@ public class EnemyBatchPositionSync : MonoBehaviour
                 continue;
             }
 
-            Vector2 curPos = enemy.transform.position;
+            Vector2 curPos = enemy.CachedTransform != null ? enemy.CachedTransform.position : enemy.transform.position;
             float thresholdSqr = highFreq ? HighFreqMoveThresholdSqr : NormalMoveThresholdSqr;
             if (!enemy.ForceNextBatchSend && (curPos - enemy.LastBatchSentPosition).sqrMagnitude < thresholdSqr)
             {
@@ -317,16 +371,11 @@ public class EnemyBatchPositionSync : MonoBehaviour
                 writer.WriteValueSafe(qy);
             }
 
-            for (int c = 0; c < clientIds.Count; c++)
-            {
-                ulong clientId = clientIds[c];
-                if (isHost && clientId == nm.LocalClientId) continue;
-                nm.CustomMessagingManager.SendNamedMessage(
-                    MsgEnemyBatchPos,
-                    clientId,
-                    writer,
-                    NetworkDelivery.Unreliable);
-            }
+            nm.CustomMessagingManager.SendNamedMessage(
+                MsgEnemyBatchPos,
+                _nonHostClientIdsScratch,
+                writer,
+                NetworkDelivery.Unreliable);
 
             offset += chunkCount;
         }
@@ -338,13 +387,22 @@ public class EnemyBatchPositionSync : MonoBehaviour
         if (nm == null || nm.IsServer || senderClientId != NetworkManager.ServerClientId) return;
         if (!reader.TryBeginRead(sizeof(ushort))) return;
 
-        reader.ReadValueSafe(out ushort count);
+        reader.ReadValue(out ushort count);
         for (int i = 0; i < count; i++)
         {
-            ByteUnpacker.ReadValueBitPacked(reader, out ulong netId);
+            if (!reader.TryBeginRead(1)) break;
+            ulong netId;
+            try
+            {
+                ByteUnpacker.ReadValueBitPacked(reader, out netId);
+            }
+            catch (Exception)
+            {
+                break;
+            }
             if (!reader.TryBeginRead(sizeof(short) * 2)) break;
-            reader.ReadValueSafe(out short qx);
-            reader.ReadValueSafe(out short qy);
+            reader.ReadValue(out short qx);
+            reader.ReadValue(out short qy);
 
             if (s_enemyByNetId.TryGetValue(netId, out var enemy) && enemy != null && enemy.IsSpawned)
             {

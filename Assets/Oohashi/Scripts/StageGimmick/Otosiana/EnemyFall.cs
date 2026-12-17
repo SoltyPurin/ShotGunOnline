@@ -151,13 +151,21 @@ public class EnemyFall : MonoBehaviour
             collision.gameObject.transform.position = this.gameObject.transform.position;
             if (collision.gameObject.CompareTag(STONETAGNAME))
             {
-                Animator animator = collision.gameObject.GetComponent<Animator>();
-                if (animator != null)
+                StoneFallToCliff stoneFall = collision.gameObject.GetComponent<StoneFallToCliff>();
+                if (stoneFall != null)
                 {
-                    animator.enabled = true;
-                    animator.SetTrigger(FALLTRIGGER);
+                    stoneFall.TriggerFallServer(useSnapPosition: true, snapPosition: this.gameObject.transform.position, destroyDelaySeconds: 1.5f);
                 }
-                StartCoroutine(StoneDestroy(collision.gameObject));
+                else
+                {
+                    Animator animator = collision.gameObject.GetComponent<Animator>();
+                    if (animator != null)
+                    {
+                        animator.enabled = true;
+                        animator.SetTrigger(FALLTRIGGER);
+                    }
+                    StartCoroutine(StoneDestroy(collision.gameObject));
+                }
             }
             else if (collision.gameObject.CompareTag(BOSSTAGNAME))
             {

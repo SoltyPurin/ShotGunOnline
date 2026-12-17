@@ -69,6 +69,7 @@ public class CreateRoomDialogUI : LobbyModalDialogBase<CreateRoomResult>
     private bool _isOpeningVirtualKeyboard;
     private bool _isButtonsBound;
     private Dropdown _lastAutoFollowerAttachedDropdown;
+    private readonly List<Selectable> _verticalNavBuffer = new();
 
     private bool ShouldUseVirtualKeyboard => _enableVirtualKeyboard && LobbyInputDeviceTracker.ShouldUseVirtualKeyboard;
 
@@ -350,97 +351,88 @@ public class CreateRoomDialogUI : LobbyModalDialogBase<CreateRoomResult>
         _advancedArrowIndicator.localEulerAngles = new Vector3(0f, 0f, isExpanded ? 180f : 0f);
     }
 
+    protected override void OnShowStarted()
+    {
+        RebuildNavigation();
+    }
+
     private void RebuildNavigation()
     {
-        bool modeVisible = _gameModeDropdown != null && _gameModeDropdown.gameObject.activeInHierarchy;
-        bool protocolVisible = _advancedSettingsPanel != null && _advancedSettingsPanel.activeSelf && _protocolDropdown != null;
-        Selectable bottomPrimary = _confirmCreateButton != null ? (Selectable)_confirmCreateButton : _cancelDialogButton;
-        Selectable afterMaxPlayers = modeVisible
-            ? (Selectable)_gameModeDropdown
-            : (_advancedSettingsButton != null ? (Selectable)_advancedSettingsButton : bottomPrimary);
-        Selectable afterAdvanced = protocolVisible ? (Selectable)_protocolDropdown : bottomPrimary;
+        _verticalNavBuffer.Clear();
+        TryAddVerticalNavItem(_roomNameInputField);
+        TryAddVerticalNavItem(_maxPlayersDropDown);
+        TryAddVerticalNavItem(_gameModeDropdown);
+        TryAddVerticalNavItem(_advancedSettingsButton);
+        TryAddVerticalNavItem(_protocolDropdown);
 
-        if (_roomNameInputField != null)
+        bool confirmVisible = IsNavigableWithinDialog(_confirmCreateButton);
+        bool cancelVisible = IsNavigableWithinDialog(_cancelDialogButton);
+        Selectable bottomPrimary = confirmVisible
+            ? (Selectable)_confirmCreateButton
+            : (cancelVisible ? _cancelDialogButton : null);
+
+        int verticalCount = _verticalNavBuffer.Count;
+        for (int i = 0; i < verticalCount; i++)
         {
-            _roomNameInputField.navigation = new Navigation
+            Selectable upTarget = i > 0 ? _verticalNavBuffer[i - 1] : bottomPrimary;
+            Selectable downTarget = i < verticalCount - 1 ? _verticalNavBuffer[i + 1] : bottomPrimary;
+
+            _verticalNavBuffer[i].navigation = new Navigation
             {
                 mode = Navigation.Mode.Explicit,
-                selectOnDown = _maxPlayersDropDown != null ? (Selectable)_maxPlayersDropDown : afterMaxPlayers,
-                selectOnUp = bottomPrimary
+                selectOnUp = upTarget,
+                selectOnDown = downTarget
             };
         }
 
-        if (_maxPlayersDropDown != null)
-        {
-            _maxPlayersDropDown.navigation = new Navigation
-            {
-                mode = Navigation.Mode.Explicit,
-                selectOnUp = _roomNameInputField,
-                selectOnDown = afterMaxPlayers
-            };
-        }
+        Selectable aboveBottom = verticalCount > 0 ? _verticalNavBuffer[verticalCount - 1] : null;
+        Selectable belowBottom = verticalCount > 0 ? _verticalNavBuffer[0] : null;
 
-        if (modeVisible)
-        {
-            _gameModeDropdown.navigation = new Navigation
-            {
-                mode = Navigation.Mode.Explicit,
-                selectOnUp = _maxPlayersDropDown != null ? (Selectable)_maxPlayersDropDown : _roomNameInputField,
-                selectOnDown = _advancedSettingsButton != null ? (Selectable)_advancedSettingsButton : bottomPrimary
-            };
-        }
-
-        if (_advancedSettingsButton != null)
-        {
-            _advancedSettingsButton.navigation = new Navigation
-            {
-                mode = Navigation.Mode.Explicit,
-                selectOnUp = modeVisible
-                    ? (Selectable)_gameModeDropdown
-                    : (_maxPlayersDropDown != null ? (Selectable)_maxPlayersDropDown : _roomNameInputField),
-                selectOnDown = afterAdvanced
-            };
-        }
-
-        if (protocolVisible)
-        {
-            _protocolDropdown.navigation = new Navigation
-            {
-                mode = Navigation.Mode.Explicit,
-                selectOnUp = _advancedSettingsButton,
-                selectOnDown = bottomPrimary
-            };
-        }
-
-        Selectable aboveBottom = protocolVisible
-            ? (Selectable)_protocolDropdown
-            : (_advancedSettingsButton != null
-                ? (Selectable)_advancedSettingsButton
-                : (modeVisible ? (Selectable)_gameModeDropdown : _maxPlayersDropDown));
-
-        if (_confirmCreateButton != null)
+        if (confirmVisible)
         {
             _confirmCreateButton.navigation = new Navigation
             {
                 mode = Navigation.Mode.Explicit,
                 selectOnUp = aboveBottom,
-                selectOnDown = _roomNameInputField,
-                selectOnLeft = _cancelDialogButton,
-                selectOnRight = _cancelDialogButton
+                selectOnDown = belowBottom,
+                selectOnLeft = cancelVisible ? _cancelDialogButton : null,
+                selectOnRight = cancelVisible ? _cancelDialogButton : null
             };
         }
 
-        if (_cancelDialogButton != null)
+        if (cancelVisible)
         {
             _cancelDialogButton.navigation = new Navigation
             {
                 mode = Navigation.Mode.Explicit,
                 selectOnUp = aboveBottom,
-                selectOnDown = _roomNameInputField,
-                selectOnLeft = _confirmCreateButton,
-                selectOnRight = _confirmCreateButton
+                selectOnDown = belowBottom,
+                selectOnLeft = confirmVisible ? _confirmCreateButton : null,
+                selectOnRight = confirmVisible ? _confirmCreateButton : null
             };
         }
+    }
+
+    private void TryAddVerticalNavItem(Selectable selectable)
+    {
+        if (IsNavigableWithinDialog(selectable))
+        {
+            _verticalNavBuffer.Add(selectable);
+        }
+    }
+
+    private bool IsNavigableWithinDialog(Selectable selectable)
+    {
+        if (selectable == null || !selectable.interactable) return false;
+
+        Transform current = selectable.transform;
+        while (current != null)
+        {
+            if (current == transform) return true;
+            if (!current.gameObject.activeSelf) return false;
+            current = current.parent;
+        }
+        return selectable.gameObject.activeInHierarchy;
     }
 
     private void ApplyRoomNameInputMode()

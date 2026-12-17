@@ -39,6 +39,7 @@ public class DirectLobbyReadySync : MonoBehaviour
     // サーバー側管理状態
     private readonly Dictionary<ulong, ServerMemberState> _serverMembers = new Dictionary<ulong, ServerMemberState>(8);
     private readonly List<ulong> _serverMemberIdSortBuffer = new List<ulong>(8);
+    private readonly List<ulong> _nonHostClientIdsScratch = new List<ulong>(8);
     private bool _serverWaitingEnabled = false;
     private int _serverMinPlayers = 1;
     private int _serverMaxPlayers = DefaultMaxPlayers;
@@ -454,41 +455,44 @@ public class DirectLobbyReadySync : MonoBehaviour
 
         var ids = nm.ConnectedClientsIds;
         bool isHost = nm.IsHost;
+        ulong localId = nm.LocalClientId;
+        _nonHostClientIdsScratch.Clear();
         for (int i = 0; i < ids.Count; i++)
         {
             ulong clientId = ids[i];
-            if (isHost && clientId == nm.LocalClientId) continue;
-
-            bool clientReady = _serverMembers.TryGetValue(clientId, out var ownState) && ownState.IsReady;
-            using var writer = new FastBufferWriter(512, Allocator.Temp, 4096);
-            writer.WriteValueSafe((byte)1); // active
-            writer.WriteValueSafe((byte)Mathf.Min(ready, 255));
-            writer.WriteValueSafe((byte)Mathf.Min(total, 255));
-            writer.WriteValueSafe((byte)Mathf.Clamp(_serverMaxPlayers, 1, 255));
-            writer.WriteValueSafe(countdownDeci);
-            writer.WriteValueSafe(countdownDurationDeci);
-            writer.WriteValueSafe((byte)(clientReady ? 1 : 0));
-            writer.WriteValueSafe(_serverGameModeId ?? GameModeCatalogSO.DefaultWaveModeId);
-            writer.WriteValueSafe(_serverRoomName ?? "Dedicated Server");
-
-            int memberCount = Mathf.Min(_serverMemberIdSortBuffer.Count, 32);
-            writer.WriteValueSafe((byte)memberCount);
-            for (int m = 0; m < memberCount; m++)
-            {
-                ulong memberId = _serverMemberIdSortBuffer[m];
-                var memberState = _serverMembers[memberId];
-                writer.WriteValueSafe(memberId);
-                writer.WriteValueSafe(memberState.PlayerName ?? $"Player #{memberId}");
-                writer.WriteValueSafe(memberState.SkinId);
-                writer.WriteValueSafe((byte)(memberState.IsReady ? 1 : 0));
-            }
-
-            nm.CustomMessagingManager.SendNamedMessage(
-                MsgReadySnapshotS2C,
-                clientId,
-                writer,
-                NetworkDelivery.ReliableSequenced);
+            if (isHost && clientId == localId) continue;
+            _nonHostClientIdsScratch.Add(clientId);
         }
+        if (_nonHostClientIdsScratch.Count == 0) return;
+
+        // 全員共通のスナップショットを1回だけシリアライズして一括送信する（各クライアント側で自分の ClientId から IsLocalReady を算出）
+        using var writer = new FastBufferWriter(512, Allocator.Temp, 4096);
+        writer.WriteValueSafe((byte)1); // active
+        writer.WriteValueSafe((byte)Mathf.Min(ready, 255));
+        writer.WriteValueSafe((byte)Mathf.Min(total, 255));
+        writer.WriteValueSafe((byte)Mathf.Clamp(_serverMaxPlayers, 1, 255));
+        writer.WriteValueSafe(countdownDeci);
+        writer.WriteValueSafe(countdownDurationDeci);
+        writer.WriteValueSafe(_serverGameModeId ?? GameModeCatalogSO.DefaultWaveModeId);
+        writer.WriteValueSafe(_serverRoomName ?? "Dedicated Server");
+
+        int memberCount = Mathf.Min(_serverMemberIdSortBuffer.Count, 32);
+        writer.WriteValueSafe((byte)memberCount);
+        for (int m = 0; m < memberCount; m++)
+        {
+            ulong memberId = _serverMemberIdSortBuffer[m];
+            var memberState = _serverMembers[memberId];
+            writer.WriteValueSafe(memberId);
+            writer.WriteValueSafe(memberState.PlayerName ?? $"Player #{memberId}");
+            writer.WriteValueSafe(memberState.SkinId);
+            writer.WriteValueSafe((byte)(memberState.IsReady ? 1 : 0));
+        }
+
+        nm.CustomMessagingManager.SendNamedMessage(
+            MsgReadySnapshotS2C,
+            _nonHostClientIdsScratch,
+            writer,
+            NetworkDelivery.ReliableFragmentedSequenced);
     }
 
     private void BroadcastInactiveFromServer(NetworkManager nm)
@@ -497,20 +501,24 @@ public class DirectLobbyReadySync : MonoBehaviour
 
         var ids = nm.ConnectedClientsIds;
         bool isHost = nm.IsHost;
-        using var writer = new FastBufferWriter(16, Allocator.Temp);
-        writer.WriteValueSafe((byte)0); // inactive
-
+        ulong localId = nm.LocalClientId;
+        _nonHostClientIdsScratch.Clear();
         for (int i = 0; i < ids.Count; i++)
         {
             ulong clientId = ids[i];
-            if (isHost && clientId == nm.LocalClientId) continue;
-
-            nm.CustomMessagingManager.SendNamedMessage(
-                MsgReadySnapshotS2C,
-                clientId,
-                writer,
-                NetworkDelivery.ReliableSequenced);
+            if (isHost && clientId == localId) continue;
+            _nonHostClientIdsScratch.Add(clientId);
         }
+        if (_nonHostClientIdsScratch.Count == 0) return;
+
+        using var writer = new FastBufferWriter(16, Allocator.Temp);
+        writer.WriteValueSafe((byte)0); // inactive
+
+        nm.CustomMessagingManager.SendNamedMessage(
+            MsgReadySnapshotS2C,
+            _nonHostClientIdsScratch,
+            writer,
+            NetworkDelivery.ReliableFragmentedSequenced);
     }
 
     private void OnReceiveReadySnapshotClient(ulong senderClientId, FastBufferReader reader)
@@ -535,11 +543,12 @@ public class DirectLobbyReadySync : MonoBehaviour
             reader.ReadValueSafe(out byte maxPlayers);
             reader.ReadValueSafe(out short countdownDeci);
             reader.ReadValueSafe(out short countdownDurationDeci);
-            reader.ReadValueSafe(out byte localReady);
             reader.ReadValueSafe(out string gameModeId);
             reader.ReadValueSafe(out string roomName);
             reader.ReadValueSafe(out byte memberCount);
 
+            ulong localClientId = nm.LocalClientId;
+            bool localReady = false;
             s_clientMembers.Clear();
             for (int i = 0; i < memberCount; i++)
             {
@@ -548,12 +557,18 @@ public class DirectLobbyReadySync : MonoBehaviour
                 reader.ReadValueSafe(out int skinId);
                 reader.ReadValueSafe(out byte isReadyByte);
 
+                bool isReady = isReadyByte != 0;
+                if (memberId == localClientId)
+                {
+                    localReady = isReady;
+                }
+
                 s_clientMembers.Add(new DirectLobbyMember
                 {
                     ClientId = memberId,
                     PlayerName = playerName,
                     SkinId = skinId,
-                    IsReady = isReadyByte != 0
+                    IsReady = isReady
                 });
             }
 
@@ -563,7 +578,7 @@ public class DirectLobbyReadySync : MonoBehaviour
             MaxPlayers = Mathf.Max(1, maxPlayers);
             CountdownSeconds = countdownDeci >= 0 ? countdownDeci * 0.1f : -1f;
             CountdownDurationSeconds = Mathf.Max(0.5f, countdownDurationDeci * 0.1f);
-            IsLocalReady = localReady != 0;
+            IsLocalReady = localReady;
             GameModeId = string.IsNullOrWhiteSpace(gameModeId) ? GameModeCatalogSO.DefaultWaveModeId : gameModeId;
             RoomName = string.IsNullOrWhiteSpace(roomName) ? "Dedicated Server" : roomName;
         }

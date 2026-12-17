@@ -70,6 +70,13 @@ public class ScoreUIManager : MonoBehaviour
         _totalScoreText.text = total;
         _waveText.text = "Wave " + nowWave;
 
+        // ウェーブクリアのリザルト表示時に開始テロップ（地下〇階等）が残らないよう確実にクリアする
+        var waveUi = FindAnyObjectByType<WaveUIManager>();
+        if (waveUi != null)
+        {
+            waveUi.ClearWaveBannerTexts();
+        }
+
         _scorePrefab.SetActive(true);
         if (_scoreTimeLine != null)
         {

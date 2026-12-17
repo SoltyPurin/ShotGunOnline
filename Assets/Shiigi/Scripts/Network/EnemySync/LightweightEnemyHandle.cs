@@ -27,6 +27,8 @@ public class LightweightEnemyHandle : MonoBehaviour
     }
 
     // --- サーバー側 位置・状態バッチ同期用キャッシュ ---
+    internal int ActiveListIndex { get; set; } = -1;
+    internal Transform CachedTransform { get; private set; }
     internal float NextPosSendTime { get; set; }
     internal Vector2 LastSentPosition { get; set; }
     internal bool ForceNextPosSend { get; set; }
@@ -60,6 +62,7 @@ public class LightweightEnemyHandle : MonoBehaviour
         IsStateDirty = false;
         DeathReportedToClients = false;
         _wasHighFreqMode = false;
+        CachedTransform = transform;
 
         _enemyMove = GetComponent<EnemyMove>();
         _takeDamage = GetComponent<EnemyTakeDamage>();

@@ -81,10 +81,6 @@ public class ClearFunctionBaseClass : NetworkBehaviour
             }
         }
 
-        if(_syncPlate != null)
-        {
-            Debug.Log("初期化時に登録されたオブジェクトは" + _syncPlate.name);
-        }
     }
 
     public override void OnNetworkDespawn()
@@ -163,7 +159,6 @@ public class ClearFunctionBaseClass : NetworkBehaviour
     /// </summary>
     public virtual void Function()
     {
-        Debug.Log("作動は呼んだ");
         // サーバーから全クライアント端末へ実行を呼びかける
         if (IsServer)
         {
@@ -182,7 +177,6 @@ public class ClearFunctionBaseClass : NetworkBehaviour
 
     private void ExecuteFunction(bool isClearedVanish)
     {
-        Debug.Log("作動");
         //// クリアした時に消えるオブジェクトだったらスプライトとコライダーを無効化
         if (isClearedVanish)
         {
@@ -270,12 +264,6 @@ public class ClearFunctionBaseClass : NetworkBehaviour
             yield return new WaitForSeconds(waitTime);
 
             elapsed += waitTime;
-            //_sprite.enabled = !_sprite.enabled;
-
-            //yield return new WaitForSeconds(blinkInterval);
-
-            //elapsed += 0.2f;
-            //blinkInterval -= intervalMinusTime;
         }
 
         // 最後に完全に非表示にする

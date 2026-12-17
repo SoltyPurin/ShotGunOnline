@@ -39,6 +39,9 @@ public class PlayerKnockBack : NetworkBehaviour
     private bool _isInputLeftStick = false;
 
     private readonly float KNOCKBACK_FORCE = 5.0f;
+    private const float WallCastSkinWidth = 0.04f;
+    private const int EnemyLayer = 6;
+    private readonly RaycastHit2D[] _wallCastHits = new RaycastHit2D[16];
 
     public bool IsInputLeftStick
     {
@@ -159,7 +162,11 @@ public class PlayerKnockBack : NetworkBehaviour
 
     public void CollisionWall()
     {
-        _force = 0;
+        _force = 0f;
+        if (_animation != null)
+        {
+            _animation.Wait();
+        }
         SetKnockBackState(STATE_NONE);
     }
 
@@ -198,7 +205,17 @@ public class PlayerKnockBack : NetworkBehaviour
 
     private void KnockBacking()
     {
-        transform.position += _minusDiretion * _force * Time.fixedDeltaTime;
+        Vector2 dir = ((Vector2)_minusDiretion).normalized;
+        float dist = _force * Time.fixedDeltaTime;
+        if (dist > 0.0001f && dir.sqrMagnitude > 0.0001f)
+        {
+            if (TryMoveWithWallSweep(dir, dist))
+            {
+                CollisionWall();
+                return;
+            }
+        }
+
         if (_playerMove != null)
         {
             _playerMove.SaveDirection = _minusDiretion * _force;
@@ -226,5 +243,59 @@ public class PlayerKnockBack : NetworkBehaviour
         {
             SetKnockBackState(EvaluateStateFromForce(_force));
         }
+    }
+
+    /// <summary>
+    /// 高速ノックバック時の壁すり抜け（トンネリング）を防ぐため、Rigidbody2D.Cast で障害物を事前検出しながら移動する。
+    /// 壁などの実体コライダーに衝突した場合は手前で停止し true を返す。
+    /// </summary>
+    private bool TryMoveWithWallSweep(Vector2 direction, float distance)
+    {
+        if (_rigidBody == null)
+        {
+            _rigidBody = GetComponent<Rigidbody2D>();
+        }
+
+        if (_rigidBody == null)
+        {
+            transform.position += (Vector3)(direction * distance);
+            return false;
+        }
+
+        ContactFilter2D filter = new ContactFilter2D
+        {
+            useTriggers = false,
+            useLayerMask = true,
+            layerMask = Physics2D.GetLayerCollisionMask(gameObject.layer)
+        };
+
+        int hitCount = _rigidBody.Cast(direction, filter, _wallCastHits, distance + WallCastSkinWidth);
+        float minHitDist = float.MaxValue;
+        bool hitWall = false;
+
+        for (int i = 0; i < hitCount; i++)
+        {
+            var col = _wallCastHits[i].collider;
+            if (col == null || col.isTrigger) continue;
+            if (col.gameObject == gameObject || col.transform.IsChildOf(transform)) continue;
+            // 他プレイヤー・敵は押し出し対象外（壁・岩・ステージ外周のみ停止対象）
+            if (col.CompareTag("Player") || col.gameObject.layer == EnemyLayer) continue;
+
+            if (_wallCastHits[i].distance < minHitDist)
+            {
+                minHitDist = _wallCastHits[i].distance;
+                hitWall = true;
+            }
+        }
+
+        // MovePosition は Dynamic Rigidbody2D の linearVelocity（PlayerMove）を打ち消すため、
+        // スイープで安全距離にクランプした上で transform.position を加算する
+        float moveDist = hitWall ? Mathf.Max(0f, minHitDist - WallCastSkinWidth) : distance;
+        if (moveDist > 0.0001f)
+        {
+            transform.position += (Vector3)(direction * moveDist);
+        }
+
+        return hitWall;
     }
 }

@@ -34,6 +34,8 @@ public class SessionHeartbeatMonitor
     private readonly List<string> _stalePlayerIdsBuffer = new();
     private readonly List<string> _timedOutPlayerIdsBuffer = new();
     private readonly List<string> _removedCleanupBuffer = new();
+    private readonly List<ulong> _nonHostClientIdsBuffer = new(8);
+    private readonly Dictionary<FixedString128Bytes, string> _fixedToManagedPlayerIdCache = new(8);
 
     private float _nextHeartbeatTime;
     private float _nextServerCheckTime;
@@ -80,6 +82,8 @@ public class SessionHeartbeatMonitor
         _stalePlayerIdsBuffer.Clear();
         _timedOutPlayerIdsBuffer.Clear();
         _removedCleanupBuffer.Clear();
+        _nonHostClientIdsBuffer.Clear();
+        _fixedToManagedPlayerIdCache.Clear();
         _nextHeartbeatTime = 0f;
         _nextServerCheckTime = 0f;
         _clientSilenceTimer = 0f;
@@ -127,33 +131,44 @@ public class SessionHeartbeatMonitor
         }
     }
 
-    private static void SendServerHeartbeat(NetworkManager networkManager)
+    private void SendServerHeartbeat(NetworkManager networkManager)
     {
         if (networkManager == null || networkManager.CustomMessagingManager == null) return;
 
         var connectedIds = networkManager.ConnectedClientsIds;
         if (connectedIds == null || connectedIds.Count == 0) return;
-        // ホスト自身しか接続していない場合も不要な送信・エラーを避ける
-        if (networkManager.IsHost && connectedIds.Count == 1 && connectedIds[0] == networkManager.LocalClientId) return;
+
+        bool isHost = networkManager.IsHost;
+        ulong localId = networkManager.LocalClientId;
+        _nonHostClientIdsBuffer.Clear();
+        for (int i = 0; i < connectedIds.Count; i++)
+        {
+            ulong cid = connectedIds[i];
+            if (isHost && cid == localId) continue;
+            _nonHostClientIdsBuffer.Add(cid);
+        }
+        if (_nonHostClientIdsBuffer.Count == 0) return;
 
         using var writer = new FastBufferWriter(0, Allocator.Temp);
-        networkManager.CustomMessagingManager.SendNamedMessageToAll(
+        networkManager.CustomMessagingManager.SendNamedMessage(
             ServerHeartbeatMessageName,
+            _nonHostClientIdsBuffer,
             writer,
-            NetworkDelivery.Unreliable);
+            NetworkDelivery.ReliableSequenced);
     }
 
     private void SendHeartbeat(ISession currentSession, CustomMessagingManager messagingManager)
     {
         if (currentSession?.CurrentPlayer == null || messagingManager == null) return;
 
-        using var writer = new FastBufferWriter(HeartbeatWriterInitialSize, Allocator.Temp, HeartbeatWriterMaxSize);
-        writer.WriteValueSafe(currentSession.CurrentPlayer.Id);
+        var fixedId = new FixedString128Bytes(currentSession.CurrentPlayer.Id);
+        using var writer = new FastBufferWriter(FastBufferWriter.GetWriteSize(fixedId), Allocator.Temp, HeartbeatWriterMaxSize);
+        writer.WriteValueSafe(fixedId);
         messagingManager.SendNamedMessage(
             HeartbeatMessageName,
             NetworkManager.ServerClientId,
             writer,
-            NetworkDelivery.Unreliable);
+            NetworkDelivery.ReliableSequenced);
     }
 
     private void OnHeartbeatReceived(ulong senderClientId, FastBufferReader reader)
@@ -163,18 +178,28 @@ public class SessionHeartbeatMonitor
         if (networkManager == null || !networkManager.IsServer || currentSession == null) return;
         if (senderClientId == NetworkManager.ServerClientId) return;
 
-        string playerId;
+        FixedString128Bytes fixedPlayerId;
         try
         {
-            reader.ReadValueSafe(out playerId);
+            reader.ReadValueSafe(out fixedPlayerId);
         }
         catch (Exception)
         {
             return;
         }
 
-        if (string.IsNullOrWhiteSpace(playerId) || playerId.Length > MaxPlayerIdLength) return;
-        if (currentSession.GetPlayer(playerId) == null) return;
+        if (fixedPlayerId.IsEmpty || fixedPlayerId.Length > MaxPlayerIdLength) return;
+        if (!_fixedToManagedPlayerIdCache.TryGetValue(fixedPlayerId, out string playerId))
+        {
+            playerId = fixedPlayerId.ToString();
+            if (string.IsNullOrWhiteSpace(playerId) || playerId.Length > MaxPlayerIdLength) return;
+            if (currentSession.GetPlayer(playerId) == null) return;
+            _fixedToManagedPlayerIdCache[fixedPlayerId] = playerId;
+        }
+        else if (currentSession.GetPlayer(playerId) == null)
+        {
+            return;
+        }
         if (playerId == currentSession.CurrentPlayer?.Id) return;
 
         if (_clientIdByPlayerId.TryGetValue(playerId, out var existingClientId) &&
@@ -284,7 +309,7 @@ public class SessionHeartbeatMonitor
         try
         {
             Debug.Log($"[MSM] プレイヤータイムアウト: {playerId}");
-            await hostSession.RemovePlayerAsync(playerId);
+            await hostSession.RemovePlayerAsync(playerId).AsUniTask().Timeout(TimeSpan.FromSeconds(5));
 
             if (!ReferenceEquals(_sessionProvider(), currentSession)) return;
 
@@ -306,9 +331,12 @@ public class SessionHeartbeatMonitor
             if (ReferenceEquals(_sessionProvider(), currentSession))
             {
                 _lastHeartbeatByPlayerId[playerId] = Time.unscaledTime;
-                _playersBeingRemoved.Remove(playerId);
             }
             Debug.LogError($"[MSM] タイムアウトしたプレイヤーの削除に失敗: {ex.Message}");
+        }
+        finally
+        {
+            _playersBeingRemoved.Remove(playerId);
         }
     }
 }
