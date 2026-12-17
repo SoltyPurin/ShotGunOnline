@@ -18,6 +18,7 @@ public class BossStateManagement : EnemyMove
     private BossAnimeManager _bossAtackAnimeManager = default;
     private BossJumpAtackShake _mainCameraShake = default;
     private SecondFormStart _changeSecondForm = default;
+    private EnemySpawnAnim _enemySpawnAnim = default;
 
     /*その他の参照*/
     [SerializeField, Header("ボスの攻撃用アニメーション")]
@@ -97,6 +98,7 @@ public class BossStateManagement : EnemyMove
     /// 落下中または死亡中のみ接触ダメージを抑制する。
     /// </summary>
     public override bool IsSuppressingPlayerContactDamage =>
+        EnemyState == EnemyState.Wait ||
         EnemyState == EnemyState.fall ||
         _currentState == BossState.Drop ||
         _currentState == BossState.Death;
@@ -136,11 +138,20 @@ public class BossStateManagement : EnemyMove
 
         //第二形態移行時処理のスクリプトを取得
         _changeSecondForm = GetComponent<SecondFormStart>();
+
+        //出現アニメーション管理スクリプトを取得
+        _enemySpawnAnim = GetComponent<EnemySpawnAnim>();
     }
 
     public override void FixedUpdate()
     {
         if (!IsServer) return;
+
+        // 出現演出中（SpawnNotice / EnemySpawn）は接近・攻撃を開始しない
+        if (EnemyState == EnemyState.Wait || (_enemySpawnAnim != null && _enemySpawnAnim.IsSpawning))
+        {
+            return;
+        }
 
         _findPlayerTimer += Time.fixedDeltaTime;
         bool canPeriodicRetarget = _currentState != BossState.Punch && _currentState != BossState.JumpAtack;

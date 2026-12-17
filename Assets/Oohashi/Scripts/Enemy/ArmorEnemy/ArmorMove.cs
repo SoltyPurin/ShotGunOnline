@@ -105,6 +105,7 @@ public class ArmorMove : EnemyMove
 
     // 溜めコルーチン参照（落下・死亡・中断時に確実に停止するため）
     private Coroutine _reservoirCoroutine = null;
+    private EnemySpawnAnim _enemySpawnAnim = null;
 
     public bool IsFallingOrDead => InitState == ArmorState.Fall || InitState == ArmorState.Dead;
 
@@ -310,6 +311,16 @@ public class ArmorMove : EnemyMove
 
         // 死亡中は一切処理しない
         if (_initState == ArmorState.Dead)
+        {
+            return;
+        }
+
+        // 出現演出中は行動タイマー・回転・突進を進めない
+        if (_enemySpawnAnim == null)
+        {
+            _enemySpawnAnim = GetComponent<EnemySpawnAnim>();
+        }
+        if (EnemyState == EnemyState.Wait || (_enemySpawnAnim != null && _enemySpawnAnim.IsSpawning))
         {
             return;
         }

@@ -86,6 +86,7 @@ public class SurvivalFinalBossController : NetworkBehaviour
 
     private BossHP _bossHP;
     private BossStateManagement _bossState;
+    private EnemySpawnAnim _enemySpawnAnim;
     private bool _appliedVisuals;
     private bool _cleanedUpOnDeath;
     private Vector3 _baseScale = Vector3.one;
@@ -110,6 +111,7 @@ public class SurvivalFinalBossController : NetworkBehaviour
     {
         _bossHP = GetComponent<BossHP>();
         _bossState = GetComponent<BossStateManagement>();
+        _enemySpawnAnim = GetComponent<EnemySpawnAnim>();
         _baseScale = transform.localScale;
     }
 
@@ -218,6 +220,25 @@ public class SurvivalFinalBossController : NetworkBehaviour
 
         CreateGroundAuraRing();
         CreateOrbitOrbs();
+        bool shouldShowAura = _enemySpawnAnim == null || _enemySpawnAnim.IsBodyVisible;
+        SetAuraAndOrbsVisible(shouldShowAura);
+    }
+
+    private void SetAuraAndOrbsVisible(bool visible)
+    {
+        if (_groundAuraRing != null && _groundAuraRing.enabled != visible)
+        {
+            _groundAuraRing.enabled = visible;
+        }
+
+        for (int i = 0; i < _orbitOrbs.Count; i++)
+        {
+            var orb = _orbitOrbs[i];
+            if (orb != null && orb.TryGetComponent<SpriteRenderer>(out var sr) && sr.enabled != visible)
+            {
+                sr.enabled = visible;
+            }
+        }
     }
 
     private void CreateGroundAuraRing()
@@ -277,11 +298,27 @@ public class SurvivalFinalBossController : NetworkBehaviour
             return;
         }
 
+        bool shouldShowAura = _enemySpawnAnim == null || _enemySpawnAnim.IsBodyVisible;
+        SetAuraAndOrbsVisible(shouldShowAura);
+
         bool isEnraged = IsEnraged();
-        UpdateOrbitAndAuraVisuals(isEnraged);
+        if (shouldShowAura)
+        {
+            UpdateOrbitAndAuraVisuals(isEnraged);
+        }
 
         if (!IsServer) return;
         if (SurvivalModeManager.Instance == null || !SurvivalModeManager.Instance.IsGameActive) return;
+
+        // 出現演出中は専用技タイマーやステージ外復帰チェックを動かさない
+        bool isSpawning = (_bossState != null && _bossState.EnemyState == EnemyState.Wait)
+            || (_enemySpawnAnim != null && _enemySpawnAnim.IsSpawning);
+        if (isSpawning)
+        {
+            _offStageDuration = 0f;
+            _nextSkillTime = Mathf.Max(_nextSkillTime, Time.time + 2.5f);
+            return;
+        }
 
         if (_bossState != null && _bossState.CurrentState == BossStateManagement.BossState.Drop)
         {

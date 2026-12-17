@@ -27,12 +27,8 @@ public class MiddleBossCharacterSpawner : NetworkBehaviour
         NetworkObject nBoss = _spawnBoss.GetComponent<NetworkObject>();
         if (nBoss != null)
         {
+            // WaveObj.OnNetworkSpawn() 内でサーバーから PopAnim() が自動的に呼ばれるため二重呼び出ししない
             nBoss.Spawn(destroyWithScene: true);
-            WaveObj waveObj = _spawnBoss.GetComponent<WaveObj>();
-            if(waveObj != null)
-            {
-                waveObj.PopAnim();
-            }
 
             if (SurvivalModeManager.Instance != null && _spawnBoss.TryGetComponent<EnemyTakeDamage>(out var takeDamage))
             {

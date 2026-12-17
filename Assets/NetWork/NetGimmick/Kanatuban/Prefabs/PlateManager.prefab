@@ -63,9 +63,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: b7eeb02bdb3fd1141b0fec9723234d46, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::WaveGimmickSpawn
-  _spawnAnim: {fileID: 8976811310479429190}
+  _spawnAnim: {fileID: 0}
   _spawnPoint: {fileID: 0}
-  _spawnCollider: {fileID: 2360265456013020901}
+  _spawnCollider: {fileID: 0}
   _spriteRenderers: []
   _spawnTime: 0.5
   _colliderOnTime: 0.55
@@ -77,7 +77,7 @@ Animator:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2458320498488995966}
-  m_Enabled: 1
+  m_Enabled: 0
   m_Avatar: {fileID: 0}
   m_Controller: {fileID: 9100000, guid: b5e16ac864e3f4d43a2d6851dff70ac0, type: 2}
   m_CullingMode: 0
@@ -98,7 +98,7 @@ BoxCollider2D:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2458320498488995966}
-  m_Enabled: 1
+  m_Enabled: 0
   serializedVersion: 3
   m_Density: 1
   m_Material: {fileID: 0}
@@ -121,7 +121,7 @@ BoxCollider2D:
   m_CallbackLayers:
     serializedVersion: 2
     m_Bits: 4294967295
-  m_IsTrigger: 0
+  m_IsTrigger: 1
   m_UsedByEffector: 0
   m_CompositeOperation: 0
   m_CompositeOrder: 0
