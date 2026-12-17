@@ -46,15 +46,23 @@ public class SummonEnemy : NetworkBehaviour
             _spawnPoint = GameObject.Find("SpawonPoint2") ?? GameObject.Find("SpawnPoint2");
         }
 
-        if (_spawnPoint != null)
+        Vector3 center = _spawnPoint != null ? _spawnPoint.transform.position : transform.position;
+        _spawnPositions = new Vector3[]
         {
-            Vector3 center = _spawnPoint.transform.position;
-            _spawnPositions = new Vector3[]
+            new Vector3(center.x, center.y + _enemyPopPos, center.z),
+            new Vector3(center.x + _enemyPopPos, center.y - _enemyPopPos, center.z),
+            new Vector3(center.x - _enemyPopPos, center.y - _enemyPopPos, center.z)
+        };
+
+        var survivalLocator = SurvivalModeManager.Instance != null ? SurvivalModeManager.Instance.ArenaLocator : null;
+        if (survivalLocator != null)
+        {
+            for (int i = 0; i < _spawnPositions.Length; i++)
             {
-                new Vector3(center.x, center.y + _enemyPopPos, center.z),
-                new Vector3(center.x + _enemyPopPos, center.y - _enemyPopPos, center.z),
-                new Vector3(center.x - _enemyPopPos, center.y - _enemyPopPos, center.z)
-            };
+                _spawnPositions[i] = survivalLocator.ResolveNearestSafeFloorPoint(
+                    _spawnPositions[i],
+                    SurvivalPlayerAgent.ActiveAgents);
+            }
         }
     }
 

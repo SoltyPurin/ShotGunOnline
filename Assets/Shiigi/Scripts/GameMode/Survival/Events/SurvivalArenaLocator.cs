@@ -129,6 +129,8 @@ public class SurvivalArenaLocator
         float safeMaxR = Mathf.Max(safeMinR + 0.5f, maxRadius);
         float baseAngleOffset = Random.Range(0f, Mathf.PI * 2f);
         float angleStep = (Mathf.PI * 2f) / desiredCount;
+        const float minSeparationSqr = 1.1f * 1.1f;
+        Vector3 arenaCenter = ResolveArenaCenter(SurvivalPlayerAgent.ActiveAgents);
 
         for (int i = 0; i < desiredCount; i++)
         {
@@ -145,7 +147,8 @@ public class SurvivalArenaLocator
                     center.y + Mathf.Sin(angle) * radius,
                     0f);
 
-                if (TrySnapAndValidateWalkable(candidate, sceneHasNavMesh, out Vector3 snapped))
+                if (TrySnapAndValidateWalkable(candidate, sceneHasNavMesh, out Vector3 snapped)
+                    && !IsTooCloseToAny(snapped, outputBuffer, minSeparationSqr))
                 {
                     chosen = snapped;
                     found = true;
@@ -155,21 +158,70 @@ public class SurvivalArenaLocator
 
             if (!found)
             {
-                // 最終フォールバック: 崖外・穴上を避けるため、最寄りの安全な床へ必ずスナップする
-                float fallbackAngle = baseAngleOffset + angleStep * i;
-                Vector3 fallbackCandidate = new Vector3(
-                    center.x + Mathf.Cos(fallbackAngle) * safeMinR,
-                    center.y + Mathf.Sin(fallbackAngle) * safeMinR,
-                    0f);
-                chosen = ResolveNearestSafeFloorPoint(fallbackCandidate, SurvivalPlayerAgent.ActiveAgents);
-                if (!HasSafeGroundMargin(chosen) || HasBlockingColliderOrHazard(chosen))
+                // 中心(0,0,0)の1点へ複数体が固まらないよう、アリーナ中心周囲の安全なリングから分散再探索する
+                for (int fallbackRetry = 0; fallbackRetry < 12; fallbackRetry++)
                 {
-                    chosen = ResolveNearestSafeFloorPoint(center, SurvivalPlayerAgent.ActiveAgents);
+                    float angle = baseAngleOffset + angleStep * i + fallbackRetry * 0.73f;
+                    float radius = Random.Range(2.0f, Mathf.Max(4.5f, safeMaxR * 0.85f));
+                    Vector3 candidate = new Vector3(
+                        arenaCenter.x + Mathf.Cos(angle) * radius,
+                        arenaCenter.y + Mathf.Sin(angle) * radius,
+                        0f);
+
+                    if (TrySnapAndValidateWalkable(candidate, sceneHasNavMesh, out Vector3 snapped)
+                        && !IsTooCloseToAny(snapped, outputBuffer, minSeparationSqr))
+                    {
+                        chosen = snapped;
+                        found = true;
+                        break;
+                    }
                 }
             }
 
-            outputBuffer.Add(chosen);
+            if (!found)
+            {
+                // 最終フォールバックでも同一座標(0,0,0)に重ねず、わずかに散らした安全床を探す
+                float fallbackAngle = baseAngleOffset + angleStep * i;
+                Vector3 fallbackCandidate = new Vector3(
+                    arenaCenter.x + Mathf.Cos(fallbackAngle) * Mathf.Max(1.8f, safeMinR * 0.6f),
+                    arenaCenter.y + Mathf.Sin(fallbackAngle) * Mathf.Max(1.8f, safeMinR * 0.6f),
+                    0f);
+                Vector3 resolved = ResolveNearestSafeFloorPoint(fallbackCandidate, SurvivalPlayerAgent.ActiveAgents);
+                if (!IsTooCloseToAny(resolved, outputBuffer, 0.45f * 0.45f))
+                {
+                    chosen = resolved;
+                    found = true;
+                }
+                else if (outputBuffer.Count > 0)
+                {
+                    // 既に他の安全なスポーン地点が確保できている場合は、同一座標への重複追加を避けてスキップ
+                    continue;
+                }
+                else
+                {
+                    chosen = resolved;
+                    found = true;
+                }
+            }
+
+            if (found)
+            {
+                outputBuffer.Add(chosen);
+            }
         }
+    }
+
+    private static bool IsTooCloseToAny(Vector3 point, List<Vector3> existing, float minDistSqr)
+    {
+        for (int i = 0; i < existing.Count; i++)
+        {
+            Vector2 diff = (Vector2)existing[i] - (Vector2)point;
+            if (diff.sqrMagnitude < minDistSqr)
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     /// <summary>
