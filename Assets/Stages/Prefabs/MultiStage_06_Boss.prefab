@@ -19860,11 +19860,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 7293574517641374028, guid: 870469d9cfc64bf4cb51928d77a23bf6, type: 3}
       propertyPath: m_LocalPosition.x
-      value: -33.43423
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 7293574517641374028, guid: 870469d9cfc64bf4cb51928d77a23bf6, type: 3}
       propertyPath: m_LocalPosition.y
-      value: 5.07163
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 7293574517641374028, guid: 870469d9cfc64bf4cb51928d77a23bf6, type: 3}
       propertyPath: m_LocalPosition.z
@@ -20918,23 +20918,23 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4080674073153492220, guid: 64af09d3996266846bf0ffb13c2a804c, type: 3}
       propertyPath: m_LocalScale.x
-      value: 2.3258
+      value: 2.245
       objectReference: {fileID: 0}
     - target: {fileID: 4080674073153492220, guid: 64af09d3996266846bf0ffb13c2a804c, type: 3}
       propertyPath: m_LocalScale.y
-      value: 2.3258
+      value: 2
       objectReference: {fileID: 0}
     - target: {fileID: 4080674073153492220, guid: 64af09d3996266846bf0ffb13c2a804c, type: 3}
       propertyPath: m_LocalScale.z
-      value: 2.3258
+      value: 2
       objectReference: {fileID: 0}
     - target: {fileID: 4080674073153492220, guid: 64af09d3996266846bf0ffb13c2a804c, type: 3}
       propertyPath: m_LocalPosition.x
-      value: -37.6
+      value: -38
       objectReference: {fileID: 0}
     - target: {fileID: 4080674073153492220, guid: 64af09d3996266846bf0ffb13c2a804c, type: 3}
       propertyPath: m_LocalPosition.y
-      value: -13.9
+      value: -14.75
       objectReference: {fileID: 0}
     - target: {fileID: 4080674073153492220, guid: 64af09d3996266846bf0ffb13c2a804c, type: 3}
       propertyPath: m_LocalPosition.z
@@ -20967,6 +20967,18 @@ PrefabInstance:
     - target: {fileID: 4080674073153492220, guid: 64af09d3996266846bf0ffb13c2a804c, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4080674073153492220, guid: 64af09d3996266846bf0ffb13c2a804c, type: 3}
+      propertyPath: m_ConstrainProportionsScale
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5944450020993527969, guid: 64af09d3996266846bf0ffb13c2a804c, type: 3}
+      propertyPath: m_Size.y
+      value: 4.138074
+      objectReference: {fileID: 0}
+    - target: {fileID: 5944450020993527969, guid: 64af09d3996266846bf0ffb13c2a804c, type: 3}
+      propertyPath: m_Offset.y
+      value: 1.430963
       objectReference: {fileID: 0}
     m_RemovedComponents:
     - {fileID: 7954092070593851451, guid: 64af09d3996266846bf0ffb13c2a804c, type: 3}
