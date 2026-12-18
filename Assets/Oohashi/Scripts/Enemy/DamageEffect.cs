@@ -3,7 +3,7 @@ using UnityEngine;
 
 public class DamageEffect : MonoBehaviour
 {
-    #region •Ï”
+    #region å¤‰æ•°
     private GameObject _player = default;
     private GameObject _parent = default;
     private EnemyMove _enemyMove = default;
@@ -12,7 +12,7 @@ public class DamageEffect : MonoBehaviour
     private bool _canPlayAnim = true;
     #endregion
 
-    #region ’è”
+    #region å®šæ•°
     private readonly string PLAYER = "Player";
     #endregion
 
@@ -36,10 +36,10 @@ public class DamageEffect : MonoBehaviour
 
         Vector3 direction = -1 * (_player.transform.position - point).normalized;
 
-        Vector3 from = (transform.position - point).normalized; // ©•ª‚Ì•ûŒüƒxƒNƒgƒ‹
-        Vector3 to = -1 * (_player.transform.position - point).normalized; // ƒvƒŒƒCƒ„[‚Ì•ûŒüƒxƒNƒgƒ‹
+        Vector3 from = (transform.position - point).normalized; // è‡ªåˆ†ã®æ–¹å‘ãƒ™ã‚¯ãƒˆãƒ«
+        Vector3 to = -1 * (_player.transform.position - point).normalized; // ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼ã®æ–¹å‘ãƒ™ã‚¯ãƒˆãƒ«
 
-        float angle = Vector3.SignedAngle(from, to, Vector3.forward); // Z²‰ñ‚è‚Å‰ñ“]Šp‚ğŒvZ
+        float angle = Vector3.SignedAngle(from, to, Vector3.forward); // Zè»¸å›ã‚Šã§å›è»¢è§’ã‚’è¨ˆç®—
         transform.RotateAround(point, axis, angle);
 
         _anim.SetTrigger("Damage");

@@ -6,13 +6,13 @@ public class SecondBossMove : BossMove
 {
     private bool _isChangeFallAreaSize = false;
     protected float _secondActionCoolTime = 0.5f;
-    [SerializeField, Header("e’e‚Ì•ûŒü‚É‰ÁZ‚·‚é”’l")]
+    [SerializeField, Header("éŠƒå¼¾ã®æ–¹å‘ã«åŠ ç®—ã™ã‚‹æ•°å€¤")]
     private float[] _attackAngle = new float[] { -30, -15, 0, 15, 30 };
 
-    [SerializeField, Header("‘æ“ñŒ`‘ÔƒXƒvƒ‰ƒCƒgRenderer")]
+    [SerializeField, Header("ç¬¬äºŒå½¢æ…‹ã‚¹ãƒ—ãƒ©ã‚¤ãƒˆRenderer")]
     private SpriteRenderer _secondFormSpriteRenderer = default;
 
-    [SerializeField, Header("‘æ“ñŒ`‘ÔƒXƒvƒ‰ƒCƒg")]
+    [SerializeField, Header("ç¬¬äºŒå½¢æ…‹ã‚¹ãƒ—ãƒ©ã‚¤ãƒˆ")]
     private Sprite _secondFormSprite = default;
     protected override void Start()
     {
@@ -25,12 +25,12 @@ public class SecondBossMove : BossMove
         _enemyToPlayerDistance = Vector2.Distance(_playerObject.transform.position,
             this.transform.position);
 
-        _actionCoolTimer += Time.fixedDeltaTime;//ƒAƒNƒVƒ‡ƒ“Œã‚ÌŒãŒ„ŠÔŒv‘ª
+        _actionCoolTimer += Time.fixedDeltaTime;//ã‚¢ã‚¯ã‚·ãƒ§ãƒ³å¾Œã®å¾Œéš™æ™‚é–“è¨ˆæ¸¬
 
         StateAction();
 
         #region
-        ////  Å—Dæ‚ÅƒXƒ^ƒ“”»’è
+        ////  æœ€å„ªå…ˆã§ã‚¹ã‚¿ãƒ³åˆ¤å®š
         //if (_currentState == BossState.Stun)
         //{
         //    InStop();
@@ -50,7 +50,7 @@ public class SecondBossMove : BossMove
         //else
         //    _canAction = false;
 
-        ////  ƒXƒ^ƒ“’†‚È‚çCheckSpecialMoveTrigger‚Íâ‘Î‚ÉŒÄ‚Î‚È‚¢
+        ////  ã‚¹ã‚¿ãƒ³ä¸­ãªã‚‰CheckSpecialMoveTriggerã¯çµ¶å¯¾ã«å‘¼ã°ãªã„
         //if (_currentState != BossState.Stun)
         //{
         //    CheckSpecialMoveTrigger();

@@ -4,12 +4,12 @@ using UnityEngine;
 
 public class FollowPlayer : MonoBehaviour
 {
-    private NavMesh2DAgent _agent; //NavMeshAgent2D‚ğg—p‚·‚é‚½‚ß‚Ì•Ï”
-    private Transform _target; //’ÇÕ‚·‚éƒ^[ƒQƒbƒg
+    private NavMesh2DAgent _agent; //NavMeshAgent2Dã‚’ä½¿ç”¨ã™ã‚‹ãŸã‚ã®å¤‰æ•°
+    private Transform _target; //è¿½è·¡ã™ã‚‹ã‚¿ãƒ¼ã‚²ãƒƒãƒˆ
 
     void Start()
     {
-        _agent = GetComponent<NavMesh2DAgent>(); //agent‚ÉNavMeshAgent2D‚ğæ“¾
+        _agent = GetComponent<NavMesh2DAgent>(); //agentã«NavMeshAgent2Dã‚’å–å¾—
         _target = GameObject.FindWithTag("Player").transform;
     }
 
@@ -19,7 +19,7 @@ public class FollowPlayer : MonoBehaviour
         {
             return;
         }
-        _agent.destination = _target.position; //agent‚Ì–Ú“I’n‚ğtarget‚ÌÀ•W‚É‚·‚é
-        //agent.SetDestination(target.position); //‚±‚Á‚¿‚Ì‘‚«•û‚Å‚àƒIƒbƒP[
+        _agent.destination = _target.position; //agentã®ç›®çš„åœ°ã‚’targetã®åº§æ¨™ã«ã™ã‚‹
+        //agent.SetDestination(target.position); //ã“ã£ã¡ã®æ›¸ãæ–¹ã§ã‚‚ã‚ªãƒƒã‚±ãƒ¼
     }
 }

@@ -4,13 +4,13 @@ using UnityEngine;
 
 public class ScreenVibration : MonoBehaviour
 {
-    //k‚¦‚³‚¹‚Ä‚à‚¢‚¢‚©‚Ìƒtƒ‰ƒO
+    //éœ‡ãˆã•ã›ã¦ã‚‚ã„ã„ã‹ã®ãƒ•ãƒ©ã‚°
     private bool _canShake = false;
     public bool CanShake
     {
         set { _canShake = value; }
     }
-    [SerializeField, Header("ƒJƒƒ‰‚ğ—h‚ç‚·’l")]
+    [SerializeField, Header("ã‚«ãƒ¡ãƒ©ã‚’æºã‚‰ã™å€¤")]
     private float _cameraChakeValue = 1.5f;
     private void FixedUpdate()
     {
@@ -21,7 +21,7 @@ public class ScreenVibration : MonoBehaviour
     }
 
     /// <summary>
-    /// ƒJƒƒ‰‚ğk‚¦‚³‚¹‚éƒƒ\ƒbƒhBƒJƒƒ‰‚ÌÀ•WˆÚ“®‚Å—h‚ç‚µ‚Ä‚é
+    /// ã‚«ãƒ¡ãƒ©ã‚’éœ‡ãˆã•ã›ã‚‹ãƒ¡ã‚½ãƒƒãƒ‰ã€‚ã‚«ãƒ¡ãƒ©ã®åº§æ¨™ç§»å‹•ã§æºã‚‰ã—ã¦ã‚‹
     /// </summary>
     private void CameraShake()
     {

@@ -5,17 +5,17 @@ using UnityEngine.Tilemaps;
 
 public class BreakProtocol : MonoBehaviour
 {
-    [SerializeField, Header("ƒ^ƒCƒ‹ƒ}ƒbƒv“o˜^")]
+    [SerializeField, Header("ã‚¿ã‚¤ãƒ«ãƒãƒƒãƒ—ç™»éŒ²")]
     private Tilemap _tileMap = default;
-    [SerializeField, Header("NavMeshBuilder‚ğ“o˜^")]
+    [SerializeField, Header("NavMeshBuilderã‚’ç™»éŒ²")]
     private NavMeshBuilder2D _builder = default;
 
-    [SerializeField, Header("ƒƒbƒVƒ…¶¬–½—ß‚ğo‚·‚Ü‚Å‚ÌŠÔ")]
+    [SerializeField, Header("ãƒ¡ãƒƒã‚·ãƒ¥ç”Ÿæˆå‘½ä»¤ã‚’å‡ºã™ã¾ã§ã®æ™‚é–“")]
     private float _instructionWaitTime = 0.5f;
     /// <summary>
-    /// ƒ^ƒCƒ‹Á‹‚ğs‚¤ƒƒ\ƒbƒh
+    /// ã‚¿ã‚¤ãƒ«æ¶ˆå»ã‚’è¡Œã†ãƒ¡ã‚½ãƒƒãƒ‰
     /// </summary>
-    /// <param name="position">íœ‚·‚éƒ^ƒCƒ‹‚ÌÀ•W</param>
+    /// <param name="position">å‰Šé™¤ã™ã‚‹ã‚¿ã‚¤ãƒ«ã®åº§æ¨™</param>
     public void EraseTile(Vector3 position)
     {
         Vector3Int cellPosition = _tileMap.WorldToCell(position);

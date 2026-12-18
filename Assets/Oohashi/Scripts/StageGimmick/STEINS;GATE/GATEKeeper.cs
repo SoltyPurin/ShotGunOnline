@@ -4,13 +4,13 @@ using UnityEngine;
 
 public class GATEKeeper : MonoBehaviour
 {
-    //OneGate‚Í‰º‚ÉËoATwoGate‚Íã‚ÉËo
-    [SerializeField,Header("1‚Â–Ú‚ÌƒQ[ƒg")]
+    //OneGateã¯ä¸‹ã«å°„å‡ºã€TwoGateã¯ä¸Šã«å°„å‡º
+    [SerializeField,Header("1ã¤ç›®ã®ã‚²ãƒ¼ãƒˆ")]
     private MonoBehaviour _gateA;
-    [SerializeField,Header("2‚Â–Ú‚ÌƒQ[ƒg")]
+    [SerializeField,Header("2ã¤ç›®ã®ã‚²ãƒ¼ãƒˆ")]
     private MonoBehaviour _gateB;
 
-    [SerializeField, Header("ƒ[ƒv‚Ì‘Ò‹@ŠÔ")]
+    [SerializeField, Header("ãƒ¯ãƒ¼ãƒ—ã®å¾…æ©Ÿæ™‚é–“")]
     private float _warpWaitTime = 0.1f;
 
     private EnythingTouchGate _aGateScript = default;
@@ -42,14 +42,14 @@ public class GATEKeeper : MonoBehaviour
             return;
         }
 
-        //oneGate‚ÉG‚ê‚½‚Æ‚«
+        //oneGateã«è§¦ã‚ŒãŸã¨ã
         if (_oneGateScript.IsContact)
         {
             WarpToTwoGate(_oneGateScript.OneGateCollisionObject);
             _canWarp = false;
         }
 
-        //twoGate‚ÉG‚ê‚½‚Æ‚«
+        //twoGateã«è§¦ã‚ŒãŸã¨ã
         if (_twoGateScript.IsTwoGateContact)
         {
             WarpToOneGate(_twoGateScript.TwoGateCollisionObject);
@@ -59,13 +59,13 @@ public class GATEKeeper : MonoBehaviour
     }
 
     /// <summary>
-    /// TwoGate‚ÉG‚ê‚½‚à‚Ì‚ğOneGate‚É”ò‚Î‚·
+    /// TwoGateã«è§¦ã‚ŒãŸã‚‚ã®ã‚’OneGateã«é£›ã°ã™
     /// </summary>
-    /// <param name="collision">G‚ê‚½ƒIƒuƒWƒFƒNƒg</param>
+    /// <param name="collision">è§¦ã‚ŒãŸã‚ªãƒ–ã‚¸ã‚§ã‚¯ãƒˆ</param>
     private void WarpToOneGate(GameObject collision)
     {
         collision.transform.position = _gateA.transform.position;
-        //“G‚ÍƒŒƒCƒ„[‚Å”»’f‚·‚é
+        //æ•µã¯ãƒ¬ã‚¤ãƒ¤ãƒ¼ã§åˆ¤æ–­ã™ã‚‹
         if(collision.layer == 6)
         {
             EnemyKnockBack knockBack = collision.GetComponent<EnemyKnockBack>();
@@ -85,9 +85,9 @@ public class GATEKeeper : MonoBehaviour
     }
 
     /// <summary>
-    /// OneGate‚ÉG‚ê‚½‚à‚Ì‚ğTwoGate‚É”ò‚Î‚·
+    /// OneGateã«è§¦ã‚ŒãŸã‚‚ã®ã‚’TwoGateã«é£›ã°ã™
     /// </summary>
-    /// <param name="collsion">G‚ê‚½ƒIƒuƒWƒFƒNƒg</param>
+    /// <param name="collsion">è§¦ã‚ŒãŸã‚ªãƒ–ã‚¸ã‚§ã‚¯ãƒˆ</param>
     private void WarpToTwoGate(GameObject collision)
     {
         collision.transform.position = _gateB.transform.position;
@@ -112,9 +112,9 @@ public class GATEKeeper : MonoBehaviour
     }
 
     /// <summary>
-    /// ƒ[ƒv‚ÌƒN[ƒ‹ƒ^ƒCƒ€A‹K’è•b”‘Ò‚Á‚Ä‚©‚çƒ[ƒv‚Å‚«‚é‚æ‚¤‚É‚·‚é
+    /// ãƒ¯ãƒ¼ãƒ—ã®ã‚¯ãƒ¼ãƒ«ã‚¿ã‚¤ãƒ ã€è¦å®šç§’æ•°å¾…ã£ã¦ã‹ã‚‰ãƒ¯ãƒ¼ãƒ—ã§ãã‚‹ã‚ˆã†ã«ã™ã‚‹
     /// </summary>
-    /// <returns>ƒN[ƒ‹ƒ^ƒCƒ€</returns>
+    /// <returns>ã‚¯ãƒ¼ãƒ«ã‚¿ã‚¤ãƒ </returns>
     private IEnumerator ResetWarp()
     {
         yield return new WaitForSeconds(_warpWaitTime);

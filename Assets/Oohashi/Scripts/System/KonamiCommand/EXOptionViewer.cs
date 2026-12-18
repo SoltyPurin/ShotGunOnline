@@ -6,11 +6,11 @@ using UnityEngine.UI;
 
 public class EXOptionViewer : MonoBehaviour
 {
-    [SerializeField, Header("EXƒIƒvƒVƒ‡ƒ“‚ÌƒIƒuƒWƒFƒNƒg")]
+    [SerializeField, Header("EXã‚ªãƒ—ã‚·ãƒ§ãƒ³ã®ã‚ªãƒ–ã‚¸ã‚§ã‚¯ãƒˆ")]
     private GameObject _exOption = default;
-    [SerializeField, Header("Exitƒ{ƒ^ƒ“")]
+    [SerializeField, Header("Exitãƒœã‚¿ãƒ³")]
     private Button _exitButton = default;
-    [SerializeField, Header("ƒAƒjƒ[ƒVƒ‡ƒ“ƒgƒŠƒK[‚ğƒZƒbƒg‚·‚éƒXƒNƒŠƒvƒg")]
+    [SerializeField, Header("ã‚¢ãƒ‹ãƒ¡ãƒ¼ã‚·ãƒ§ãƒ³ãƒˆãƒªã‚¬ãƒ¼ã‚’ã‚»ãƒƒãƒˆã™ã‚‹ã‚¹ã‚¯ãƒªãƒ—ãƒˆ")]
     private TriggerChoiceAnim _triggerChoice = default;
 
     public void OnlineEXOption()

@@ -4,7 +4,7 @@ using UnityEngine;
 
 public class SaveHardOptionSetting : MonoBehaviour
 {
-    #region ƒVƒ“ƒOƒ‹ƒgƒ“‰»
+    #region ã‚·ãƒ³ã‚°ãƒ«ãƒˆãƒ³åŒ–
     private static SaveHardOptionSetting _instance;
     private void Awake()
     {

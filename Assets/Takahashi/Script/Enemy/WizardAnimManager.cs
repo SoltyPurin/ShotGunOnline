@@ -1,47 +1,47 @@
 using UnityEngine;
 
 /// <summary>
-/// Wizard‚ÌƒAƒjƒ[ƒVƒ‡ƒ“Ä¶—pƒXƒNƒŠƒvƒg
-/// yì¬ÒFûü‹´‰pmz
+/// Wizardã®ã‚¢ãƒ‹ãƒ¡ãƒ¼ã‚·ãƒ§ãƒ³å†ç”Ÿç”¨ã‚¹ã‚¯ãƒªãƒ—ãƒˆ
+/// ã€ä½œæˆè€…ï¼šé«™æ©‹è‹±å£«ã€‘
 /// </summary>
 public class WizardAnimManager : MonoBehaviour
 {
-    [SerializeField, Header("ƒXƒvƒ‰ƒCƒg©g‚ÌƒAƒjƒ[ƒ^[")]
+    [SerializeField, Header("ã‚¹ãƒ—ãƒ©ã‚¤ãƒˆè‡ªèº«ã®ã‚¢ãƒ‹ãƒ¡ãƒ¼ã‚¿ãƒ¼")]
     private Animator _animator = default;
 
-    [SerializeField, Header("ƒXƒNƒŠƒvƒgæ“¾")]
+    [SerializeField, Header("ã‚¹ã‚¯ãƒªãƒ—ãƒˆå–å¾—")]
     private KeepDistanceMove _keepDistanceMove = default;
 
     private void Start()
     {
-        //ƒAƒjƒ[ƒ^[‚ÌBool‰Šú‰»
+        //ã‚¢ãƒ‹ãƒ¡ãƒ¼ã‚¿ãƒ¼ã®BoolåˆæœŸåŒ–
         _animator.SetBool("Move", false);
         _animator.SetBool("KnockBack", false);
     }
 
     private void FixedUpdate()
     {
-        //“G‚ÌƒXƒe[ƒg‚É‚æ‚Á‚ÄƒAƒjƒ[ƒVƒ‡ƒ“‚ğØ‚è‘Ö‚¦
+        //æ•µã®ã‚¹ãƒ†ãƒ¼ãƒˆã«ã‚ˆã£ã¦ã‚¢ãƒ‹ãƒ¡ãƒ¼ã‚·ãƒ§ãƒ³ã‚’åˆ‡ã‚Šæ›¿ãˆ
         switch(_keepDistanceMove.EnemyState)
         {
-            //’Êí‚ÌƒAƒjƒ[ƒVƒ‡ƒ“Ä¶
+            //é€šå¸¸æ™‚ã®ã‚¢ãƒ‹ãƒ¡ãƒ¼ã‚·ãƒ§ãƒ³å†ç”Ÿ
             case EnemyState.move:
                 AnimChange();
                 break;
 
-            //ƒmƒbƒNƒoƒbƒN‚ÌƒAƒjƒ[ƒVƒ‡ƒ“Ä¶
+            //ãƒãƒƒã‚¯ãƒãƒƒã‚¯æ™‚ã®ã‚¢ãƒ‹ãƒ¡ãƒ¼ã‚·ãƒ§ãƒ³å†ç”Ÿ
             case EnemyState.knockback:
                 _animator.SetBool("KnockBack", true);
                 _animator.SetBool("Move", false);
                 break;
 
-            //—‰º‚ÌƒAƒjƒ[ƒVƒ‡ƒ“Ä¶
+            //è½ä¸‹æ™‚ã®ã‚¢ãƒ‹ãƒ¡ãƒ¼ã‚·ãƒ§ãƒ³å†ç”Ÿ
             case EnemyState.fall:
                 _animator.SetBool("KnockBack", true);
                 _animator.SetBool("Move", false);
                 break;
 
-            //‰Šú‰»
+            //åˆæœŸåŒ–
             case EnemyState.Wait:
                 _animator.SetBool("Move", false);
                 _animator.SetBool("KnockBack", false);
@@ -50,25 +50,25 @@ public class WizardAnimManager : MonoBehaviour
     }
 
     /// <summary>
-    /// ’Êí“à‚Å‚ÌƒXƒe[ƒg‚É‚æ‚Á‚ÄƒAƒjƒ[ƒVƒ‡ƒ“Ø‚è‘Ö‚¦
+    /// é€šå¸¸æ™‚å†…ã§ã®ã‚¹ãƒ†ãƒ¼ãƒˆã«ã‚ˆã£ã¦ã‚¢ãƒ‹ãƒ¡ãƒ¼ã‚·ãƒ§ãƒ³åˆ‡ã‚Šæ›¿ãˆ
     /// </summary>
     private void AnimChange()
     {
         switch (_keepDistanceMove.InitState)
         {
-            //’â~‚ÌƒAƒjƒ[ƒVƒ‡ƒ“Ä¶
+            //åœæ­¢æ™‚ã®ã‚¢ãƒ‹ãƒ¡ãƒ¼ã‚·ãƒ§ãƒ³å†ç”Ÿ
             case MoveState.Stop:
                 _animator.SetBool("Move", false);
                 _animator.SetBool("KnockBack", false);
                 break;
 
-            //Ú‹ß‚ÌƒAƒjƒ[ƒVƒ‡ƒ“Ä¶
+            //æ¥è¿‘æ™‚ã®ã‚¢ãƒ‹ãƒ¡ãƒ¼ã‚·ãƒ§ãƒ³å†ç”Ÿ
             case MoveState.Approach:
                 _animator.SetBool("Move", true);
                 _animator.SetBool("KnockBack", false);
                 break;
 
-            //Œã‘Ş‚ÌƒAƒjƒ[ƒVƒ‡ƒ“Ä¶
+            //å¾Œé€€æ™‚ã®ã‚¢ãƒ‹ãƒ¡ãƒ¼ã‚·ãƒ§ãƒ³å†ç”Ÿ
             case MoveState.Leave:
                 _animator.SetBool("Move", true);
                 _animator.SetBool("KnockBack", false);

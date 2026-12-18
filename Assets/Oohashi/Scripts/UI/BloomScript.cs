@@ -12,11 +12,11 @@ public class BloomScript : MonoBehaviour
 
     private Bloom _bloom = default;
 
-    [SerializeField, Header("ƒuƒ‹[ƒ€‚Ì‹­‚³")]
+    [SerializeField, Header("ãƒ–ãƒ«ãƒ¼ãƒ ã®å¼·ã•")]
     private float _strangthBloomValue = 1;
 
     private float _originStrangthBloomValue = default;
-    [SerializeField, Header("ƒuƒ‹[ƒ€‚ğ¬‚³‚­‚·‚é’l")]
+    [SerializeField, Header("ãƒ–ãƒ«ãƒ¼ãƒ ã‚’å°ã•ãã™ã‚‹å€¤")]
     private float _decBloomEffectValue = 0.05f;
 
     private bool _canSizeDownUltEffect = false;
@@ -34,7 +34,7 @@ public class BloomScript : MonoBehaviour
     }
 
     /// <summary>
-    /// ƒEƒ‹ƒgŒ‚‚Á‚½‚Ìƒ`ƒFƒŒƒ“ƒRƒtŒõ‚ğ•\¦
+    /// ã‚¦ãƒ«ãƒˆæ’ƒã£ãŸæ™‚ã®ãƒã‚§ãƒ¬ãƒ³ã‚³ãƒ•å…‰ã‚’è¡¨ç¤º
     /// </summary>
     public void UseUltimate()
     {

@@ -6,15 +6,15 @@ using UnityEngine.Tilemaps;
 public class CreateGround : MonoBehaviour
 {
     private Tilemap _tileMap = default;
-    [SerializeField, Header("¶¬‚·‚éƒ^ƒCƒ‹")]
+    [SerializeField, Header("ç”Ÿæˆã™ã‚‹ã‚¿ã‚¤ãƒ«")]
     private TileBase _genTileBases = default;
 
     private NavMeshBuilder2D _genNavMeshBuilder = default;
 
 
-    [SerializeField,Header("1—ñ–Ú‚Ìƒ^ƒCƒ‹ƒ}ƒbƒv‚ğ¶¬‚·‚éÀ•W")]
+    [SerializeField,Header("1åˆ—ç›®ã®ã‚¿ã‚¤ãƒ«ãƒãƒƒãƒ—ã‚’ç”Ÿæˆã™ã‚‹åº§æ¨™")]
     private List<Vector2> _firstGenPos = new List<Vector2>();
-    [SerializeField,Header("2—ñ–Ú‚Ìƒ^ƒCƒ‹ƒ}ƒbƒv‚ğ¶¬‚·‚éÀ•W")]
+    [SerializeField,Header("2åˆ—ç›®ã®ã‚¿ã‚¤ãƒ«ãƒãƒƒãƒ—ã‚’ç”Ÿæˆã™ã‚‹åº§æ¨™")]
     private List<Vector2> _secondGenPos = new List<Vector2>();
 
     private void Start()

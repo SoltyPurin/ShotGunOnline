@@ -3,17 +3,17 @@ using Unity.Netcode;
 using UnityEngine;
 using System.Linq;
 
-//‚±‚ÌƒNƒ‰ƒX‚Å‚â‚é‚±‚Æ
-//Š´ˆ³”Â‚Ìƒ}ƒl[ƒWƒƒ[‚Æ‚Ù‚Ú“¯‚¶
+//ã“ã®ã‚¯ãƒ©ã‚¹ã§ã‚„ã‚‹ã“ã¨
+//æ„Ÿåœ§æ¿ã®ãƒãƒãƒ¼ã‚¸ãƒ£ãƒ¼ã¨ã»ã¼åŒã˜
 public class CandleManager : NetworkBehaviour
 {
-    [SerializeField, Header("‚±‚Ìƒ}ƒl[ƒWƒƒ[‚ªŠÇ—‚·‚é“¯Šú”Ô†")]
+    [SerializeField, Header("ã“ã®ãƒãƒãƒ¼ã‚¸ãƒ£ãƒ¼ãŒç®¡ç†ã™ã‚‹åŒæœŸç•ªå·")]
     private int _manageSyncNumber = 1;
     public int SyncNumber
     {
         get { return _manageSyncNumber; }
     }
-    [SerializeField, Header("‘S•”’…‰Î‚³‚¹‚½‚ç‚»‚Ì‚Ü‚Ü‚É‚µ‚Æ‚­H")]
+    [SerializeField, Header("å…¨éƒ¨ç€ç«ã•ã›ãŸã‚‰ãã®ã¾ã¾ã«ã—ã¨ãï¼Ÿ")]
     private bool _isAllIgnited = false;
 
     //private List<ClearFunctionBaseClass> _clearFunctionObject = new List<ClearFunctionBaseClass>();
@@ -22,10 +22,10 @@ public class CandleManager : NetworkBehaviour
     //private List<CandleTakeFire> _candleList = new List<CandleTakeFire>();
     private HashSet<CandleTakeFire> _candleList = new HashSet<CandleTakeFire>();
 
-    // Œ»İA‘S‚Ä‚ÌƒLƒƒƒ“ƒhƒ‹‚ª“_‰Î‚µ‚Ä‚¢‚é‚©
+    // ç¾åœ¨ã€å…¨ã¦ã®ã‚­ãƒ£ãƒ³ãƒ‰ãƒ«ãŒç‚¹ç«ã—ã¦ã„ã‚‹ã‹
     private bool _wasAllIgnited = false;
 
-    // dŠ|‚¯‚ªƒNƒŠƒAÏ‚İ‚©
+    // ä»•æ›ã‘ãŒã‚¯ãƒªã‚¢æ¸ˆã¿ã‹
     private bool _isSolved = false;
 
     private void Awake()
@@ -65,9 +65,9 @@ public class CandleManager : NetworkBehaviour
     }
 
     /// <summary>
-    /// Wave‚ÅƒNƒ[ƒ“‚³‚ê‚½ÛAƒIƒŠƒWƒiƒ‹‚ª‚Á‚Ä‚½“¯Šú”Ô†‚ğƒZƒbƒg‚·‚é
+    /// Waveã§ã‚¯ãƒ­ãƒ¼ãƒ³ã•ã‚ŒãŸéš›ã€ã‚ªãƒªã‚¸ãƒŠãƒ«ãŒæŒã£ã¦ãŸåŒæœŸç•ªå·ã‚’ã‚»ãƒƒãƒˆã™ã‚‹
     /// </summary>
-    /// <param name="number">“¯Šú”Ô†</param>
+    /// <param name="number">åŒæœŸç•ªå·</param>
     public void SetNumber(int number)
     {
         _manageSyncNumber = number;
@@ -104,7 +104,7 @@ public class CandleManager : NetworkBehaviour
     }
     private void CheckAllChildState(bool newState)
     {
-        Debug.Log("ƒ`ƒFƒbƒN");
+        Debug.Log("ãƒã‚§ãƒƒã‚¯");
         if (!IsServer || _isSolved)
         {
             return;
@@ -115,7 +115,7 @@ public class CandleManager : NetworkBehaviour
         //);
 
         bool isAllTrue = _candleList.All(candle => candle != null && candle.IsFireOn);
-        // ‘S“_‰Îó‘Ô‚É‚È‚Á‚½uŠÔ
+        // å…¨ç‚¹ç«çŠ¶æ…‹ã«ãªã£ãŸç¬é–“
         if (isAllTrue && !_wasAllIgnited)
         {
             _wasAllIgnited = true;
@@ -123,7 +123,7 @@ public class CandleManager : NetworkBehaviour
 
             if (_isAllIgnited)
             {
-                // ‘S“_‰ÎˆÛŒ^
+                // å…¨ç‚¹ç«ç¶­æŒå‹
                 _isSolved = true;
 
                 foreach (CandleTakeFire candle in _candleList)
@@ -144,7 +144,7 @@ public class CandleManager : NetworkBehaviour
             }
             else
             {
-                // ŠÔ§ŒÀŒ^
+                // æ™‚é–“åˆ¶é™å‹
                 foreach (ClearFunctionBaseClass gimmick in _clearFunctionObjects)
                 {
                     if (gimmick != null)
@@ -154,12 +154,12 @@ public class CandleManager : NetworkBehaviour
                 }
             }
         }
-        // ‘S“_‰Îó‘Ô‚ª‰ğœ‚³‚ê‚½uŠÔ
+        // å…¨ç‚¹ç«çŠ¶æ…‹ãŒè§£é™¤ã•ã‚ŒãŸç¬é–“
         else if (!isAllTrue && _wasAllIgnited)
         {
             _wasAllIgnited = false;
 
-            Debug.Log("‘S“_‰Îó‘Ô‚ª‰ğœ‚³‚ê‚Ü‚µ‚½");
+            Debug.Log("å…¨ç‚¹ç«çŠ¶æ…‹ãŒè§£é™¤ã•ã‚Œã¾ã—ãŸ");
 
             if (!_isAllIgnited)
             {

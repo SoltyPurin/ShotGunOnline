@@ -1,34 +1,34 @@
 using UnityEngine;
 
 /// <summary>
-/// “G‚ªƒmƒbƒNƒoƒbƒN‚µ‚½‚Éo‚·ƒGƒtƒFƒNƒg‚ğŠÇ—‚·‚éƒXƒNƒŠƒvƒg
-/// yì¬ÒFûü‹´‰pmz
+/// æ•µãŒãƒãƒƒã‚¯ãƒãƒƒã‚¯ã—ãŸæ™‚ã«å‡ºã™ã‚¨ãƒ•ã‚§ã‚¯ãƒˆã‚’ç®¡ç†ã™ã‚‹ã‚¹ã‚¯ãƒªãƒ—ãƒˆ
+/// ã€ä½œæˆè€…ï¼šé«™æ©‹è‹±å£«ã€‘
 /// </summary>
 public class KnockBackDust : MonoBehaviour
 {
-    [SerializeField, Header("ƒXƒNƒŠƒvƒgæ“¾")]
+    [SerializeField, Header("ã‚¹ã‚¯ãƒªãƒ—ãƒˆå–å¾—")]
     private EnemyMove _enemyMove = default;
 
-    [SerializeField, Header("ƒGƒtƒFƒNƒgæ“¾")]
+    [SerializeField, Header("ã‚¨ãƒ•ã‚§ã‚¯ãƒˆå–å¾—")]
     private ParticleSystem _dustParticle = default;
 
     [Range(0f, 0.2f)]
-    [SerializeField, Header("ƒp[ƒeƒBƒNƒ‹”­¶•p“x")]
+    [SerializeField, Header("ãƒ‘ãƒ¼ãƒ†ã‚£ã‚¯ãƒ«ç™ºç”Ÿé »åº¦")]
     private float _dustFormationPeriod = default;
 
     private float _counter = default;
 
     public virtual void FixedUpdate()
     {
-        //“G‚Ìó‘Ô‚É‚æ‚Á‚ÄƒGƒtƒFƒNƒg‚ÌÄ¶‚ğØ‚è‘Ö‚¦‚é
+        //æ•µã®çŠ¶æ…‹ã«ã‚ˆã£ã¦ã‚¨ãƒ•ã‚§ã‚¯ãƒˆã®å†ç”Ÿã‚’åˆ‡ã‚Šæ›¿ãˆã‚‹
         switch (_enemyMove.EnemyState)
         {
-            //ƒmƒbƒNƒoƒbƒNó‘Ô‚È‚çƒGƒtƒFƒNƒgÄ¶
+            //ãƒãƒƒã‚¯ãƒãƒƒã‚¯çŠ¶æ…‹ãªã‚‰ã‚¨ãƒ•ã‚§ã‚¯ãƒˆå†ç”Ÿ
             case EnemyState.knockback:
                 PlayEffect();
                 break;
 
-            //‚»‚êˆÈŠO‚È‚çƒGƒtƒFƒNƒg‚ğ’â~
+            //ãã‚Œä»¥å¤–ãªã‚‰ã‚¨ãƒ•ã‚§ã‚¯ãƒˆã‚’åœæ­¢
             case EnemyState.move:
                 _dustParticle.Stop();
                 break;
@@ -40,7 +40,7 @@ public class KnockBackDust : MonoBehaviour
     }
 
     /// <summary>
-    /// ƒGƒtƒFƒNƒg‚ğÄ¶‚·‚éƒƒ\ƒbƒh
+    /// ã‚¨ãƒ•ã‚§ã‚¯ãƒˆã‚’å†ç”Ÿã™ã‚‹ãƒ¡ã‚½ãƒƒãƒ‰
     /// </summary>
     public void PlayEffect()
     {

@@ -3,22 +3,22 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 
 /// <summary>
-/// ƒVƒ‡ƒbƒgƒKƒ“‚Ìƒ`ƒƒ[ƒW‚ğ‰Ÿ‚µ‚Á‚Ï‚È‚µ‚É‚·‚é‚â‚Â
-/// ShotGunRapidFireDebug.cs‚ÌŠÖ”‚ğ‚¢‚­‚Â‚©”qØ‚µ‚Ü‚µ‚½
-/// ƒŠƒŠ[ƒXƒrƒ‹ƒh‚É‚ÍŠÜ‚Ü‚ê‚È‚¢
+/// ã‚·ãƒ§ãƒƒãƒˆã‚¬ãƒ³ã®ãƒãƒ£ãƒ¼ã‚¸ã‚’æŠ¼ã—ã£ã±ãªã—ã«ã™ã‚‹ã‚„ã¤
+/// ShotGunRapidFireDebug.csã®é–¢æ•°ã‚’ã„ãã¤ã‹æ‹å€Ÿã—ã¾ã—ãŸ
+/// ãƒªãƒªãƒ¼ã‚¹ãƒ“ãƒ«ãƒ‰ã«ã¯å«ã¾ã‚Œãªã„
 /// </summary>
  [DisallowMultipleComponent]
 public class ShotGunAlwaysChargeDebug : MonoBehaviour
 {
-    [SerializeField, Header("“ü—ÍQÆ")]
+    [SerializeField, Header("å…¥åŠ›å‚ç…§")]
     private InputPlayerShot _input = default;
 
-    [Header("ƒ`ƒƒ[ƒWİ’è")]
-    [Tooltip("ƒ`ƒƒ[ƒW‰Ÿ‚µ‚Á‚Ï‚È‚µ‚ÌON/OFF(ON‚Åƒ`ƒƒ[ƒW‚µ‚Á‚Ï‚È‚µ‚É‚È‚é)")]
+    [Header("ãƒãƒ£ãƒ¼ã‚¸è¨­å®š")]
+    [Tooltip("ãƒãƒ£ãƒ¼ã‚¸æŠ¼ã—ã£ã±ãªã—ã®ON/OFF(ONã§ãƒãƒ£ãƒ¼ã‚¸ã—ã£ã±ãªã—ã«ãªã‚‹)")]
     private bool _isAlwaysCharge = false;
 
-    [Header("ƒVƒ‡[ƒgƒJƒbƒgƒL[İ’è")]
-    [Tooltip("ƒ`ƒƒ[ƒWó‘Ô‚ÌONOFFØ‚è‘Ö‚¦")]
+    [Header("ã‚·ãƒ§ãƒ¼ãƒˆã‚«ãƒƒãƒˆã‚­ãƒ¼è¨­å®š")]
+    [Tooltip("ãƒãƒ£ãƒ¼ã‚¸çŠ¶æ…‹ã®ONOFFåˆ‡ã‚Šæ›¿ãˆ")]
     [SerializeField] private KeyCode _toggleModeKey = KeyCode.F1;
 
 
@@ -35,7 +35,7 @@ public class ShotGunAlwaysChargeDebug : MonoBehaviour
         if (IsKeyDownLegacyOrNew(_toggleModeKey, Key.F6))
         {
             _isAlwaysCharge = !_isAlwaysCharge;
-            Debug.Log($"<color=#00ff88>[ShotgunDebug]</color> ƒ`ƒƒ[ƒWƒ‚[ƒh: {(_isAlwaysCharge ? "ON" : "OFF")}");
+            Debug.Log($"<color=#00ff88>[ShotgunDebug]</color> ãƒãƒ£ãƒ¼ã‚¸ãƒ¢ãƒ¼ãƒ‰: {(_isAlwaysCharge ? "ON" : "OFF")}");
         }
 
         if (_isAlwaysCharge)

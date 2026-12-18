@@ -14,7 +14,7 @@ public class PlayerScanProtocol : MonoBehaviour
 
     private bool _createSW = true;
 
-    #region �萔
+    #region 定数
     private readonly string WAVESCORE = "WaveScore";
     #endregion
     private void Start()

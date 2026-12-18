@@ -12,7 +12,7 @@ public class SyncSpawner : NetworkBehaviour
 
         ScoreData data = ScoreData._scoreData;
 
-        // ƒ]ƒ“ƒrƒ‚[ƒhˆÈŠO‚Å‚Í¶¬‚µ‚È‚¢
+        // ã‚¾ãƒ³ãƒ“ãƒ¢ãƒ¼ãƒ‰ä»¥å¤–ã§ã¯ç”Ÿæˆã—ãªã„
         if (data == null || !data.IsZombiMode)
         {
             return;

@@ -5,18 +5,18 @@ using UnityEngine;
 
 public class AromorContactStone : EnemyContactStone
 {
-    [SerializeField, Header("’Êí‚ÌƒA[ƒ}[‚ÌƒXƒe[ƒg‚ğæ“¾")]
+    [SerializeField, Header("é€šå¸¸ã®ã‚¢ãƒ¼ãƒãƒ¼ã®ã‚¹ãƒ†ãƒ¼ãƒˆã‚’å–å¾—")]
     private ArmorMove _armorMove = default;
 
-    [SerializeField,Header("’†ƒ{ƒXƒA[ƒ}[‚Ì”í’eƒXƒNƒŠƒvƒg(G‹›‚Í‚±‚±‚É“o˜^‚µ‚È‚¢)")]
+    [SerializeField,Header("ä¸­ãƒœã‚¹ã‚¢ãƒ¼ãƒãƒ¼ã®è¢«å¼¾ã‚¹ã‚¯ãƒªãƒ—ãƒˆ(é›‘é­šã¯ã“ã“ã«ç™»éŒ²ã—ãªã„)")]
     private MediumArmorTakeDamage _mediumTakeDamage = default;
 
-    [SerializeField,Header("ƒA[ƒ}[‚Ì”í’eƒXƒNƒŠƒvƒg(’†ƒ{ƒX‚Í‚±‚±‚É“o˜^‚µ‚È‚¢)")]
+    [SerializeField,Header("ã‚¢ãƒ¼ãƒãƒ¼ã®è¢«å¼¾ã‚¹ã‚¯ãƒªãƒ—ãƒˆ(ä¸­ãƒœã‚¹ã¯ã“ã“ã«ç™»éŒ²ã—ãªã„)")]
     private ArmorTakeDamage _armorTakeDamage = default;
 
-    //”š”­ƒGƒtƒFƒNƒg
+    //çˆ†ç™ºã‚¨ãƒ•ã‚§ã‚¯ãƒˆ
     private PlayTheBombEffect _playTheBombEffect = default;
-    //SE‚Ìƒ}ƒl[ƒWƒƒ[
+    //SEã®ãƒãƒãƒ¼ã‚¸ãƒ£ãƒ¼
     private SEManager _seManager = default;
 
     private readonly string EFFECTTAGNAME = "EffectManager";
@@ -37,9 +37,9 @@ public class AromorContactStone : EnemyContactStone
     }
 
     /// <summary>
-    /// Šâ‚ÉÚG‚µ‚½‚Æ‚«‚Ìƒƒ\ƒbƒhA“ËŒ‚’†‚É‚Ô‚Â‚©‚Á‚½‚Ìˆ—‚ğ’Ç‰Á
+    /// å²©ã«æ¥è§¦ã—ãŸã¨ãã®ãƒ¡ã‚½ãƒƒãƒ‰ã€çªæ’ƒä¸­ã«ã¶ã¤ã‹ã£ãŸæ™‚ã®å‡¦ç†ã‚’è¿½åŠ 
     /// </summary>
-    /// <param name="collision">Šâ‚ÌƒQ[ƒ€ƒIƒuƒWƒFƒNƒg</param>
+    /// <param name="collision">å²©ã®ã‚²ãƒ¼ãƒ ã‚ªãƒ–ã‚¸ã‚§ã‚¯ãƒˆ</param>
     public override void ContactStoneMethod(GameObject collision)
     {
         if (!IsServer)
@@ -49,25 +49,25 @@ public class AromorContactStone : EnemyContactStone
         base.ContactStoneMethod(collision);
 
         PlayStoneCrachClientRpc();
-        //Šâ‚ğÓ‚­
+        //å²©ã‚’ç •ã
         Destroy(collision.gameObject);
-        //“ËŒ‚’†‚¾‚Á‚½ê‡ˆ—‚ğs‚¤
+        //çªæ’ƒä¸­ã ã£ãŸå ´åˆå‡¦ç†ã‚’è¡Œã†
         if (_armorMove.InitState == ArmorState.Rush)
         {
-            //’ÊíƒA[ƒ}[‚Ìˆ—
+            //é€šå¸¸ã‚¢ãƒ¼ãƒãƒ¼ã®å‡¦ç†
             if (_armorTakeDamage != null)
             {
                 _armorTakeDamage.ContactStoneMethod();
             }
-            else //’†ƒ{ƒXƒA[ƒ}[‚Ìˆ—
+            else //ä¸­ãƒœã‚¹ã‚¢ãƒ¼ãƒãƒ¼ã®å‡¦ç†
             {
                 _mediumTakeDamage.ContactStoneMethod();
             }
-            //Šâ‚É‚Ô‚Â‚©‚Á‚½‚Æ‚«‚Ìƒƒ\ƒbƒh
+            //å²©ã«ã¶ã¤ã‹ã£ãŸã¨ãã®ãƒ¡ã‚½ãƒƒãƒ‰
             _armorMove.ContactWithSomethingDuring();
-            //ç€E‰¹Ä¶
+            //è½¢æ®ºéŸ³å†ç”Ÿ
             _seManager.PlayRoadKill();
-            //ƒRƒ“ƒ{”‚Éƒvƒ‰ƒX‚·‚é
+            //ã‚³ãƒ³ãƒœæ•°ã«ãƒ—ãƒ©ã‚¹ã™ã‚‹
             _counter.ComboPlus();
         }
     }
@@ -75,7 +75,7 @@ public class AromorContactStone : EnemyContactStone
     [ClientRpc]
     private void PlayStoneCrachClientRpc()
     {
-        //Šâ‚ªÓ‚¯‚½‚ÌƒGƒtƒFƒNƒg
+        //å²©ãŒç •ã‘ãŸæ™‚ã®ã‚¨ãƒ•ã‚§ã‚¯ãƒˆ
         _playTheBombEffect.BreakEffect(this.transform.position);
     }
 }

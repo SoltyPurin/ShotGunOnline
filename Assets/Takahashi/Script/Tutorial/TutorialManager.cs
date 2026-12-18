@@ -8,7 +8,7 @@ class TutorialPhases
     [SerializeField] private TutorialPhase3 _phase3 = default;
     [SerializeField] private EndMovieManager _endMovieManager = default;
 
-    //QÆ—pƒvƒƒpƒeƒB
+    //å‚ç…§ç”¨ãƒ—ãƒ­ãƒ‘ãƒ†ã‚£
     public TutorialPhase1 Phase1 => _phase1;
     public TutorialPhase2 Phase2 => _phase2;
     public TutorialPhase3 Phase3 => _phase3;
@@ -16,11 +16,11 @@ class TutorialPhases
 }
 
 /// <summary>
-/// ƒ`ƒ…[ƒgƒŠƒAƒ‹‚ğ“Š‡‚·‚éƒXƒNƒŠƒvƒg
+/// ãƒãƒ¥ãƒ¼ãƒˆãƒªã‚¢ãƒ«ã‚’çµ±æ‹¬ã™ã‚‹ã‚¹ã‚¯ãƒªãƒ—ãƒˆ
 /// </summary>
 public class TutorialManager : MonoBehaviour
 {
-    //•¡”‚Ìs’ö‚ğ‹²‚Ş‚Ì‚Åenum‚ÅŠÇ—
+    //è¤‡æ•°ã®è¡Œç¨‹ã‚’æŒŸã‚€ã®ã§enumã§ç®¡ç†
     private enum TutorialState
     {
         Phase1,
@@ -32,20 +32,20 @@ public class TutorialManager : MonoBehaviour
     }
     private TutorialState _state = TutorialState.Phase1;
 
-    #region y•Ï”z
-    [SerializeField, Header("ƒ`ƒ…[ƒgƒŠƒAƒ‹‚ÌƒtƒF[ƒY")]
+    #region ã€å¤‰æ•°ã€‘
+    [SerializeField, Header("ãƒãƒ¥ãƒ¼ãƒˆãƒªã‚¢ãƒ«ã®ãƒ•ã‚§ãƒ¼ã‚º")]
     private TutorialPhases Phases;
 
-    [SerializeField, Header("I—¹—pƒfƒRƒC")]
+    [SerializeField, Header("çµ‚äº†ç”¨ãƒ‡ã‚³ã‚¤")]
     private GameObject _tutorialDecoy = default;
 
-    [SerializeField, Header("‘JˆÚ—pƒtƒF[ƒhƒCƒ[ƒW")]
+    [SerializeField, Header("é·ç§»ç”¨ãƒ•ã‚§ãƒ¼ãƒ‰ã‚¤ãƒ¡ãƒ¼ã‚¸")]
     private Animator _fadeAnimator = default;
 
-    [SerializeField, Header("ƒ€[ƒr[‘JˆÚ‚É‚©‚©‚éŠÔ")]
+    [SerializeField, Header("ãƒ ãƒ¼ãƒ“ãƒ¼é·ç§»ã«ã‹ã‹ã‚‹æ™‚é–“")]
     private float _transitionTime = 4;
 
-    //Šeíprivate•Ï”
+    //å„ç¨®privateå¤‰æ•°
     private PlayerRespawn _playerRespawn = default;
     private PlayerStateManager _playerStateManager = default;
     private float _timer = 0.0f;
@@ -53,11 +53,11 @@ public class TutorialManager : MonoBehaviour
 
     private void Start()
     {
-        //ƒvƒŒƒCƒ„[‚ÌŠeíƒXƒNƒŠƒvƒg‚ğæ“¾
+        //ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼ã®å„ç¨®ã‚¹ã‚¯ãƒªãƒ—ãƒˆã‚’å–å¾—
         _playerRespawn = GameObject.Find("RespawnPoint").GetComponent<PlayerRespawn>();
         _playerStateManager = GameObject.FindWithTag("Player").GetComponent<PlayerStateManager>();
 
-        //ƒ^ƒCƒ}[‚ğƒŠƒZƒbƒg
+        //ã‚¿ã‚¤ãƒãƒ¼ã‚’ãƒªã‚»ãƒƒãƒˆ
         _timer = 0.0f;
 
         var networkUI = FindAnyObjectByType<NetworkUI>();
@@ -68,11 +68,11 @@ public class TutorialManager : MonoBehaviour
     }
 
     /// <summary>
-    /// –ˆƒtƒŒ[ƒ€Às‚³‚ê‚éƒƒ\ƒbƒh
+    /// æ¯ãƒ•ãƒ¬ãƒ¼ãƒ å®Ÿè¡Œã•ã‚Œã‚‹ãƒ¡ã‚½ãƒƒãƒ‰
     /// </summary>
     void FixedUpdate()
     {
-        //ƒtƒF[ƒY‚²‚Æ‚ÉA‚»‚ÌƒtƒF[ƒY‚ªI—¹‰Â”\‚©ŠÄ‹
+        //ãƒ•ã‚§ãƒ¼ã‚ºã”ã¨ã«ã€ãã®ãƒ•ã‚§ãƒ¼ã‚ºãŒçµ‚äº†å¯èƒ½ã‹ç›£è¦–
         switch (_state)
         {
             case TutorialState.Phase1:
@@ -104,14 +104,14 @@ public class TutorialManager : MonoBehaviour
         }
     }
 
-    //------------yƒƒ\ƒbƒhz------------
+    //------------ã€ãƒ¡ã‚½ãƒƒãƒ‰ã€‘------------
 
     /// <summary>
-    /// ƒtƒF[ƒY1I—¹‚ÉÀs‚·‚éƒƒ\ƒbƒh
+    /// ãƒ•ã‚§ãƒ¼ã‚º1çµ‚äº†æ™‚ã«å®Ÿè¡Œã™ã‚‹ãƒ¡ã‚½ãƒƒãƒ‰
     /// </summary>
     private void EndPhase1()
     {
-        //I—¹‰Â”\‚¾‚Á‚½ê‡AˆÈ‰º‚ğÀs
+        //çµ‚äº†å¯èƒ½ã ã£ãŸå ´åˆã€ä»¥ä¸‹ã‚’å®Ÿè¡Œ
         if (Phases.Phase1.EndPhase())
         {
             Phases.Phase2.StartPhase();
@@ -121,11 +121,11 @@ public class TutorialManager : MonoBehaviour
     }
 
     /// <summary>
-    /// ƒtƒF[ƒY2I—¹‚ÉÀs‚·‚éƒƒ\ƒbƒh
+    /// ãƒ•ã‚§ãƒ¼ã‚º2çµ‚äº†æ™‚ã«å®Ÿè¡Œã™ã‚‹ãƒ¡ã‚½ãƒƒãƒ‰
     /// </summary>
     private void EndPhase2()
     {
-        //I—¹‰Â”\‚¾‚Á‚½ê‡AˆÈ‰º‚ğÀs
+        //çµ‚äº†å¯èƒ½ã ã£ãŸå ´åˆã€ä»¥ä¸‹ã‚’å®Ÿè¡Œ
         if (Phases.Phase2.EndPhase())
         {
             Phases.Phase2.HideCanvas();
@@ -136,11 +136,11 @@ public class TutorialManager : MonoBehaviour
     }
 
     /// <summary>
-    /// ƒtƒF[ƒY3I—¹‚ÉÀs‚·‚éƒƒ\ƒbƒh
+    /// ãƒ•ã‚§ãƒ¼ã‚º3çµ‚äº†æ™‚ã«å®Ÿè¡Œã™ã‚‹ãƒ¡ã‚½ãƒƒãƒ‰
     /// </summary>
     private void EndPhase3()
     {
-        //I—¹‰Â”\‚¾‚Á‚½ê‡AˆÈ‰º‚ğÀs
+        //çµ‚äº†å¯èƒ½ã ã£ãŸå ´åˆã€ä»¥ä¸‹ã‚’å®Ÿè¡Œ
         if (Phases.Phase3.EndPhase())
         {
             _fadeAnimator.SetTrigger("Fade");
@@ -149,11 +149,11 @@ public class TutorialManager : MonoBehaviour
     }
 
     /// <summary>
-    /// ƒtƒF[ƒY3I—¹‚©‚çƒ€[ƒr[‚ÉˆÚs‚·‚é‚Ü‚Å‚ÌŠÔ‚ğŠÇ—‚·‚éƒƒ\ƒbƒh
+    /// ãƒ•ã‚§ãƒ¼ã‚º3çµ‚äº†ã‹ã‚‰ãƒ ãƒ¼ãƒ“ãƒ¼ã«ç§»è¡Œã™ã‚‹ã¾ã§ã®æ™‚é–“ã‚’ç®¡ç†ã™ã‚‹ãƒ¡ã‚½ãƒƒãƒ‰
     /// </summary>
     private void MovieTransitionTimer()
     {
-        //ƒ^ƒCƒ}[‚Ì’l‚ª”’l‚ğã‰ñ‚Á‚½‚çˆÈ‰º‚ğÀs
+        //ã‚¿ã‚¤ãƒãƒ¼ã®å€¤ãŒæ•°å€¤ã‚’ä¸Šå›ã£ãŸã‚‰ä»¥ä¸‹ã‚’å®Ÿè¡Œ
         if(_timer >= _transitionTime)
         {
             _timer = 0;
@@ -164,7 +164,7 @@ public class TutorialManager : MonoBehaviour
             return;
         }
 
-        //ƒ^ƒCƒ}[‚É‰ÁZ
+        //ã‚¿ã‚¤ãƒãƒ¼ã«åŠ ç®—
         _timer += Time.deltaTime;
     }
 }

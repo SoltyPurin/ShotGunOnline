@@ -6,7 +6,7 @@ public class GetTimeScore : MonoBehaviour
 {
     private GameObject _scoreKeeper = default;
     private GetScoreManager _getScoreManager = default;
-    [SerializeField, Header("ŠÔ‚ÌƒeƒLƒXƒg")]
+    [SerializeField, Header("æ™‚é–“ã®ãƒ†ã‚­ã‚¹ãƒˆ")]
     private Text _timeText = default;
 
     private readonly string SCORETAGNAME = "ScoreKeeper";

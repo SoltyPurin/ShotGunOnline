@@ -12,12 +12,12 @@ public class BossHitEffect : MonoBehaviour
 
     //IEnumerator HitColorChange()
     //{
-    //    //”’‚É”­Œõ
+    //    //ç™½ã«ç™ºå…‰
     //    _material.color = Color.white;
 
     //    yield return new WaitForSeconds(1);
 
-    //    //Œ³‚ÌF‚É•ÏX
+    //    //å…ƒã®è‰²ã«å¤‰æ›´
     //    _material.color = _defaultMaterial.color;
     //}
 }

@@ -3,6 +3,6 @@ using UnityEngine;
 
 public class BossColliderTriggerSW : NetworkBehaviour
 {
-    [SerializeField, Header("Boss©g‚Ì“–‚½‚è”»’è")]
+    [SerializeField, Header("Bossè‡ªèº«ã®å½“ãŸã‚Šåˆ¤å®š")]
     internal CircleCollider2D _bossCollider;
 }

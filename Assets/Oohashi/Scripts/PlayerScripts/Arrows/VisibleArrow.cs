@@ -4,18 +4,18 @@ using UnityEngine;
 
 public class VisibleArrow : MonoBehaviour
 {
-    #region 変数
+    #region 螟画焚
     private ShootRange _shoot = default;
-    [SerializeField, Header("コンパスを表示するまでの時間")]
+    [SerializeField, Header("繧ｳ繝ｳ繝代せ繧定｡ｨ遉ｺ縺吶ｋ縺ｾ縺ｧ縺ｮ譎る俣")]
     private float _visibleCompasTime = 5f;
 
-    [SerializeField, Header("コンパス")]
+    [SerializeField, Header("繧ｳ繝ｳ繝代せ")]
     private GameObject _compas = default;
 
     private float _initDisableTime = 0;
     #endregion
 
-    #region 定数
+    #region 螳壽焚
     private readonly string PLAYER = "Player";
     #endregion
 

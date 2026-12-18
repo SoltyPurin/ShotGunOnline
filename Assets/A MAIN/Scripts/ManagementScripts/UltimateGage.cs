@@ -8,7 +8,7 @@ public class UltimateGage : MonoBehaviour
 
     //private int _gageCount;
 
-    //void Update()//必殺技の使用可能ストック
+    //void Update()//蠢�谿ｺ謚縺ｮ菴ｿ逕ｨ蜿ｯ閭ｽ繧ｹ繝医ャ繧ｯ
     //{
     //    _gageCount = _player.GetComponent<SoulKeep>().UseFullSoul;
     //    if (_gageCount >= 5)

@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// 中ボスのウェーブが開始したらカメラワークを変更させるスクリプト
+/// 荳ｭ繝懊せ縺ｮ繧ｦ繧ｧ繝ｼ繝悶′髢句ｧ九＠縺溘ｉ繧ｫ繝｡繝ｩ繝ｯ繝ｼ繧ｯ繧貞､画峩縺輔○繧九せ繧ｯ繝ｪ繝励ヨ
 /// </summary>
 public class MidiumCameraSW : MonoBehaviour
 {

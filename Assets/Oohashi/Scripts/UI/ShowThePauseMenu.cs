@@ -6,11 +6,11 @@ using UnityEngine.EventSystems;
 public class ShowThePauseMenu : MonoBehaviour
 {
     private bool _canShowPause = true;
-    [SerializeField, Header("ƒ|[ƒYƒƒjƒ…[‚ÌƒIƒuƒWƒFƒNƒgŒQ")]
+    [SerializeField, Header("ãƒãƒ¼ã‚ºãƒ¡ãƒ‹ãƒ¥ãƒ¼ã®ã‚ªãƒ–ã‚¸ã‚§ã‚¯ãƒˆç¾¤")]
     private GameObject _pauseObject = default;
-    [SerializeField,Header("–ß‚éƒ{ƒ^ƒ“")]
+    [SerializeField,Header("æˆ»ã‚‹ãƒœã‚¿ãƒ³")]
     private GameObject _resumeObject = default;
-    [SerializeField, Header("ƒCƒxƒ“ƒgƒVƒXƒeƒ€")]
+    [SerializeField, Header("ã‚¤ãƒ™ãƒ³ãƒˆã‚·ã‚¹ãƒ†ãƒ ")]
     private EventSystem _eventSystem = default;
     private InputPause _input = default;
 

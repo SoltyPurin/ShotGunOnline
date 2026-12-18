@@ -4,7 +4,7 @@ using UnityEngine;
 
 public class SetTurbo : MonoBehaviour
 {
-    [SerializeField, Header("ƒ^[ƒ{ƒ‚[ƒh‚ğŠÇ—‚·‚éƒIƒuƒWƒFƒNƒg")]
+    [SerializeField, Header("ã‚¿ãƒ¼ãƒœãƒ¢ãƒ¼ãƒ‰ã‚’ç®¡ç†ã™ã‚‹ã‚ªãƒ–ã‚¸ã‚§ã‚¯ãƒˆ")]
     private GameObject _turboObject = default;
     private void Start()
     {

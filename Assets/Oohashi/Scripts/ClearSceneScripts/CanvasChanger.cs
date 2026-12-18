@@ -4,21 +4,21 @@ using UnityEngine.UI;
 
 public class CanvasChanger : MonoBehaviour
 {
-    [SerializeField, Header("×‚©‚¢ƒXƒRƒA‚ð•\Ž¦‚·‚éƒXƒNƒŠƒvƒg")]
+    [SerializeField, Header("ç´°ã‹ã„ã‚¹ã‚³ã‚¢ã‚’è¡¨ç¤ºã™ã‚‹ã‚¹ã‚¯ãƒªãƒ—ãƒˆ")]
     private CreateWavesTexts _nextScores = default;
-    [SerializeField,Header("“G‚ÌƒLƒ‹”‚ð•\Ž¦‚·‚éƒXƒNƒŠƒvƒg")]
+    [SerializeField,Header("æ•µã®ã‚­ãƒ«æ•°ã‚’è¡¨ç¤ºã™ã‚‹ã‚¹ã‚¯ãƒªãƒ—ãƒˆ")]
     private CreateAllEnemyKillCount _allEnemyKillCount = default;
 
-    [SerializeField, Header("Å‰‚É•\Ž¦‚·‚éƒXƒRƒA")]
+    [SerializeField, Header("æœ€åˆã«è¡¨ç¤ºã™ã‚‹ã‚¹ã‚³ã‚¢")]
     private GameObject _firstScores = default;
 
-    [SerializeField, Header("–ß‚éƒ{ƒ^ƒ“")]
+    [SerializeField, Header("æˆ»ã‚‹ãƒœã‚¿ãƒ³")]
     private GameObject _returnButton = default;
 
-    [SerializeField, Header("Ú×‚ð•\Ž¦‚·‚éƒ{ƒ^ƒ“")]
+    [SerializeField, Header("è©³ç´°ã‚’è¡¨ç¤ºã™ã‚‹ãƒœã‚¿ãƒ³")]
     private GameObject _showDetailButton = default;
 
-    [SerializeField, Header("ƒ^ƒCƒgƒ‹‚É–ß‚éƒ{ƒ^ƒ“")]
+    [SerializeField, Header("ã‚¿ã‚¤ãƒˆãƒ«ã«æˆ»ã‚‹ãƒœã‚¿ãƒ³")]
     private Button _titleButton = default;
 
     private ScoreData _scoreData = default;
@@ -29,14 +29,14 @@ public class CanvasChanger : MonoBehaviour
         _scoreData = scoreObject.GetComponent<ScoreData>();
     }
     /// <summary>
-    /// ƒ{ƒ^ƒ“‚ð‰Ÿ‚µ‚½‚çŽÀsB
-    /// ŠeƒEƒF[ƒu‚ÌƒXƒRƒA•\Ž¦‚ðs‚¤AÅ‰‚É•\Ž¦‚µ‚Ä‚é‚â‚Â‚ç‚ð”ñ•\Ž¦‚É‚µ‚ÄÚ×î•ñ‚ð•\Ž¦‚·‚é
+    /// ãƒœã‚¿ãƒ³ã‚’æŠ¼ã—ãŸã‚‰å®Ÿè¡Œã€‚
+    /// å„ã‚¦ã‚§ãƒ¼ãƒ–ã®ã‚¹ã‚³ã‚¢è¡¨ç¤ºã‚’è¡Œã†ã€æœ€åˆã«è¡¨ç¤ºã—ã¦ã‚‹ã‚„ã¤ã‚‰ã‚’éžè¡¨ç¤ºã«ã—ã¦è©³ç´°æƒ…å ±ã‚’è¡¨ç¤ºã™ã‚‹
     /// </summary>
     public void NextScoreShow()
     {
         _returnButton.SetActive(true);
         _firstScores.SetActive(false);
-        //ƒ]ƒ“ƒrƒ‚[ƒh‚ÌŽž‚ÍƒLƒ‹”‚ð•\Ž¦‚·‚é
+        //ã‚¾ãƒ³ãƒ“ãƒ¢ãƒ¼ãƒ‰ã®æ™‚ã¯ã‚­ãƒ«æ•°ã‚’è¡¨ç¤ºã™ã‚‹
         if (_scoreData.IsZombiMode)
         {
             _allEnemyKillCount.ShowKillCount();
@@ -54,8 +54,8 @@ public class CanvasChanger : MonoBehaviour
     }
 
     /// <summary>
-    /// ƒ{ƒ^ƒ“‚ð‰Ÿ‚µ‚½‚çŽÀsB
-    /// ŠeƒEƒF[ƒu‚ÌƒXƒRƒA‚ð”ñ•\Ž¦‚É‚µ‚ÄÅ‰‚Ìƒg[ƒ^ƒ‹ƒXƒRƒA‚ð•\Ž¦
+    /// ãƒœã‚¿ãƒ³ã‚’æŠ¼ã—ãŸã‚‰å®Ÿè¡Œã€‚
+    /// å„ã‚¦ã‚§ãƒ¼ãƒ–ã®ã‚¹ã‚³ã‚¢ã‚’éžè¡¨ç¤ºã«ã—ã¦æœ€åˆã®ãƒˆãƒ¼ã‚¿ãƒ«ã‚¹ã‚³ã‚¢ã‚’è¡¨ç¤º
     /// </summary>
     public void FirstScoreShow()
     {

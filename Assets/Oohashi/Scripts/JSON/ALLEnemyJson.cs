@@ -16,15 +16,15 @@ public class ALLEnemyJson
     public float TimeUntilNextShot = 1.5f;
 
     public int TurretHP = 1000;
-    //‚Ç‚ê‚¾‚¯“İ‚­“®‚©‚·‚©
+    //ã©ã‚Œã ã‘éˆãå‹•ã‹ã™ã‹
     public float BurretSmooth = 0.8f;
 
     public int BossHP = 10000;
-    //“G‚ª—N‚­‚Ü‚Å‚ÌŠÔ
+    //æ•µãŒæ¹§ãã¾ã§ã®æ™‚é–“
     public float EnemyPopTime = 5;
-    //ƒpƒ“ƒ`Œ¸Š“x
+    //ãƒ‘ãƒ³ãƒæ¸›è¡°åº¦
     public float AttenuationRate = 0.93f;
-    //ƒpƒ“ƒ`‚Ì‘¬“x
+    //ãƒ‘ãƒ³ãƒã®é€Ÿåº¦
     public float PunchSpeed = 70;
 
 

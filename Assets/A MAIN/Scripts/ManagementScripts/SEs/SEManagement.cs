@@ -5,20 +5,20 @@ using UnityEngine.InputSystem;
 
 public class SEManagement : MonoBehaviour
 {
-    [SerializeField, Header("ƒIƒuƒWƒFƒNƒg")]
+    [SerializeField, Header("ã‚ªãƒ–ã‚¸ã‚§ã‚¯ãƒˆ")]
     private GameObject PlayerObj;
-    [SerializeField, Header("‰¹Œ¹æ“¾ 0”Ô‚Éã¸‰¹A1-3”ÔA¬’†‘å‚É”­Ë‰¹")]//0”Ô‚Éã¸‰¹A1-3”Ô‚É”­Ë‰¹‚ğ“ü‚ê‚Ä‚¢‚Ü‚·B1‚É¬‚³‚¢‚à‚ÌA2‚É’†‚®‚ç‚¢‚Ì‚à‚ÌA3‚É‘å‚«‚¢‚à‚Ì‚ğ“ü‚ê‚Ä‚¢‚Ü‚·B(6/14 ´…)
+    [SerializeField, Header("éŸ³æºå–å¾— 0ç•ªã«ä¸Šæ˜‡éŸ³ã€1-3ç•ªã€å°ä¸­å¤§ã«ç™ºå°„éŸ³")]//0ç•ªã«ä¸Šæ˜‡éŸ³ã€1-3ç•ªã«ç™ºå°„éŸ³ã‚’å…¥ã‚Œã¦ã„ã¾ã™ã€‚1ã«å°ã•ã„ã‚‚ã®ã€2ã«ä¸­ãã‚‰ã„ã®ã‚‚ã®ã€3ã«å¤§ãã„ã‚‚ã®ã‚’å…¥ã‚Œã¦ã„ã¾ã™ã€‚(6/14 æ¸…æ°´)
     private AudioClip[] audioClips;
     [SerializeField, Header("audioSource")]
     private AudioSource audioSource;
 
-    [SerializeField, Header("”­Ë‰¹‹æ•ª‰ºŒÀ’l")]//Small‚ÍMediumˆÈ‰º‚Ì‘S‚Ä‚È‚Ì‚Å‚È‚µ
+    [SerializeField, Header("ç™ºå°„éŸ³åŒºåˆ†ä¸‹é™å€¤")]//Smallã¯Mediumä»¥ä¸‹ã®å…¨ã¦ãªã®ã§ãªã—
     float Shotgun_Shot_Large;
     [SerializeField]
     float Shotgun_Shot_Medium;
     [SerializeField, Header("Script")]
     private InputPlayerShot _inputPlayerShot;
-    private bool charge_wait = false; // ‘OƒtƒŒ[ƒ€‚Ìƒ`ƒƒ[ƒWó‘Ô‚ğ‹L˜^
+    private bool charge_wait = false; // å‰ãƒ•ãƒ¬ãƒ¼ãƒ ã®ãƒãƒ£ãƒ¼ã‚¸çŠ¶æ…‹ã‚’è¨˜éŒ²
     private readonly string FIREBUTTONNAME = "Fire";
 
     private void Start()
@@ -27,31 +27,31 @@ public class SEManagement : MonoBehaviour
     }
     void Update()
     {
-        float rightTriggerValue = Gamepad.current.rightTrigger.ReadValue();//ƒQ[ƒ€ƒpƒbƒh‚ÌRT‚Ì‰Ÿ‚µ‚İ‹ï‡‚ğŒ©‚Ä‚¢‚é
-        bool isrightTriggerInput = rightTriggerValue >= 0.9f;//RT‚ª‹­‚­i90%ˆÈã)‰Ÿ‚³‚ê‚Ä‚¢‚é‚Ì‚©‚ğ”»’è‚·‚é
-        bool canShooting = (isrightTriggerInput || Input.GetButton(FIREBUTTONNAME));//True=Charge’†
+        float rightTriggerValue = Gamepad.current.rightTrigger.ReadValue();//ã‚²ãƒ¼ãƒ ãƒ‘ãƒƒãƒ‰ã®RTã®æŠ¼ã—è¾¼ã¿å…·åˆã‚’è¦‹ã¦ã„ã‚‹
+        bool isrightTriggerInput = rightTriggerValue >= 0.9f;//RTãŒå¼·ãï¼ˆ90%ä»¥ä¸Š)æŠ¼ã•ã‚Œã¦ã„ã‚‹ã®ã‹ã‚’åˆ¤å®šã™ã‚‹
+        bool canShooting = (isrightTriggerInput || Input.GetButton(FIREBUTTONNAME));//True=Chargeä¸­
         print(canShooting);
 
-        // ƒ`ƒƒ[ƒWŠJn
+        // ãƒãƒ£ãƒ¼ã‚¸é–‹å§‹æ™‚
         if (!charge_wait && canShooting && !_inputPlayerShot.IsDecCharge)
         {
-            audioSource.clip = audioClips[0];  // ƒ`ƒƒ[ƒW‰¹
+            audioSource.clip = audioClips[0];  // ãƒãƒ£ãƒ¼ã‚¸éŸ³
             audioSource.loop = false;
             audioSource.Play();
         }
         if (charge_wait && !canShooting && !_inputPlayerShot.IsDecCharge)
         {
             audioSource.Stop();
-            //Debug.Log("”­ËI");
+            //Debug.Log("ç™ºå°„ï¼");
             float currentCharge = _inputPlayerShot.ChargeValue;
-            //Debug.Log("Œ»İ‚Ìƒ`ƒƒ[ƒW—Ê: " + currentCharge / 2);
+            //Debug.Log("ç¾åœ¨ã®ãƒãƒ£ãƒ¼ã‚¸é‡: " + currentCharge / 2);
             if (currentCharge / 2 > Shotgun_Shot_Large)
             {
-                audioSource.PlayOneShot(audioClips[3]); // ‘å‚«‚¢”­Ë‰¹
+                audioSource.PlayOneShot(audioClips[3]); // å¤§ãã„ç™ºå°„éŸ³
             }
             else if (currentCharge / 2 > Shotgun_Shot_Medium)
             {
-                audioSource.PlayOneShot(audioClips[2]); // ’†‚­‚ç‚¢‚Ì”­Ë‰¹
+                audioSource.PlayOneShot(audioClips[2]); // ä¸­ãã‚‰ã„ã®ç™ºå°„éŸ³
             }
             else
             {

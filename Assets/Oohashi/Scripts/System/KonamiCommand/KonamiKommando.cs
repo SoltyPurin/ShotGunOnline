@@ -6,11 +6,11 @@ using UnityEngine;
 
 public class KonamiKommando : MonoBehaviour
 {
-    //‘Ì—Í3‚Ì“G‚Ì”3”{ˆÚ“®‘¬“x3”{‚ÅMasterMƒ‚[ƒh
+    //ä½“åŠ›3ã®æ•µã®æ•°3å€ç§»å‹•é€Ÿåº¦3å€ã§MasterMãƒ¢ãƒ¼ãƒ‰
     private bool _isTyping;
-    [SerializeField, Header("“ü—Í—P—\ŠÔ")]
+    [SerializeField, Header("å…¥åŠ›çŒ¶äºˆæ™‚é–“")]
     private float _graceTime = 3;
-    [SerializeField, Header("ƒV[ƒ“‘JˆÚ‚ÌƒXƒNƒŠƒvƒg")]
+    [SerializeField, Header("ã‚·ãƒ¼ãƒ³é·ç§»ã®ã‚¹ã‚¯ãƒªãƒ—ãƒˆ")]
     private MoveScene _moveScene = default;
     private float _inputGraceTimer;
     private String pass;
@@ -26,13 +26,13 @@ public class KonamiKommando : MonoBehaviour
 
     private GetAxisDown _axisDown = default;
 
-    [SerializeField, Header("ƒn[ƒhƒ‚[ƒh‚Ì‰æ‘œ")]
+    [SerializeField, Header("ãƒãƒ¼ãƒ‰ãƒ¢ãƒ¼ãƒ‰ã®ç”»åƒ")]
     private GameObject _hardObjcet = default;
 
-    [SerializeField, Header("ƒn[ƒhƒXƒe[ƒW‚És‚­‰¹")]
+    [SerializeField, Header("ãƒãƒ¼ãƒ‰ã‚¹ãƒ†ãƒ¼ã‚¸ã«è¡ŒãéŸ³")]
     private AudioClip _hardStageSE = default;
 
-    [SerializeField,Header("’Êí‚É–ß‚é‰¹")]
+    [SerializeField,Header("é€šå¸¸æ™‚ã«æˆ»ã‚‹éŸ³")]
     private AudioClip _returnNormalSE =default;
 
     private EXOptionViewer _exOptionObj = default;

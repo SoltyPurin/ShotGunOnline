@@ -10,9 +10,9 @@ public class PlayerNumberSave : MonoBehaviour
 
 
     /// <summary>
-    /// ƒvƒŒƒCƒ„[‚Ì”Ô†‚ğ•Û‘¶‚·‚éŠÖ”BPlayerSkinSync‚©‚çŒÄ‚Ño‚³‚ê‚é
+    /// ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼ã®ç•ªå·ã‚’ä¿å­˜ã™ã‚‹é–¢æ•°ã€‚PlayerSkinSyncã‹ã‚‰å‘¼ã³å‡ºã•ã‚Œã‚‹
     /// </summary>
-    /// <param name="number">ƒvƒŒƒCƒ„[‚Ì”Ô†</param>
+    /// <param name="number">ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼ã®ç•ªå·</param>
     public void SetPlayerNumber(int number)
     {
         _myNumber = number;

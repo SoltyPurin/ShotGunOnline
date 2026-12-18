@@ -6,9 +6,9 @@ using UnityEngine.SceneManagement;
 
 public class PlayeTheMovie : MonoBehaviour
 {
-    [SerializeField, Header("ムービープレイヤー")]
+    [SerializeField, Header("繝繝ｼ繝薙�ｼ繝励Ξ繧､繝､繝ｼ")]
     private VideoPlayer _videoPlayer = default;
-    [SerializeField,Header("フェードアウトさせるスクリプト")]
+    [SerializeField,Header("繝輔ぉ繝ｼ繝峨い繧ｦ繝医＆縺帙ｋ繧ｹ繧ｯ繝ｪ繝励ヨ")]
     private TitleFadeOut _titleFadeOut = default;
 
     private readonly string TITLE_NAME = "Title";

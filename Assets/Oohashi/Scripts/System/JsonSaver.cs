@@ -10,7 +10,7 @@ public class JsonSaver : MonoBehaviour
         get { return _enemyJsons; }
     }
 
-    #region ƒVƒ“ƒOƒ‹ƒgƒ“‰»
+    #region ã‚·ãƒ³ã‚°ãƒ«ãƒˆãƒ³åŒ–
     private void Awake()
     {
         LoadAllConfigs();
@@ -32,7 +32,7 @@ public class JsonSaver : MonoBehaviour
 
         if (!File.Exists(jsonPath))
         {
-            _enemyJsons = new ALLEnemyJson(); // ‹ó‚Å‰Šú‰»‚µ‚ÄƒNƒ‰ƒbƒVƒ…–h~
+            _enemyJsons = new ALLEnemyJson(); // ç©ºã§åˆæœŸåŒ–ã—ã¦ã‚¯ãƒ©ãƒƒã‚·ãƒ¥é˜²æ­¢
             return;
         }
 

@@ -1,15 +1,15 @@
 using UnityEngine;
 
 /// <summary>
-/// Šî–{‚Ì“G—pƒAƒjƒ[ƒVƒ‡ƒ“ƒXƒNƒŠƒvƒg
-/// yì¬ÒFûü‹´‰pmz
+/// åŸºæœ¬ã®æ•µç”¨ã‚¢ãƒ‹ãƒ¡ãƒ¼ã‚·ãƒ§ãƒ³ã‚¹ã‚¯ãƒªãƒ—ãƒˆ
+/// ã€ä½œæˆè€…ï¼šé«™æ©‹è‹±å£«ã€‘
 /// </summary>
 public class EnemyAnimationManager : MonoBehaviour
 {
-    [SerializeField, Header("ƒXƒvƒ‰ƒCƒg©g‚ÌƒAƒjƒ[ƒ^[")]
+    [SerializeField, Header("ã‚¹ãƒ—ãƒ©ã‚¤ãƒˆè‡ªèº«ã®ã‚¢ãƒ‹ãƒ¡ãƒ¼ã‚¿ãƒ¼")]
     private Animator _animator = default;
 
-    [SerializeField, Header("ƒXƒNƒŠƒvƒgæ“¾")]
+    [SerializeField, Header("ã‚¹ã‚¯ãƒªãƒ—ãƒˆå–å¾—")]
     private EnemyMove _enemyMove = default;
 
     private void Start()

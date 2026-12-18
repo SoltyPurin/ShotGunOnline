@@ -3,7 +3,7 @@ using Unity.Netcode;
 
 public class NetWorkGameStarter : Unity.Netcode.NetworkBehaviour
 {
-    [SerializeField, Header("�擾�n")]
+    [SerializeField, Header("取得系")]
     private WaveManager _waveManager = default;
 
     private bool _isGameStarted = false;

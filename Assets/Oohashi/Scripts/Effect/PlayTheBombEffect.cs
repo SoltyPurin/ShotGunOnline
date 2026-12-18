@@ -3,17 +3,17 @@ using UnityEngine;
 
 public class PlayTheBombEffect : MonoBehaviour
 {
-    [SerializeField, Header("”š”­‚ÌƒGƒtƒFƒNƒg‚ÌƒIƒuƒWƒFƒNƒg‚ğ“o˜^")]
+    [SerializeField, Header("çˆ†ç™ºã®ã‚¨ãƒ•ã‚§ã‚¯ãƒˆã®ã‚ªãƒ–ã‚¸ã‚§ã‚¯ãƒˆã‚’ç™»éŒ²")]
     private GameObject _bombEffectObject = default;
-    [SerializeField, Header("Ó‚¯‚éŠâ‚ÌƒGƒtƒFƒNƒg‚ÌƒIƒuƒWƒFƒNƒg“o˜^")]
+    [SerializeField, Header("ç •ã‘ã‚‹å²©ã®ã‚¨ãƒ•ã‚§ã‚¯ãƒˆã®ã‚ªãƒ–ã‚¸ã‚§ã‚¯ãƒˆç™»éŒ²")]
     private GameObject _breakStoneObject = default;
-    [SerializeField, Header("‰½•bŒã‚ÉƒGƒtƒFƒNƒg‚ğ”jŠü‚·‚é‚©")]
+    [SerializeField, Header("ä½•ç§’å¾Œã«ã‚¨ãƒ•ã‚§ã‚¯ãƒˆã‚’ç ´æ£„ã™ã‚‹ã‹")]
     private float _destroyTime = 4f;
 
     /// <summary>
-    /// ”š”­‚ÌƒGƒtƒFƒNƒgÄ¶
+    /// çˆ†ç™ºã®ã‚¨ãƒ•ã‚§ã‚¯ãƒˆå†ç”Ÿ
     /// </summary>
-    /// <param name="bombPosition">”š”­‚Ì‹N‚«‚½ƒ|ƒCƒ“ƒgAGroundZero</param>
+    /// <param name="bombPosition">çˆ†ç™ºã®èµ·ããŸãƒã‚¤ãƒ³ãƒˆã€GroundZero</param>
     public void BombEffect(Vector2 bombPosition)
     {
         GameObject bomb = Instantiate(_bombEffectObject,(Vector3)bombPosition, Quaternion.identity);
@@ -26,9 +26,9 @@ public class PlayTheBombEffect : MonoBehaviour
     }
 
     /// <summary>
-    /// Šâ‚Ì”j‰óƒGƒtƒFƒNƒgÄ¶
+    /// å²©ã®ç ´å£Šã‚¨ãƒ•ã‚§ã‚¯ãƒˆå†ç”Ÿ
     /// </summary>
-    /// <param name="breakPosition">Šâ‚ªÓ‚©‚ê‚½ƒ|ƒCƒ“ƒg</param>
+    /// <param name="breakPosition">å²©ãŒç •ã‹ã‚ŒãŸãƒã‚¤ãƒ³ãƒˆ</param>
     public void BreakEffect(Vector2 breakPosition)
     {
         GameObject stoneBreak = Instantiate(_breakStoneObject,(Vector3)breakPosition, Quaternion.identity);

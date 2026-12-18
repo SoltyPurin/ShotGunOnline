@@ -4,7 +4,7 @@ using UnityEngine;
 
 public class UISEPlayer : MonoBehaviour
 {
-    [SerializeField, Header("SEƒ}ƒl[ƒWƒƒ[æ“¾")]
+    [SerializeField, Header("SEãƒãƒãƒ¼ã‚¸ãƒ£ãƒ¼å–å¾—")]
     private SEManager _seManager = default;
 
     public void ForcusSEPlay()

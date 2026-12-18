@@ -1,7 +1,7 @@
 using UnityEngine;
 
 /// <summary>
-/// ボスの影の位置保持のメソッド
+/// 繝懊せ縺ｮ蠖ｱ縺ｮ菴咲ｽｮ菫晄戟縺ｮ繝｡繧ｽ繝�繝�
 /// </summary>
 public class BossShadowPos : MonoBehaviour
 {

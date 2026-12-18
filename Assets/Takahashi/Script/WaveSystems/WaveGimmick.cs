@@ -2,22 +2,22 @@ using Unity.Netcode;
 using UnityEngine;
 
 /// <summary>
-/// ƒEƒF[ƒu“à‚É“oê‚·‚éƒMƒ~ƒbƒN‚ÉŒp³‚³‚¹‚éƒXƒNƒŠƒvƒg
+/// ã‚¦ã‚§ãƒ¼ãƒ–å†…ã«ç™»å ´ã™ã‚‹ã‚®ãƒŸãƒƒã‚¯ã«ç¶™æ‰¿ã•ã›ã‚‹ã‚¹ã‚¯ãƒªãƒ—ãƒˆ
 /// </summary>
 public class WaveGimmick : NetworkBehaviour
 {
-    [SerializeField, Header("ƒAƒjƒ[ƒ^")]
+    [SerializeField, Header("ã‚¢ãƒ‹ãƒ¡ãƒ¼ã‚¿")]
     private WaveGimmickSpawn _waveGimmickSpawn = default;
 
-    // š ƒlƒbƒgƒ[ƒNã‚É¶¬‚³‚ê‚½ÛAƒzƒXƒgEƒNƒ‰ƒCƒAƒ“ƒg‚Ì—¼•û‚Å©“®”­‰Î‚·‚é
+    // â˜… ãƒãƒƒãƒˆãƒ¯ãƒ¼ã‚¯ä¸Šã«ç”Ÿæˆã•ã‚ŒãŸéš›ã€ãƒ›ã‚¹ãƒˆãƒ»ã‚¯ãƒ©ã‚¤ã‚¢ãƒ³ãƒˆã®ä¸¡æ–¹ã§è‡ªå‹•ç™ºç«ã™ã‚‹
     public override void OnNetworkSpawn()
     {
         base.OnNetworkSpawn();
         GimmickPopAnm();
     }
     /// <summary>
-    /// ƒMƒ~ƒbƒN‚ÌoŒ»ƒAƒjƒ[ƒVƒ‡ƒ“‚ÌÄ¶ƒƒ\ƒbƒhB
-    /// Ä¶‚³‚¹‚½‚¢ê‡Aanimator“à‚ÅPop‚Æ‚¢‚¤–¼‘O‚ÌTrigger‚ğì‚èAŠJnğŒ‚ğ‚»‚ê‚Éİ’è‚µ‚Ä‚¨‚±‚¤B
+    /// ã‚®ãƒŸãƒƒã‚¯ã®å‡ºç¾ã‚¢ãƒ‹ãƒ¡ãƒ¼ã‚·ãƒ§ãƒ³ã®å†ç”Ÿãƒ¡ã‚½ãƒƒãƒ‰ã€‚
+    /// å†ç”Ÿã•ã›ãŸã„å ´åˆã€animatorå†…ã§Popã¨ã„ã†åå‰ã®Triggerã‚’ä½œã‚Šã€é–‹å§‹æ¡ä»¶ã‚’ãã‚Œã«è¨­å®šã—ã¦ãŠã“ã†ã€‚
     /// </summary>
     public void GimmickPopAnm()
     {
@@ -28,8 +28,8 @@ public class WaveGimmick : NetworkBehaviour
     }
 
     /// <summary>
-    /// ƒMƒ~ƒbƒN‚ÌÁ–ÅƒAƒjƒ[ƒVƒ‡ƒ“‚ÌÄ¶ƒƒ\ƒbƒhB
-    /// Ä¶‚³‚¹‚½‚¢ê‡Aanimator“à‚ÅDestroy‚Æ‚¢‚¤–¼‘O‚ÌTrigger‚ğì‚èAŠJnğŒ‚ğ‚»‚ê‚Éİ’è‚µ‚Ä‚¨‚±‚¤B
+    /// ã‚®ãƒŸãƒƒã‚¯ã®æ¶ˆæ»…ã‚¢ãƒ‹ãƒ¡ãƒ¼ã‚·ãƒ§ãƒ³ã®å†ç”Ÿãƒ¡ã‚½ãƒƒãƒ‰ã€‚
+    /// å†ç”Ÿã•ã›ãŸã„å ´åˆã€animatorå†…ã§Destroyã¨ã„ã†åå‰ã®Triggerã‚’ä½œã‚Šã€é–‹å§‹æ¡ä»¶ã‚’ãã‚Œã«è¨­å®šã—ã¦ãŠã“ã†ã€‚
     /// </summary>
     public void GimmickDestroyAnm()
     {

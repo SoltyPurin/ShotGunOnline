@@ -3,12 +3,12 @@ using System;
 using System.Collections.Generic;
 using Unity.Netcode;
 using System.Linq;
-//‚±‚ÌƒNƒ‰ƒX‚Å‚â‚é‚±‚Æ
-//qƒIƒuƒWƒFƒNƒg‚Æ‚µ‚Ä“o˜^‚µ‚½Š´ˆ³”Â‚©‚ç‘S‚Ätrue‚ª‹A‚Á‚Ä‚­‚é‚©‚ğŠÄ‹‚·‚é
-//‘S‚Ä‚Ìtrue‚ª‹A‚Á‚Ä‚«‚½‚çƒNƒŠƒAƒIƒuƒWƒFƒNƒg‚ğì“®‚³‚¹‚é
+//ã“ã®ã‚¯ãƒ©ã‚¹ã§ã‚„ã‚‹ã“ã¨
+//å­ã‚ªãƒ–ã‚¸ã‚§ã‚¯ãƒˆã¨ã—ã¦ç™»éŒ²ã—ãŸæ„Ÿåœ§æ¿ã‹ã‚‰å…¨ã¦trueãŒå¸°ã£ã¦ãã‚‹ã‹ã‚’ç›£è¦–ã™ã‚‹
+//å…¨ã¦ã®trueãŒå¸°ã£ã¦ããŸã‚‰ã‚¯ãƒªã‚¢ã‚ªãƒ–ã‚¸ã‚§ã‚¯ãƒˆã‚’ä½œå‹•ã•ã›ã‚‹
 public class KanatubanManager : NetworkBehaviour
 {
-    [SerializeField, Header("ŠÇ—‚·‚é”Ô†")]
+    [SerializeField, Header("ç®¡ç†ã™ã‚‹ç•ªå·")]
     private int _manageNumber = 1;
     public int SyncNumber
     {
@@ -46,23 +46,23 @@ public class KanatubanManager : NetworkBehaviour
 
     public void InitializeObjects()
     {
-        // Š´ˆ³”Â‚ğæ“¾
+        // æ„Ÿåœ§æ¿ã‚’å–å¾—
         _pressurePlateList.UnionWith(FindObjectsByType<DetectOnPlayer>());
 
-        // ŠÇ—”Ô†‚ªˆá‚¤‚à‚ÌAnull‚Ì‚à‚Ì‚ğíœ
+        // ç®¡ç†ç•ªå·ãŒé•ã†ã‚‚ã®ã€nullã®ã‚‚ã®ã‚’å‰Šé™¤
         _pressurePlateList.RemoveWhere(
             plate => plate == null || plate.SyncNumber != _manageNumber
         );
 
-        // ƒNƒŠƒAƒIƒuƒWƒFƒNƒg‚ğæ“¾
+        // ã‚¯ãƒªã‚¢ã‚ªãƒ–ã‚¸ã‚§ã‚¯ãƒˆã‚’å–å¾—
         _clearFunctionObject.UnionWith(FindObjectsByType<ClearFunctionBaseClass>());
 
-        // ŠÇ—”Ô†‚ªˆá‚¤‚à‚ÌAnull‚Ì‚à‚Ì‚ğíœ
+        // ç®¡ç†ç•ªå·ãŒé•ã†ã‚‚ã®ã€nullã®ã‚‚ã®ã‚’å‰Šé™¤
         _clearFunctionObject.RemoveWhere(
             obj => obj == null || obj.SyncNumber != _manageNumber
         );
 
-        // ƒCƒxƒ“ƒg“o˜^
+        // ã‚¤ãƒ™ãƒ³ãƒˆç™»éŒ²
         foreach (DetectOnPlayer plate in _pressurePlateList)
         {
             plate.OnPlayerOnPlate += CheckAllChildState;
@@ -71,9 +71,9 @@ public class KanatubanManager : NetworkBehaviour
 
     }
     /// <summary>
-    /// Wave‚ÅƒNƒ[ƒ“‚³‚ê‚½ÛAƒIƒŠƒWƒiƒ‹‚ª‚Á‚Ä‚½“¯Šú”Ô†‚ğƒZƒbƒg‚·‚é
+    /// Waveã§ã‚¯ãƒ­ãƒ¼ãƒ³ã•ã‚ŒãŸéš›ã€ã‚ªãƒªã‚¸ãƒŠãƒ«ãŒæŒã£ã¦ãŸåŒæœŸç•ªå·ã‚’ã‚»ãƒƒãƒˆã™ã‚‹
     /// </summary>
-    /// <param name="number">“¯Šú”Ô†</param>
+    /// <param name="number">åŒæœŸç•ªå·</param>
     public void SetNumber(int number)
     {
         _manageNumber = number;
@@ -110,9 +110,9 @@ public class KanatubanManager : NetworkBehaviour
         }
     }
 
-    //eƒIƒuƒWƒFƒNƒg‚Ì’†‚É“ü‚Á‚Ä‚éŠ´ˆ³”Â‚ª‘S•”true‚ğ•Ô‚µ‚½‚ç“Ë”j‚Æ‚¢‚¤‚±‚Æ‚É‚È‚é
-    //eƒIƒuƒWƒFƒNƒg‚ÍqƒIƒuƒWƒFƒNƒg‚ª‘S•”true‚É‚È‚Á‚Ä‚é‚©‚ğŠm”F‚·‚éƒNƒ‰ƒX‚ğƒAƒ^ƒbƒ`‚·‚é?
-    //‚±‚Á‚¿‚ÅŠÄ‹‚·‚é‚Ì‚ÍeƒIƒuƒWƒFƒNƒg‚ªtrue‚ğ•Ô‚·‚©”Û‚©‚ğŒ©‚éH
-    //‚æ‚­‚æ‚­l‚¦‚½‚ç‘S‘Ì“I‚ÈŠÄ‹Ò‚¢‚ç‚È‚­‚ËH
-    //eƒIƒuƒWƒFƒNƒg‚Ì’¼‰º‚ÉŠ´ˆ³”Â‚ÆƒNƒŠƒA‚µ‚½‚É“®‚©‚·ƒIƒuƒWƒFƒNƒg‚Ì“ñ‚Â‚ğ“o˜^‚µ‚Ä‚»‚ê‚Å‚â‚ê‚Î‚æ‚­‚È‚¢H
+    //è¦ªã‚ªãƒ–ã‚¸ã‚§ã‚¯ãƒˆã®ä¸­ã«å…¥ã£ã¦ã‚‹æ„Ÿåœ§æ¿ãŒå…¨éƒ¨trueã‚’è¿”ã—ãŸã‚‰çªç ´ã¨ã„ã†ã“ã¨ã«ãªã‚‹
+    //è¦ªã‚ªãƒ–ã‚¸ã‚§ã‚¯ãƒˆã¯å­ã‚ªãƒ–ã‚¸ã‚§ã‚¯ãƒˆãŒå…¨éƒ¨trueã«ãªã£ã¦ã‚‹ã‹ã‚’ç¢ºèªã™ã‚‹ã‚¯ãƒ©ã‚¹ã‚’ã‚¢ã‚¿ãƒƒãƒã™ã‚‹?
+    //ã“ã£ã¡ã§ç›£è¦–ã™ã‚‹ã®ã¯è¦ªã‚ªãƒ–ã‚¸ã‚§ã‚¯ãƒˆãŒtrueã‚’è¿”ã™ã‹å¦ã‹ã‚’è¦‹ã‚‹ï¼Ÿ
+    //ã‚ˆãã‚ˆãè€ƒãˆãŸã‚‰å…¨ä½“çš„ãªç›£è¦–è€…ã„ã‚‰ãªãã­ï¼Ÿ
+    //è¦ªã‚ªãƒ–ã‚¸ã‚§ã‚¯ãƒˆã®ç›´ä¸‹ã«æ„Ÿåœ§æ¿ã¨ã‚¯ãƒªã‚¢ã—ãŸæ™‚ã«å‹•ã‹ã™ã‚ªãƒ–ã‚¸ã‚§ã‚¯ãƒˆã®äºŒã¤ã‚’ç™»éŒ²ã—ã¦ãã‚Œã§ã‚„ã‚Œã°ã‚ˆããªã„ï¼Ÿ
    }

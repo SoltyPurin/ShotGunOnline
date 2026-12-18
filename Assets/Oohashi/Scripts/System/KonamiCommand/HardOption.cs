@@ -5,9 +5,9 @@ using UnityEngine.UI;
 
 public class HardOption : MonoBehaviour
 {
-    [SerializeField, Header("Œ»İ‚Ì‘Ì—Í‚Ì’l‚ğ•\¦‚·‚éƒeƒLƒXƒg")]
+    [SerializeField, Header("ç¾åœ¨ã®ä½“åŠ›ã®å€¤ã‚’è¡¨ç¤ºã™ã‚‹ãƒ†ã‚­ã‚¹ãƒˆ")]
     private Text _heartValueText = default;
-    [SerializeField,Header("Œ»İ‚Ìƒ^[ƒ{ƒ‚[ƒh‚ÌON,OFF‚ğ•\¦‚·‚éƒeƒLƒXƒg")]
+    [SerializeField,Header("ç¾åœ¨ã®ã‚¿ãƒ¼ãƒœãƒ¢ãƒ¼ãƒ‰ã®ON,OFFã‚’è¡¨ç¤ºã™ã‚‹ãƒ†ã‚­ã‚¹ãƒˆ")]
     private Text _turboModeText =default;
     private int _heartValue = 5;
     private bool _isTurboOn = false;

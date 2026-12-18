@@ -5,19 +5,19 @@ using UnityEngine.UI;
 
 public class CreateWavesTexts : MonoBehaviour
 {
-    [SerializeField, Header("•¡»‚·‚éƒEƒF[ƒu‚ÌƒIƒuƒWƒFƒNƒg")]
+    [SerializeField, Header("è¤‡è£½ã™ã‚‹ã‚¦ã‚§ãƒ¼ãƒ–ã®ã‚ªãƒ–ã‚¸ã‚§ã‚¯ãƒˆ")]
     private GameObject _waveObj = default;
-    [SerializeField, Header("‘O‚Ì•¶š‚©‚ç‚Ç‚ê‚­‚ç‚¢‰º‚°‚é‚©")]
+    [SerializeField, Header("å‰ã®æ–‡å­—ã‹ã‚‰ã©ã‚Œãã‚‰ã„ä¸‹ã’ã‚‹ã‹")]
     private float _verticalOffset = 10;
 
-    [SerializeField, Header("¶¬‚·‚é•¶š‚Ìe")]
+    [SerializeField, Header("ç”Ÿæˆã™ã‚‹æ–‡å­—ã®è¦ª")]
     private Transform _parent = default;
 
     private List<GameObject> _wavesObjects = new List<GameObject>();
 
     public void CreateWaves(int waves, string[] scoreData)
     {
-        Debug.Log("ŠeƒEƒF[ƒuƒXƒRƒA¶¬");
+        Debug.Log("å„ã‚¦ã‚§ãƒ¼ãƒ–ã‚¹ã‚³ã‚¢ç”Ÿæˆ");
         for(int i = 1;  i < waves+1; i++)
         {
             GameObject waveText = Instantiate(_waveObj, transform.position, Quaternion.identity,_parent);
@@ -40,7 +40,7 @@ public class CreateWavesTexts : MonoBehaviour
 
 
     /// <summary>
-    /// ”z—ñ‚É“o˜^‚³‚ê‚½ŠeƒEƒF[ƒu‚²‚Æ‚ÌƒXƒRƒA‚ğ•\¦
+    /// é…åˆ—ã«ç™»éŒ²ã•ã‚ŒãŸå„ã‚¦ã‚§ãƒ¼ãƒ–ã”ã¨ã®ã‚¹ã‚³ã‚¢ã‚’è¡¨ç¤º
     /// </summary>
     public void ShowWaveScores()
     {
@@ -51,7 +51,7 @@ public class CreateWavesTexts : MonoBehaviour
     }
 
     /// <summary>
-    /// ”z—ñ‚É“o˜^‚³‚ê‚½ŠeƒEƒF[ƒu‚ÌƒXƒRƒA‚ğ”ñ•\¦‚É‚·‚é
+    /// é…åˆ—ã«ç™»éŒ²ã•ã‚ŒãŸå„ã‚¦ã‚§ãƒ¼ãƒ–ã®ã‚¹ã‚³ã‚¢ã‚’éè¡¨ç¤ºã«ã™ã‚‹
     /// </summary>
     public void HideWaveScores()
     {

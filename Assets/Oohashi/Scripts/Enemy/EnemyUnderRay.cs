@@ -21,15 +21,15 @@ public class EnemyUnderRay : MonoBehaviour
     {
         Debug.DrawRay(transform.position, Vector3.forward, Color.red);
         int groundLayer = LayerMask.GetMask("TileMap");
-        //z•ûŒü‚ÉƒŒƒC‚ðo‚·A1‚ÍƒŒƒC‚Ì’·‚³‚Å3‚ÍƒXƒe[ƒW‚ÌƒŒƒCƒ„[”Ô†
+        //zæ–¹å‘ã«ãƒ¬ã‚¤ã‚’å‡ºã™ã€1ã¯ãƒ¬ã‚¤ã®é•·ã•ã§3ã¯ã‚¹ãƒ†ãƒ¼ã‚¸ã®ãƒ¬ã‚¤ãƒ¤ãƒ¼ç•ªå·
         if (!Physics.Raycast(transform.position,Vector3.forward,out _hit, 1,groundLayer))
         {
-            //Debug.Log("’n–Ê");
+            //Debug.Log("åœ°é¢");
         }
         else
         {
             _damage.FallDamage();
-            //Debug.Log("NOT’n–Ê");
+            //Debug.Log("NOTåœ°é¢");
         }
     }
 }

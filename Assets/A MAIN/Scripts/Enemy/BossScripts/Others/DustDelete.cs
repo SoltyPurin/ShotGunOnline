@@ -1,7 +1,7 @@
 using UnityEngine;
 
 /// <summary>
-/// 砂埃エフェクトを消すメソッド
+/// 遐ょ气繧ｨ繝輔ぉ繧ｯ繝医ｒ豸医☆繝｡繧ｽ繝�繝�
 /// </summary>
 public class DustDelete : MonoBehaviour
 {

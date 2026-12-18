@@ -11,12 +11,12 @@ public class RetakeBossMove : EnemyMove
     }
     public enum BossState
     {
-        Stop,//Ÿ‚Ìs“®‚ğvl
-        Approach,//ƒvƒŒƒCƒ„[‚ÉÚ‹ß
-        Shot,//‰“‹——£UŒ‚
-        JumpAtack,//‹ß‹——£UŒ‚
-        SpecialMove,//•KE‹Z
-        Drop //—‰º’†
+        Stop,//æ¬¡ã®è¡Œå‹•ã‚’æ€è€ƒ
+        Approach,//ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼ã«æ¥è¿‘
+        Shot,//é è·é›¢æ”»æ’ƒ
+        JumpAtack,//è¿‘è·é›¢æ”»æ’ƒ
+        SpecialMove,//å¿…æ®ºæŠ€
+        Drop //è½ä¸‹ä¸­
     }
     protected BossForm _initBossForm = BossForm.First;
     protected BossState _currentState = BossState.Stop;
@@ -28,28 +28,28 @@ public class RetakeBossMove : EnemyMove
     protected float _shotCoolTimer = 2.0f;
     protected bool _canShot = false;
     protected bool _isSecondForm = false;
-    [SerializeField, Header("ƒ{ƒX‚ÌUŒ‚—pƒAƒjƒ[ƒ^[")]
+    [SerializeField, Header("ãƒœã‚¹ã®æ”»æ’ƒç”¨ã‚¢ãƒ‹ãƒ¡ãƒ¼ã‚¿ãƒ¼")]
     protected Animator _bossAnimator;
 
-    [Header("ƒ{ƒX‚ªÚ‹ß‚ğs‚¤‹——£")]
+    [Header("ãƒœã‚¹ãŒæ¥è¿‘ã‚’è¡Œã†è·é›¢")]
     [SerializeField] protected float _needApproachDistance = 7;
 
-    [Header("‹ß‹——£UŒ‚‚ğs‚¤‹——£")]
+    [Header("è¿‘è·é›¢æ”»æ’ƒã‚’è¡Œã†è·é›¢")]
     [SerializeField] protected float _jumpAttackDistance = 5;
 
-    [Header("e’e‚ÌƒIƒuƒWƒFƒNƒg‚ğ“ü‚ê‚é”z—ñ")]
+    [Header("éŠƒå¼¾ã®ã‚ªãƒ–ã‚¸ã‚§ã‚¯ãƒˆã‚’å…¥ã‚Œã‚‹é…åˆ—")]
     [SerializeField] protected GameObject[] _bulletObject = new GameObject[3];
 
-    [Header("‹ß‹——£UŒ‚‚Ì“–‚½‚è”»’è")]
+    [Header("è¿‘è·é›¢æ”»æ’ƒã®å½“ãŸã‚Šåˆ¤å®š")]
     [SerializeField] protected GameObject _fallAttackArea;
 
-    [Header("‰“‹——£UŒ‚‚ÌƒN[ƒ‹ƒ^ƒCƒ€")]
+    [Header("é è·é›¢æ”»æ’ƒã®ã‚¯ãƒ¼ãƒ«ã‚¿ã‚¤ãƒ ")]
     [SerializeField] protected float _shotCoolTime = 2.0f;
 
-    [SerializeField, Header("‘æ“ñŒ`‘Ô‚ÌƒXƒNƒŠƒvƒg")]
+    [SerializeField, Header("ç¬¬äºŒå½¢æ…‹ã®ã‚¹ã‚¯ãƒªãƒ—ãƒˆ")]
     private SecondBossMove _secondBossMOve = default;
 
-    [SerializeField, Header("ÚG”»’è‚ÌƒRƒ‰ƒCƒ_[")]
+    [SerializeField, Header("æ¥è§¦åˆ¤å®šã®ã‚³ãƒ©ã‚¤ãƒ€ãƒ¼")]
     protected CircleCollider2D _circleCollider2D = default;
 
     protected float[] _langeList = { 15, 0, -15 };
@@ -59,9 +59,9 @@ public class RetakeBossMove : EnemyMove
     protected CapsuleCollider2D _capsuleCollider2D = default;
     protected virtual void Start()
     {
-        _playerObject = GameObject.FindWithTag(PLAYERTAGNAME);//ƒvƒŒƒCƒ„[‚ÌƒIƒuƒWƒFƒNƒg‚ğ’Tõ‚µ‚Ä‘ã“ü
+        _playerObject = GameObject.FindWithTag(PLAYERTAGNAME);//ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼ã®ã‚ªãƒ–ã‚¸ã‚§ã‚¯ãƒˆã‚’æ¢ç´¢ã—ã¦ä»£å…¥
 
-        //Å‰‚ÉƒvƒŒƒCƒ„[‚Ì•ûŒü‚ğŒvZ‚µ‚Ä‚İ‚é
+        //æœ€åˆã«ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼ã®æ–¹å‘ã‚’è¨ˆç®—ã—ã¦ã¿ã‚‹
         _direction = (_playerObject.transform.position - transform.position).normalized;
 
     }
@@ -74,7 +74,7 @@ public class RetakeBossMove : EnemyMove
 
     private void FixedUpdate()
     {
-        //‘æˆêŒ`‘Ô‚Å‚Ì‚İˆ—‚ğs‚¤
+        //ç¬¬ä¸€å½¢æ…‹ã§ã®ã¿å‡¦ç†ã‚’è¡Œã†
         if (_initBossForm == BossForm.First)
         {
             StateAction();
@@ -100,7 +100,7 @@ public class RetakeBossMove : EnemyMove
                 _fallAttackArea.SetActive(false);
                 _bossAnimator.ResetTrigger("IsFall");
 
-                break;//‰Šúó‘Ô
+                break;//åˆæœŸçŠ¶æ…‹
 
             case BossState.Approach:
 
@@ -112,7 +112,7 @@ public class RetakeBossMove : EnemyMove
                 }
 
                 _currentState = BossState.Stop;
-                break;//Ú‹ß
+                break;//æ¥è¿‘
 
             case BossState.Shot:
 
@@ -125,17 +125,17 @@ public class RetakeBossMove : EnemyMove
                     _currentState = BossState.Approach;
                 else
                     _currentState = BossState.Stop;
-                break;//‰“‹——£UŒ‚
+                break;//é è·é›¢æ”»æ’ƒ
 
             case BossState.JumpAtack:
 
-                if (!_fallAttackArea.activeSelf)//“–‚½‚è”»’è‚Ìƒ|ƒWƒVƒ‡ƒ“İ’è
+                if (!_fallAttackArea.activeSelf)//å½“ãŸã‚Šåˆ¤å®šã®ãƒã‚¸ã‚·ãƒ§ãƒ³è¨­å®š
                 {
                     _fallAttackArea.transform.position = new Vector2(transform.position.x,
                         transform.position.y - 3);
                 }
                 _bossAnimator.SetTrigger("IsFall");
-                break;//‹ß‹——£UŒ‚
+                break;//è¿‘è·é›¢æ”»æ’ƒ
 
             case BossState.SpecialMove:
 
@@ -144,7 +144,7 @@ public class RetakeBossMove : EnemyMove
         }
 
     }
-    public void OnAttackEnd()//Animation‚ÌI—¹Œã‚ÉState‘JˆÚ
+    public void OnAttackEnd()//Animationã®çµ‚äº†å¾Œã«Stateé·ç§»
     {
         _currentState = BossState.Stop;
     }
@@ -183,12 +183,12 @@ public class RetakeBossMove : EnemyMove
 
         Vector3 start = transform.position;
 
-        // ƒvƒŒƒCƒ„[‚Ö‚ÌŠî–{•ûŒü
+        // ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼ã¸ã®åŸºæœ¬æ–¹å‘
         Vector3 baseDirection = (_playerObject.transform.position - transform.position).normalized;
         Gizmos.color = Color.green;
         Gizmos.DrawLine(start, start + baseDirection * 3);
 
-        // Še’e‚Ì•ûŒüi—á‚¦‚Î3”­‚ÌîŒ`”­Ëj
+        // å„å¼¾ã®æ–¹å‘ï¼ˆä¾‹ãˆã°3ç™ºã®æ‰‡å½¢ç™ºå°„ï¼‰
         for (int i = 0; i < _langeList.Length; i++)
         {
             Vector2 rotatedDir = Quaternion.AngleAxis(_langeList[i], Vector3.forward) * baseDirection;

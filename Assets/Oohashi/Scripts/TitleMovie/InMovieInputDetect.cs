@@ -18,10 +18,10 @@ public class InMovieInputDetect : MonoBehaviour
 
     bool IsInputDetected()
     {
-        // ƒL[“ü—Í
+        // ã‚­ãƒ¼å…¥åŠ›
         if (Input.anyKey) return true;
 
-        // ƒXƒeƒBƒbƒN“ü—Í
+        // ã‚¹ãƒ†ã‚£ãƒƒã‚¯å…¥åŠ›
         float h = Input.GetAxis("Horizontal");
         float v = Input.GetAxis("Vertical");
         if (Mathf.Abs(h) > 0.1f || Mathf.Abs(v) > 0.1f) return true;

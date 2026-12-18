@@ -4,11 +4,11 @@ using UnityEngine;
 
 public class BossPopEndReset : MonoBehaviour
 {
-    #region[•Ï”–¼]
-    //---GameObject,Script,Animator“™---------------------------------
-    [SerializeField, Header("ƒ{ƒX‚ÌStateŠÇ—")]
+    #region[å¤‰æ•°å]
+    //---GameObject,Script,Animatorç­‰---------------------------------
+    [SerializeField, Header("ãƒœã‚¹ã®Stateç®¡ç†")]
     private BossStateManagement _stateManagement = default;
-    [SerializeField, Header("ƒ{ƒX‚ÌHPŠÇ—")]
+    [SerializeField, Header("ãƒœã‚¹ã®HPç®¡ç†")]
     private BossHP _bossHP = default;
 
     private GameObject _camera = default;

@@ -1,16 +1,16 @@
 using UnityEngine;
 
 /// <summary>
-/// “G€–S‚ÉoŒ»‚·‚éƒGƒtƒFƒNƒg‚ÌƒAƒjƒ[ƒVƒ‡ƒ“‚È‚Ç‚ğŠÇ—‚·‚éƒNƒ‰ƒX
-/// yì¬ÒFûü‹´‰pmz
+/// æ•µæ­»äº¡æ™‚ã«å‡ºç¾ã™ã‚‹ã‚¨ãƒ•ã‚§ã‚¯ãƒˆã®ã‚¢ãƒ‹ãƒ¡ãƒ¼ã‚·ãƒ§ãƒ³ãªã©ã‚’ç®¡ç†ã™ã‚‹ã‚¯ãƒ©ã‚¹
+/// ã€ä½œæˆè€…ï¼šé«™æ©‹è‹±å£«ã€‘
 /// </summary>
 public class Effect : MonoBehaviour
 {
-    [SerializeField, Header("ƒAƒjƒ[ƒ^[")]
+    [SerializeField, Header("ã‚¢ãƒ‹ãƒ¡ãƒ¼ã‚¿ãƒ¼")]
     private Animator _animator = default;
 
     /// <summary>
-    /// ƒAƒjƒ[ƒVƒ‡ƒ“ŠJn—pƒƒ\ƒbƒhig‚í‚È‚¢j
+    /// ã‚¢ãƒ‹ãƒ¡ãƒ¼ã‚·ãƒ§ãƒ³é–‹å§‹ç”¨ãƒ¡ã‚½ãƒƒãƒ‰ï¼ˆä½¿ã‚ãªã„ï¼‰
     /// </summary>
     public void StartAnim()
     {
@@ -18,7 +18,7 @@ public class Effect : MonoBehaviour
     }
 
     /// <summary>
-    /// ©g‚ğÁ–Å‚³‚¹‚é‚½‚ß‚Ìƒƒ\ƒbƒh
+    /// è‡ªèº«ã‚’æ¶ˆæ»…ã•ã›ã‚‹ãŸã‚ã®ãƒ¡ã‚½ãƒƒãƒ‰
     /// </summary>
     public void DestroyThis()
     {

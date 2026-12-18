@@ -4,15 +4,15 @@ using UnityEngine.Playables;
 
 public class MediumBossMovieManager : MonoBehaviour
 {
-    [Header("ƒvƒŒƒCƒAƒuƒ‹ƒfƒBƒŒƒNƒ^[")]
-    [SerializeField, Tooltip("’†ƒ{ƒXƒ€[ƒr[")]
+    [Header("ãƒ—ãƒ¬ã‚¤ã‚¢ãƒ–ãƒ«ãƒ‡ã‚£ãƒ¬ã‚¯ã‚¿ãƒ¼")]
+    [SerializeField, Tooltip("ä¸­ãƒœã‚¹ãƒ ãƒ¼ãƒ“ãƒ¼")]
     private PlayableDirector _playableDirector = default;
 
-    [Header("’†ƒ{ƒX")]
-    [SerializeField, Tooltip("’†ƒ{ƒX‚ÌƒXƒe[ƒgŠÇ—")]
+    [Header("ä¸­ãƒœã‚¹")]
+    [SerializeField, Tooltip("ä¸­ãƒœã‚¹ã®ã‚¹ãƒ†ãƒ¼ãƒˆç®¡ç†")]
     private EnemyMove _enemyMove = default;
 
-    //ƒƒCƒ“‚ÌƒLƒƒƒ“ƒoƒX‚ğæ“¾
+    //ãƒ¡ã‚¤ãƒ³ã®ã‚­ãƒ£ãƒ³ãƒã‚¹ã‚’å–å¾—
     private Animator _mainCanvasAnim = default;
 
     private void Start()

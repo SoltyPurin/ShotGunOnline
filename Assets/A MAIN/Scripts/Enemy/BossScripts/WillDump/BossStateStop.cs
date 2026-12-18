@@ -7,14 +7,14 @@ public class BossStateStop : MonoBehaviour
     #region
     public enum BossState
     {
-        Stop,//Ÿ‚Ìs“®‚ğvl
-        Approach,//ƒvƒŒƒCƒ„[‚ÉÚ‹ß
-        Punch,//‰“‹——£UŒ‚
-        JumpAtack,//‹ß‹——£UŒ‚
-        SpecialMove,//•KE‹Z
-        Cooldown,//UŒ‚Œã‚ÌŒãŒ„
-        Stun,//ƒXƒ^ƒ“ó‘Ô
-        Drop //—‰º’†
+        Stop,//æ¬¡ã®è¡Œå‹•ã‚’æ€è€ƒ
+        Approach,//ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼ã«æ¥è¿‘
+        Punch,//é è·é›¢æ”»æ’ƒ
+        JumpAtack,//è¿‘è·é›¢æ”»æ’ƒ
+        SpecialMove,//å¿…æ®ºæŠ€
+        Cooldown,//æ”»æ’ƒå¾Œã®å¾Œéš™
+        Stun,//ã‚¹ã‚¿ãƒ³çŠ¶æ…‹
+        Drop //è½ä¸‹ä¸­
     }
     internal BossState _currentState = BossState.Cooldown;
     public BossState CurrentState
@@ -22,11 +22,11 @@ public class BossStateStop : MonoBehaviour
         get { return _currentState; }
     }
 
-    [SerializeField, Header("ƒ{ƒX‚ªÚ‹ß‚ğs‚¤‹——£")]
+    [SerializeField, Header("ãƒœã‚¹ãŒæ¥è¿‘ã‚’è¡Œã†è·é›¢")]
     protected float _needApproachDistance = 7;
-    [SerializeField, Header("ŠeƒAƒNƒVƒ‡ƒ“Œã‚ÌŒ„")]
+    [SerializeField, Header("å„ã‚¢ã‚¯ã‚·ãƒ§ãƒ³å¾Œã®éš™")]
     protected float _actionCoolTime = 1.0f;
-    [SerializeField, Header("ƒ{ƒX‚ªJumpAtack‚ğs‚¤‹——£")]
+    [SerializeField, Header("ãƒœã‚¹ãŒJumpAtackã‚’è¡Œã†è·é›¢")]
     protected float _jumpAtackDistance = 7;
     [SerializeField] private Animator _bossAnimator;
 

@@ -3,37 +3,37 @@ using UnityEngine.SceneManagement;
 
 
 /// <summary>
-/// ƒ`ƒ…[ƒgƒŠƒAƒ‹I—¹‚Ìƒ€[ƒr[‚ğŠÇ—‚·‚éƒXƒNƒŠƒvƒg
+/// ãƒãƒ¥ãƒ¼ãƒˆãƒªã‚¢ãƒ«çµ‚äº†æ™‚ã®ãƒ ãƒ¼ãƒ“ãƒ¼ã‚’ç®¡ç†ã™ã‚‹ã‚¹ã‚¯ãƒªãƒ—ãƒˆ
 /// </summary>
 public class TutorialEndingManager : MonoBehaviour
 {
-    #region y•Ï”z
-    [Header("ƒI[ƒfƒBƒIƒ\[ƒX")]
-    [SerializeField, Tooltip("ƒV[ƒ“‘JˆÚ‚Ì‰¹‚ğ—¬‚·—p")]
+    #region ã€å¤‰æ•°ã€‘
+    [Header("ã‚ªãƒ¼ãƒ‡ã‚£ã‚ªã‚½ãƒ¼ã‚¹")]
+    [SerializeField, Tooltip("ã‚·ãƒ¼ãƒ³é·ç§»ã®éŸ³ã‚’æµã™ç”¨")]
     private AudioSource _audioSource = default;
-    [SerializeField, Tooltip("ƒŠƒo[ƒu&ƒfƒBƒŒƒC‚ğ‚©‚¯‚½Source")]
+    [SerializeField, Tooltip("ãƒªãƒãƒ¼ãƒ–&ãƒ‡ã‚£ãƒ¬ã‚¤ã‚’ã‹ã‘ãŸSource")]
     private AudioSource _audioSourceAmbience = default;
-    [SerializeField, Tooltip("ƒ`ƒƒ[ƒW‰¹‚Ég‚í‚ê‚éƒI[ƒfƒBƒIƒ\[ƒX")]
+    [SerializeField, Tooltip("ãƒãƒ£ãƒ¼ã‚¸éŸ³ã«ä½¿ã‚ã‚Œã‚‹ã‚ªãƒ¼ãƒ‡ã‚£ã‚ªã‚½ãƒ¼ã‚¹")]
     private AudioSource _chargeAudioSource = default;
 
-    [Header("ƒI[ƒfƒBƒIƒNƒŠƒbƒv")]
-    [SerializeField, Tooltip("ƒV[ƒ“‘JˆÚ‚Ì‰¹")]
+    [Header("ã‚ªãƒ¼ãƒ‡ã‚£ã‚ªã‚¯ãƒªãƒƒãƒ—")]
+    [SerializeField, Tooltip("ã‚·ãƒ¼ãƒ³é·ç§»ã®éŸ³")]
     private AudioClip _audioClip = default;
-    [SerializeField, Tooltip("’…’n‚Ì‰¹")]
+    [SerializeField, Tooltip("ç€åœ°ã®éŸ³")]
     private AudioClip _landingAudio = default;
     #endregion
 
     /// <summary>
-    /// ƒ^ƒCƒ€ƒ‰ƒCƒ“‘¤‚©‚çƒ^ƒCƒ€ƒXƒP[ƒ‹‚ğ‘€ì‚·‚é‚½‚ß‚Ìƒƒ\ƒbƒh
+    /// ã‚¿ã‚¤ãƒ ãƒ©ã‚¤ãƒ³å´ã‹ã‚‰ã‚¿ã‚¤ãƒ ã‚¹ã‚±ãƒ¼ãƒ«ã‚’æ“ä½œã™ã‚‹ãŸã‚ã®ãƒ¡ã‚½ãƒƒãƒ‰
     /// </summary>
-    /// <param name="time">ƒ^ƒCƒ€ƒXƒP[ƒ‹‚Ì’li0`1j</param>
+    /// <param name="time">ã‚¿ã‚¤ãƒ ã‚¹ã‚±ãƒ¼ãƒ«ã®å€¤ï¼ˆ0ï½1ï¼‰</param>
     public void TimeScaleChange(float time)
     {
         Time.timeScale = time;
     }
 
     /// <summary>
-    /// ƒ^ƒCƒ€ƒ‰ƒCƒ“‘¤‚©‚ç‰¹‚ğ–Â‚ç‚·‚½‚ß‚Ìƒƒ\ƒbƒh
+    /// ã‚¿ã‚¤ãƒ ãƒ©ã‚¤ãƒ³å´ã‹ã‚‰éŸ³ã‚’é³´ã‚‰ã™ãŸã‚ã®ãƒ¡ã‚½ãƒƒãƒ‰
     /// </summary>
     public void SceneTransitionSound()
     {
@@ -41,7 +41,7 @@ public class TutorialEndingManager : MonoBehaviour
     }
 
     /// <summary>
-    /// ƒ^ƒCƒ€ƒ‰ƒCƒ“‘¤‚©‚ç‰¹‚ğ–Â‚ç‚·‚½‚ß‚Ìƒƒ\ƒbƒh
+    /// ã‚¿ã‚¤ãƒ ãƒ©ã‚¤ãƒ³å´ã‹ã‚‰éŸ³ã‚’é³´ã‚‰ã™ãŸã‚ã®ãƒ¡ã‚½ãƒƒãƒ‰
     /// </summary>
     public void LandingAudio()
     {
@@ -49,7 +49,7 @@ public class TutorialEndingManager : MonoBehaviour
     }
 
     /// <summary>
-    /// ƒ^ƒCƒ€ƒ‰ƒCƒ“‘¤‚©‚çƒV[ƒ“‚ğ•ÏX‚³‚¹‚éƒƒ\ƒbƒh
+    /// ã‚¿ã‚¤ãƒ ãƒ©ã‚¤ãƒ³å´ã‹ã‚‰ã‚·ãƒ¼ãƒ³ã‚’å¤‰æ›´ã•ã›ã‚‹ãƒ¡ã‚½ãƒƒãƒ‰
     /// </summary>
     public void ChangeScene()
     {

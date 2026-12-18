@@ -4,39 +4,39 @@ using UnityEngine;
 
 public class BombKnockBack : EnemyKnockBack
 {
-    [SerializeField,Header("”š”­‚ğÀs‚·‚éƒXƒNƒŠƒvƒg")]
+    [SerializeField,Header("çˆ†ç™ºã‚’å®Ÿè¡Œã™ã‚‹ã‚¹ã‚¯ãƒªãƒ—ãƒˆ")]
     private BombProtocol _bombProtocol = default;
 
 
     /// <summary>
-    /// ‚«”ò‚Ôƒƒ\ƒbƒh
+    /// å¹ãé£›ã¶ãƒ¡ã‚½ãƒƒãƒ‰
     /// </summary>
     public override void KnockBackMethod()
     {
-        //—‰º’†‚Å‚È‚¯‚ê‚ÎÀs
+        //è½ä¸‹ä¸­ã§ãªã‘ã‚Œã°å®Ÿè¡Œ
         if (_enemyMove.EnemyState != EnemyState.fall)
         {
-            //‚«”ò‚Ñ—Í‚ª0‚æ‚èã‚Å‚ ‚ê‚ÎƒmƒbƒNƒoƒbƒN‚³‚¹‘±‚¯‚é
+            //å¹ãé£›ã³åŠ›ãŒ0ã‚ˆã‚Šä¸Šã§ã‚ã‚Œã°ãƒãƒƒã‚¯ãƒãƒƒã‚¯ã•ã›ç¶šã‘ã‚‹
             if (_force > 0)
             {
-                //ƒXƒe[ƒg‚ğƒmƒbƒNƒoƒbƒN’†‚É‚µ‚Ä•Ê‚Ì“G‚ÉG‚ê‚½‚Æ‚«‚É”š”­‚·‚éƒtƒ‰ƒO‚ğtrue‚É‚·‚é
+                //ã‚¹ãƒ†ãƒ¼ãƒˆã‚’ãƒãƒƒã‚¯ãƒãƒƒã‚¯ä¸­ã«ã—ã¦åˆ¥ã®æ•µã«è§¦ã‚ŒãŸã¨ãã«çˆ†ç™ºã™ã‚‹ãƒ•ãƒ©ã‚°ã‚’trueã«ã™ã‚‹
                 _enemyMove.EnemyState = EnemyState.knockback;
                 _bombProtocol.IsBlowing = true;
                 _force -= _decelerationValue;
             }
             else
             {
-                //‚«”ò‚Ñ‚Ìƒtƒ‰ƒO‚ğfalse‚É‚µ‚Ä‚«”ò‚Î‚È‚­‚·‚é
+                //å¹ãé£›ã³ã®ãƒ•ãƒ©ã‚°ã‚’falseã«ã—ã¦å¹ãé£›ã°ãªãã™ã‚‹
                 _canKnockBack = false;
-                //•Ê‚Ì“G‚ÉG‚ê‚½‚É”š”­‚µ‚È‚­‚·‚é
+                //åˆ¥ã®æ•µã«è§¦ã‚ŒãŸæ™‚ã«çˆ†ç™ºã—ãªãã™ã‚‹
                 _bombProtocol.IsBlowing = false;
-                //ƒXƒe[ƒg‚ğˆÚ“®‚É‚·‚é
+                //ã‚¹ãƒ†ãƒ¼ãƒˆã‚’ç§»å‹•ã«ã™ã‚‹
                 _enemyMove.EnemyState = EnemyState.move;
             }
         }
         else
         {
-            //—‰º’†‚Í‚«”ò‚Ñ—Í‚ğ0‚É‚·‚é
+            //è½ä¸‹ä¸­ã¯å¹ãé£›ã³åŠ›ã‚’0ã«ã™ã‚‹
             _force =0f;
             _bombProtocol.IsBlowing = false;
         }

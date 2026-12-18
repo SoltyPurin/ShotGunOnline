@@ -2,15 +2,15 @@ using UnityEngine;
 using System.Collections;
 
 /// <summary>
-/// ”­Œõ‚·‚éƒƒ\ƒbƒh
+/// ç™ºå…‰ã™ã‚‹ãƒ¡ã‚½ãƒƒãƒ‰
 /// </summary>
 public class HitFlash : MonoBehaviour
 {
-    [SerializeField,Header("ƒ{ƒX‚ÌƒXƒvƒ‰ƒCƒg")] 
-    private SpriteRenderer sr;           // –¢İ’è‚È‚ç©“®æ“¾
+    [SerializeField,Header("ãƒœã‚¹ã®ã‚¹ãƒ—ãƒ©ã‚¤ãƒˆ")] 
+    private SpriteRenderer sr;           // æœªè¨­å®šãªã‚‰è‡ªå‹•å–å¾—
     [SerializeField, Range(0f, 1f)] 
     private float flashAmountOnHit = 1f;
-    [SerializeField,Header("”­ŒõŠÔ")] 
+    [SerializeField,Header("ç™ºå…‰æ™‚é–“")] 
     private float flashDuration = 0.07f;
 
     private static readonly int FlashProp = Shader.PropertyToID("_FlashAmount");
@@ -33,14 +33,14 @@ public class HitFlash : MonoBehaviour
 
     private IEnumerator FlashRoutine()
     {
-        // ƒsƒJƒbI
+        // ãƒ”ã‚«ãƒƒï¼
         sr.GetPropertyBlock(mpb);
         mpb.SetFloat(FlashProp, flashAmountOnHit);
         sr.SetPropertyBlock(mpb);
 
         yield return new WaitForSeconds(flashDuration);
 
-        // ‘¬U‚Å–ß‚·
+        // é€Ÿæ”»ã§æˆ»ã™
         sr.GetPropertyBlock(mpb);
         mpb.SetFloat(FlashProp, 0f);
         sr.SetPropertyBlock(mpb);

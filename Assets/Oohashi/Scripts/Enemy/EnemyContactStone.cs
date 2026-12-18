@@ -3,11 +3,11 @@ using UnityEngine;
 
 public class EnemyContactStone : NetworkBehaviour
 {
-    [SerializeField,Header("ƒmƒbƒNƒoƒbƒN‚ÌƒXƒNƒŠƒvƒg")]
+    [SerializeField,Header("ãƒãƒƒã‚¯ãƒãƒƒã‚¯ã®ã‚¹ã‚¯ãƒªãƒ—ãƒˆ")]
     protected EnemyKnockBack _enemyKnockBack = default;
-    [SerializeField,Header("ƒ_ƒ[ƒWŒvZ‚ÌƒXƒNƒŠƒvƒg")]
+    [SerializeField,Header("ãƒ€ãƒ¡ãƒ¼ã‚¸è¨ˆç®—ã®ã‚¹ã‚¯ãƒªãƒ—ãƒˆ")]
     protected EnemyTakeDamage _takeDamage = default;
-    //ƒRƒ“ƒ{ƒJƒEƒ“ƒ^[
+    //ã‚³ãƒ³ãƒœã‚«ã‚¦ãƒ³ã‚¿ãƒ¼
     protected ComboCounter _counter;
 
     protected EnemyMove _enemyMove = default;
@@ -16,7 +16,7 @@ public class EnemyContactStone : NetworkBehaviour
     private readonly string STONETAGNAME = "Stone";
     private void Start()
     {
-        //ƒCƒ“ƒXƒyƒNƒ^[‚©‚ç“o˜^‚Í‚Å‚«‚È‚¢‚Ì‚ÅÅ‰‚ÉƒRƒ“ƒ{ƒJƒEƒ“ƒ^[‚ğ’Tõ‚·‚é
+        //ã‚¤ãƒ³ã‚¹ãƒšã‚¯ã‚¿ãƒ¼ã‹ã‚‰ç™»éŒ²ã¯ã§ããªã„ã®ã§æœ€åˆã«ã‚³ãƒ³ãƒœã‚«ã‚¦ãƒ³ã‚¿ãƒ¼ã‚’æ¢ç´¢ã™ã‚‹
         GameObject countObj = GameObject.FindWithTag(COMBOCOUNTERTAGNAME);
         if(countObj != null)
         {
@@ -28,15 +28,15 @@ public class EnemyContactStone : NetworkBehaviour
     {
         if (collision.gameObject.CompareTag(STONETAGNAME))
         {
-            //Šâ‚É“–‚½‚Á‚½‚Ìƒƒ\ƒbƒhŒÄ‚Ño‚µ
+            //å²©ã«å½“ãŸã£ãŸæ™‚ã®ãƒ¡ã‚½ãƒƒãƒ‰å‘¼ã³å‡ºã—
             ContactStoneMethod(collision.gameObject);
         }
     }
 
     /// <summary>
-    /// Šâ‚ÉÚG‚µ‚½‚Æ‚«‚Ìƒƒ\ƒbƒh
+    /// å²©ã«æ¥è§¦ã—ãŸã¨ãã®ãƒ¡ã‚½ãƒƒãƒ‰
     /// </summary>
-    /// <param name="collision">Šâ‚ÌƒQ[ƒ€ƒIƒuƒWƒFƒNƒg</param>
+    /// <param name="collision">å²©ã®ã‚²ãƒ¼ãƒ ã‚ªãƒ–ã‚¸ã‚§ã‚¯ãƒˆ</param>
     public virtual void ContactStoneMethod(GameObject collision)
     {
         SetKnockBackStone stoneKnockBack = collision.GetComponent<SetKnockBackStone>();
@@ -44,7 +44,7 @@ public class EnemyContactStone : NetworkBehaviour
         {
             return;
         }
-        //Šâ‚ª‚«”ò‚Ñó‘Ô‚Å‚ ‚ê‚ÎÀs
+        //å²©ãŒå¹ãé£›ã³çŠ¶æ…‹ã§ã‚ã‚Œã°å®Ÿè¡Œ
         if (stoneKnockBack.State == StoneState.KnockBack)
         {
             if(_enemyMove == null)
@@ -52,11 +52,11 @@ public class EnemyContactStone : NetworkBehaviour
                 return;
             }
             _enemyMove.RoadKill();
-            //‚«”ò‚Ô•ûŒü‚ğƒZƒbƒg
+            //å¹ãé£›ã¶æ–¹å‘ã‚’ã‚»ãƒƒãƒˆ
             _enemyKnockBack.SetDirectionAndForce(collision.transform.position, 2, false,false);
-            //Šâ‚Ìƒ_ƒ[ƒW”»’è‚ğŒÄ‚Ño‚·
+            //å²©ã®ãƒ€ãƒ¡ãƒ¼ã‚¸åˆ¤å®šã‚’å‘¼ã³å‡ºã™
             _takeDamage.ContactStoneMethod();
-            //ƒRƒ“ƒ{ƒJƒEƒ“ƒ^[‚Ì‰ñ”‚ğƒvƒ‰ƒX‚·‚éƒƒ\ƒbƒhŒÄ‚Ño‚µ
+            //ã‚³ãƒ³ãƒœã‚«ã‚¦ãƒ³ã‚¿ãƒ¼ã®å›æ•°ã‚’ãƒ—ãƒ©ã‚¹ã™ã‚‹ãƒ¡ã‚½ãƒƒãƒ‰å‘¼ã³å‡ºã—
             //_counter.ComboPlus();
         }
 

@@ -3,7 +3,7 @@ using UnityEngine.SceneManagement;
 
 public class HPSprite : MonoBehaviour
 {
-    [SerializeField, Header("HPのスプライトを登録する配列")]
+    [SerializeField, Header("HP縺ｮ繧ｹ繝励Λ繧､繝医ｒ逋ｻ骭ｲ縺吶ｋ驟榊��")]
     private GameObject[] _hpSprites = new GameObject[5];
 
     private int _initHPValue = 0;

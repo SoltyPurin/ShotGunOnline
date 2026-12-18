@@ -4,24 +4,24 @@ using UnityEngine;
 
 public class DeathSoulMoveing : MonoBehaviour
 {
-    [SerializeField, Header("”ò‚Ñã‚ª‚é‹——£")]
+    [SerializeField, Header("é£›ã³ä¸ŠãŒã‚‹è·é›¢")]
     private float _upDistance = 1.0f;
 
-    [SerializeField, Header("”ò‚Ñã‚ª‚é‘¬“x")]
+    [SerializeField, Header("é£›ã³ä¸ŠãŒã‚‹é€Ÿåº¦")]
     private float _upSpeed = 0.3f;
 
-    [SerializeField, Header("oŒ»‚µ‚Ä‚Ç‚ê‚­‚ç‚¢‚Ì‹——£‚Å‘Ø‹ó‚ÉˆÚs‚·‚é‚©")]
+    [SerializeField, Header("å‡ºç¾ã—ã¦ã©ã‚Œãã‚‰ã„ã®è·é›¢ã§æ»ç©ºã«ç§»è¡Œã™ã‚‹ã‹")]
     private float _limitDistance = 1.5f;
 
-    [SerializeField, Header("‘Ø‹óŠÔ")]
+    [SerializeField, Header("æ»ç©ºæ™‚é–“")]
     private float _stayTime = 0.5f;
 
-    [SerializeField, Header("ƒ\ƒEƒ‹‚ÌƒIƒuƒWƒFƒNƒg")]
+    [SerializeField, Header("ã‚½ã‚¦ãƒ«ã®ã‚ªãƒ–ã‚¸ã‚§ã‚¯ãƒˆ")]
     private GameObject _soulObject = default;
 
     private float _saveYPos = 0;
 
-    //“G‚ª€‚ñ‚¾‚©‚Ì”»’èAtrue‚Å€–S‹y‚Ñ°‚ª”ò‚Ño‚·
+    //æ•µãŒæ­»ã‚“ã ã‹ã®åˆ¤å®šã€trueã§æ­»äº¡åŠã³é­‚ãŒé£›ã³å‡ºã™
     private bool _isDeathEnemy = false;
 
 

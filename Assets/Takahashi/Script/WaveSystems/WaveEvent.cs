@@ -1,19 +1,19 @@
 using UnityEngine;
 
 /// <summary>
-/// ©“®ŠJn‚µ‚È‚¢ƒEƒF[ƒu‚ÌƒXƒ^[ƒg—pƒXƒNƒŠƒvƒg / 
-/// ƒEƒF[ƒuƒvƒŒƒnƒu“à‚ÉƒRƒŠƒWƒ‡ƒ“‚ÌTrigger‚ğON‚É‚µ‚½ƒIƒuƒWƒFƒNƒg‚ğ”z’u‚µA‚»‚ê‚ÉƒAƒ^ƒbƒ`‚·‚éB
+/// è‡ªå‹•é–‹å§‹ã—ãªã„ã‚¦ã‚§ãƒ¼ãƒ–ã®ã‚¹ã‚¿ãƒ¼ãƒˆç”¨ã‚¹ã‚¯ãƒªãƒ—ãƒˆ / 
+/// ã‚¦ã‚§ãƒ¼ãƒ–ãƒ—ãƒ¬ãƒãƒ–å†…ã«ã‚³ãƒªã‚¸ãƒ§ãƒ³ã®Triggerã‚’ONã«ã—ãŸã‚ªãƒ–ã‚¸ã‚§ã‚¯ãƒˆã‚’é…ç½®ã—ã€ãã‚Œã«ã‚¢ã‚¿ãƒƒãƒã™ã‚‹ã€‚
 /// </summary>
 public class WaveEvent : MonoBehaviour
 {
-    [SerializeField, Header("ƒXƒNƒŠƒvƒgæ“¾Œn")]
+    [SerializeField, Header("ã‚¹ã‚¯ãƒªãƒ—ãƒˆå–å¾—ç³»")]
     private Wave _wave = default;
     [SerializeField]
     private WaveManager _waveManager = default;
 
     private void Start()
     {
-        //ƒEƒF[ƒuƒ}ƒl[ƒWƒƒ[‚ğæ“¾
+        //ã‚¦ã‚§ãƒ¼ãƒ–ãƒãƒãƒ¼ã‚¸ãƒ£ãƒ¼ã‚’å–å¾—
         _waveManager = GameObject.FindWithTag("WaveManager").GetComponent<WaveManager>();
     }
 
@@ -24,7 +24,7 @@ public class WaveEvent : MonoBehaviour
             return;
         }
 
-        //”ÍˆÍ“à‚ÉƒvƒŒƒCƒ„[‚ª“ü‚Á‚Ä‚«‚½ê‡AƒEƒF[ƒu‚ğŠJn‚·‚éB
+        //ç¯„å›²å†…ã«ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼ãŒå…¥ã£ã¦ããŸå ´åˆã€ã‚¦ã‚§ãƒ¼ãƒ–ã‚’é–‹å§‹ã™ã‚‹ã€‚
         if (collision.CompareTag("Player"))
         {
             Event();
@@ -32,7 +32,7 @@ public class WaveEvent : MonoBehaviour
     }
 
     /// <summary>
-    /// ƒEƒF[ƒuŠJn—pƒƒ\ƒbƒh / override‰Â”\
+    /// ã‚¦ã‚§ãƒ¼ãƒ–é–‹å§‹ç”¨ãƒ¡ã‚½ãƒƒãƒ‰ / overrideå¯èƒ½
     /// </summary>
     public virtual void Event()
     {

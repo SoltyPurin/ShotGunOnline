@@ -6,13 +6,13 @@ using UnityEngine.UI;
 
 public class CoinUI : MonoBehaviour
 {
-    [SerializeField, Header("ƒXƒNƒŠƒvƒgæ“¾")]
+    [SerializeField, Header("ã‚¹ã‚¯ãƒªãƒ—ãƒˆå–å¾—")]
     private SoulKeep _coinScript = default;
 
-    [SerializeField, Header("ƒEƒ‹ƒg”­“®‰Â”\UI")]
+    [SerializeField, Header("ã‚¦ãƒ«ãƒˆç™ºå‹•å¯èƒ½UI")]
     private GameObject _canUltImage = default;
 
-    private const int NEEDUSEULTIMATECOIN = 10; //•KE‹Z‚ğg‚¤‚Ì‚É•K—v‚ÈƒRƒCƒ“‚Ì–‡”
+    private const int NEEDUSEULTIMATECOIN = 10; //å¿…æ®ºæŠ€ã‚’ä½¿ã†ã®ã«å¿…è¦ãªã‚³ã‚¤ãƒ³ã®æšæ•°
 
     private void FixedUpdate()
     {

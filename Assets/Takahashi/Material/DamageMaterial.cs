@@ -2,10 +2,10 @@ using UnityEngine;
 
 public class DamageMaterial : MonoBehaviour
 {
-    [SerializeField, Header("レンダラー")]
+    [SerializeField, Header("繝ｬ繝ｳ繝繝ｩ繝ｼ")]
     private SpriteRenderer _sprite = default;
 
-    [SerializeField, Header("ダメージアニメ")]
+    [SerializeField, Header("繝繝｡繝ｼ繧ｸ繧｢繝九Γ")]
     private Animator _damageAnim = default;
 
     private void Start()

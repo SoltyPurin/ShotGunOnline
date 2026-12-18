@@ -4,7 +4,7 @@ using UnityEngine.SceneManagement;
 
 public class GetScoreManager : MonoBehaviour
 {
-    [SerializeField, Header("æ“¾Œn")]
+    [SerializeField, Header("å–å¾—ç³»")]
     private ScoreManager _scoreManager = default;
 
     public static GetScoreManager _this = default;
@@ -22,7 +22,7 @@ public class GetScoreManager : MonoBehaviour
         get { return _secondScore; }
     }
 
-    #region ƒVƒ“ƒOƒ‹ƒgƒ“‰»
+    #region ã‚·ãƒ³ã‚°ãƒ«ãƒˆãƒ³åŒ–
     private void Awake()
     {
         if (_this != null && _this != this)
@@ -40,7 +40,7 @@ public class GetScoreManager : MonoBehaviour
 
     void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
-        if (this == null || gameObject == null) return; // •ÛŒ¯
+        if (this == null || gameObject == null) return; // ä¿é™º
         bool isDestroySceneName = scene.name == "TutorialScene" || scene.name == "Title" || scene.name == "Cushion";
         if (isDestroySceneName && gameObject != null)
         {
@@ -51,14 +51,14 @@ public class GetScoreManager : MonoBehaviour
     }
     #endregion
     /// <summary>
-    /// “n‚³‚ê‚½ƒXƒRƒA‚ğ•Û‘¶‚·‚é(Œ»İ‚ÍintŒ^‚ÌŠÔ)
+    /// æ¸¡ã•ã‚ŒãŸã‚¹ã‚³ã‚¢ã‚’ä¿å­˜ã™ã‚‹(ç¾åœ¨ã¯intå‹ã®æ™‚é–“)
     /// </summary>
     /// <param name="minute"></param>
     public void GetScore(int minute , float seconds)
     {
         _minuteScore = minute; 
         _secondScore = seconds;
-        Debug.Log("•Û‘¶‚µ‚Ä‚ ‚éŠÔ‚Í " +  _minuteScore +"•ªF " + _secondScore);
+        Debug.Log("ä¿å­˜ã—ã¦ã‚ã‚‹æ™‚é–“ã¯ " +  _minuteScore +"åˆ†ï¼š " + _secondScore);
     }
 
 

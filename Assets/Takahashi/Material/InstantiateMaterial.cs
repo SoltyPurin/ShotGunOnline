@@ -2,11 +2,11 @@ using UnityEngine;
 using UnityEngine.UI;
 
 /// <summary>
-/// ƒCƒ[ƒW‚Ìƒ}ƒeƒŠƒAƒ‹‚ğ•¡»‚·‚éƒXƒNƒŠƒvƒg
+/// ã‚¤ãƒ¡ãƒ¼ã‚¸ã®ãƒãƒ†ãƒªã‚¢ãƒ«ã‚’è¤‡è£½ã™ã‚‹ã‚¹ã‚¯ãƒªãƒ—ãƒˆ
 /// </summary>
 public class InstantiateMaterial : MonoBehaviour
 {
-    [SerializeField, Header("ƒ}ƒeƒŠƒAƒ‹‚ª•t‚¢‚Ä‚¢‚éƒRƒ“ƒ|[ƒlƒ“ƒg")]
+    [SerializeField, Header("ãƒãƒ†ãƒªã‚¢ãƒ«ãŒä»˜ã„ã¦ã„ã‚‹ã‚³ãƒ³ãƒãƒ¼ãƒãƒ³ãƒˆ")]
     private Image _image = default;
 
     private void Awake()

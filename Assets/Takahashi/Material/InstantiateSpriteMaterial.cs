@@ -1,17 +1,17 @@
 using UnityEngine;
 
 /// <summary>
-/// ƒXƒvƒ‰ƒCƒg‚Ìƒ}ƒeƒŠƒAƒ‹‚ğ•¡»‚·‚é‚½‚ß‚¾‚¯‚ÌƒXƒNƒŠƒvƒg
-/// yì¬ÒFûü‹´‰pmz
+/// ã‚¹ãƒ—ãƒ©ã‚¤ãƒˆã®ãƒãƒ†ãƒªã‚¢ãƒ«ã‚’è¤‡è£½ã™ã‚‹ãŸã‚ã ã‘ã®ã‚¹ã‚¯ãƒªãƒ—ãƒˆ
+/// ã€ä½œæˆè€…ï¼šé«™æ©‹è‹±å£«ã€‘
 /// </summary>
 public class InstantiateSpriteMaterial : MonoBehaviour
 {
-    [SerializeField, Header("ƒXƒvƒ‰ƒCƒgƒŒƒ“ƒ_ƒ‰[")]
+    [SerializeField, Header("ã‚¹ãƒ—ãƒ©ã‚¤ãƒˆãƒ¬ãƒ³ãƒ€ãƒ©ãƒ¼")]
     private SpriteRenderer _spriteRenderer = default;
 
     void Start()
     {
-        //ƒXƒvƒ‰ƒCƒgƒŒƒ“ƒ_ƒ‰[‚ÉŠ„‚è“–‚Ä‚ç‚ê‚½ƒ}ƒeƒŠƒAƒ‹‚ğ•¡»A‚»‚µ‚ÄŠ„‚è“–‚Ä
+        //ã‚¹ãƒ—ãƒ©ã‚¤ãƒˆãƒ¬ãƒ³ãƒ€ãƒ©ãƒ¼ã«å‰²ã‚Šå½“ã¦ã‚‰ã‚ŒãŸãƒãƒ†ãƒªã‚¢ãƒ«ã‚’è¤‡è£½ã€ãã—ã¦å‰²ã‚Šå½“ã¦
         _spriteRenderer.material = Instantiate(_spriteRenderer.material);
     }
 }

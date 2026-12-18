@@ -6,7 +6,7 @@ using UnityEngine.UI;
 public class JsonReadText : MonoBehaviour
 {
     private Text _jsonText = default;
-    [SerializeField, Header("Json‚ÌƒeƒLƒXƒg‚ğÁ‚·‚Ü‚Å‚ÌŠÔ")]
+    [SerializeField, Header("Jsonã®ãƒ†ã‚­ã‚¹ãƒˆã‚’æ¶ˆã™ã¾ã§ã®æ™‚é–“")]
     private float _deleteTextTime = 3;
 
     public void ShowReadJson()
@@ -14,7 +14,7 @@ public class JsonReadText : MonoBehaviour
         _jsonText = GetComponent<Text>();
         if(_jsonText != null)
         {
-            _jsonText.text = "Json“Ç‚İ‚İŠ®—¹I";
+            _jsonText.text = "Jsonèª­ã¿è¾¼ã¿å®Œäº†ï¼";
             StartCoroutine(DisableJasonReadText());
         }
     }

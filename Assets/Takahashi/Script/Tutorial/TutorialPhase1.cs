@@ -1,20 +1,20 @@
 using UnityEngine;
 
 /// <summary>
-/// ��Ԗڂ̃`���[�g���A�����Ǘ�����X�N���v�g
+/// 一番目のチュートリアルを管理するスクリプト
 /// </summary>
 public class TutorialPhase1 : MonoBehaviour
 {
-    [SerializeField, Header("�f�R�C")]
+    [SerializeField, Header("デコイ")]
     private GameObject _phase1Decoy = default;
 
-    [SerializeField, Header("�L�����o�X�̃A�j���[�^�[")]
+    [SerializeField, Header("キャンバスのアニメーター")]
     private Animator _phase1canvasAnim = default;
 
     /// <summary>
-    /// �t�F�[�Y���I���������邩�ǂ������Ǘ����郁�\�b�h
+    /// フェーズを終了させられるかどうかを管理するメソッド
     /// </summary>
-    /// <returns>�t�F�[�Y�I���\�Ȃ�true</returns>
+    /// <returns>フェーズ終了可能ならtrue</returns>
     public bool EndPhase()
     {
         if(_phase1Decoy != null)

@@ -13,21 +13,21 @@ public class RealTimeScoreCircle : MonoBehaviour
         A,
         B,
     }
-    [SerializeField, Header("‰ñ“]‘Ì‚ÌƒCƒ[ƒW")]
+    [SerializeField, Header("å›è»¢ä½“ã®ã‚¤ãƒ¡ãƒ¼ã‚¸")]
     private Image _progressRing = default;
-    [SerializeField, Header("I—¹ŠÔ‚ÌƒfƒBƒŒƒC")]
+    [SerializeField, Header("çµ‚äº†æ™‚é–“ã®ãƒ‡ã‚£ãƒ¬ã‚¤")]
     public float _finishDelay = 1.0f;
-    [SerializeField, Header("ƒ‰ƒ“ƒN•\¦‚ÌƒeƒLƒXƒg")]
+    [SerializeField, Header("ãƒ©ãƒ³ã‚¯è¡¨ç¤ºã®ãƒ†ã‚­ã‚¹ãƒˆ")]
     private Text _rankText = default;
-    [SerializeField, Header("ŠÔ¶¬‚ÌƒXƒNƒŠƒvƒg")]
+    [SerializeField, Header("æ™‚é–“ç”Ÿæˆã®ã‚¹ã‚¯ãƒªãƒ—ãƒˆ")]
     private EnemyCountAndCreateTime _createTime = default;
 
     private float _decSpeed = 1;
 
     private RankState _rankState = default;
 
-    /// ƒQ[ƒW‚Ìã‚ª‚è•A1‚ªÅ‘å‚Å0‚ªÅ’á
-    [SerializeField, Header("ã‚ª‚è•")]
+    /// ã‚²ãƒ¼ã‚¸ã®ä¸ŠãŒã‚Šå¹…ã€1ãŒæœ€å¤§ã§0ãŒæœ€ä½
+    [SerializeField, Header("ä¸ŠãŒã‚Šå¹…")]
     private float _rankGage = 1;
 
     private bool progress;
@@ -64,7 +64,7 @@ public class RealTimeScoreCircle : MonoBehaviour
     {
         _isSurvivalMode = true;
         _enemySpawnInterval = spawnInterval;
-        _rankText.text = "‡";
+        _rankText.text = "âˆ";
         _progressRing.fillAmount = 1f;
         CancelTimer();
     }

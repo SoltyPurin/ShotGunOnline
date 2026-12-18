@@ -6,10 +6,10 @@ using UnityEngine.UI;
 
 public class TitleFadeOut : MonoBehaviour
 {
-    [SerializeField, Header("ƒtƒF[ƒhƒAƒEƒg—p‚ÌƒCƒ[ƒW")]
+    [SerializeField, Header("ãƒ•ã‚§ãƒ¼ãƒ‰ã‚¢ã‚¦ãƒˆç”¨ã®ã‚¤ãƒ¡ãƒ¼ã‚¸")]
     private Image _fadeOutImage = default;
 
-    [SerializeField, Header("ƒtƒF[ƒhŠ®—¹‚É‚©‚©‚éŠÔ")]
+    [SerializeField, Header("ãƒ•ã‚§ãƒ¼ãƒ‰å®Œäº†ã«ã‹ã‹ã‚‹æ™‚é–“")]
     private float _fadeDuration = 1;
 
     private Coroutine _fadeCoroutine = default;
@@ -23,7 +23,7 @@ public class TitleFadeOut : MonoBehaviour
     {
         set {  _canFadeStart = value; }
     }
-    [SerializeField,Header("ˆÚs‚·‚éƒV[ƒ“‚Ì–¼‘O")]
+    [SerializeField,Header("ç§»è¡Œã™ã‚‹ã‚·ãƒ¼ãƒ³ã®åå‰")]
     private string _moveScene = "MovieScene";
 
     private void Update()
@@ -50,20 +50,20 @@ public class TitleFadeOut : MonoBehaviour
 
     private IEnumerator FadeOut()
     {
-        float elapsedTime = 0.0f;                 // Œo‰ßŠÔ‚ğ‰Šú‰»
-        Color startColor = _fadeOutImage.color;       // ƒtƒF[ƒhƒpƒlƒ‹‚ÌŠJnF‚ğæ“¾
-        Color endColor = new Color(startColor.r, startColor.g, startColor.b, 1.0f); // ƒtƒF[ƒhƒpƒlƒ‹‚ÌÅIF‚ğİ’è
+        float elapsedTime = 0.0f;                 // çµŒéæ™‚é–“ã‚’åˆæœŸåŒ–
+        Color startColor = _fadeOutImage.color;       // ãƒ•ã‚§ãƒ¼ãƒ‰ãƒ‘ãƒãƒ«ã®é–‹å§‹è‰²ã‚’å–å¾—
+        Color endColor = new Color(startColor.r, startColor.g, startColor.b, 1.0f); // ãƒ•ã‚§ãƒ¼ãƒ‰ãƒ‘ãƒãƒ«ã®æœ€çµ‚è‰²ã‚’è¨­å®š
 
-        // ƒtƒF[ƒhƒAƒEƒgƒAƒjƒ[ƒVƒ‡ƒ“‚ğÀs
+        // ãƒ•ã‚§ãƒ¼ãƒ‰ã‚¢ã‚¦ãƒˆã‚¢ãƒ‹ãƒ¡ãƒ¼ã‚·ãƒ§ãƒ³ã‚’å®Ÿè¡Œ
         while (elapsedTime < _fadeDuration)
         {
-            elapsedTime += Time.deltaTime;                        // Œo‰ßŠÔ‚ğ‘‚â‚·
-            float t = Mathf.Clamp01(elapsedTime / _fadeDuration);  // ƒtƒF[ƒh‚Ìis“x‚ğŒvZ
-            _fadeOutImage.color = Color.Lerp(startColor, endColor, t); // ƒpƒlƒ‹‚ÌF‚ğ•ÏX‚µ‚ÄƒtƒF[ƒhƒAƒEƒg
-            yield return null;                                     // 1ƒtƒŒ[ƒ€‘Ò‹@
+            elapsedTime += Time.deltaTime;                        // çµŒéæ™‚é–“ã‚’å¢—ã‚„ã™
+            float t = Mathf.Clamp01(elapsedTime / _fadeDuration);  // ãƒ•ã‚§ãƒ¼ãƒ‰ã®é€²è¡Œåº¦ã‚’è¨ˆç®—
+            _fadeOutImage.color = Color.Lerp(startColor, endColor, t); // ãƒ‘ãƒãƒ«ã®è‰²ã‚’å¤‰æ›´ã—ã¦ãƒ•ã‚§ãƒ¼ãƒ‰ã‚¢ã‚¦ãƒˆ
+            yield return null;                                     // 1ãƒ•ãƒ¬ãƒ¼ãƒ å¾…æ©Ÿ
         }
 
-        _fadeOutImage.color = endColor;  // ƒtƒF[ƒh‚ªŠ®—¹‚µ‚½‚çÅIF‚Éİ’è
+        _fadeOutImage.color = endColor;  // ãƒ•ã‚§ãƒ¼ãƒ‰ãŒå®Œäº†ã—ãŸã‚‰æœ€çµ‚è‰²ã«è¨­å®š
 
         _fadeOutImage.color = new Color(0, 0, 0, 1);
         _fadeOutImage.raycastTarget = true;

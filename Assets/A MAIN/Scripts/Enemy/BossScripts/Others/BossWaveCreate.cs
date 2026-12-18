@@ -1,7 +1,7 @@
 using UnityEngine;
 
 /// <summary>
-/// ボスのWaveを生成するメソッド
+/// 繝懊せ縺ｮWave繧堤函謌舌☆繧九Γ繧ｽ繝�繝�
 /// </summary>
 public class BossWaveCreate : MonoBehaviour
 {

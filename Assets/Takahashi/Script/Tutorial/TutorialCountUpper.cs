@@ -1,7 +1,7 @@
 using UnityEngine;
 
 /// <summary>
-/// 敵を倒す系のチュートリアルに継承させるスクリプト
+/// 謨ｵ繧貞偵☆邉ｻ縺ｮ繝√Η繝ｼ繝医Μ繧｢繝ｫ縺ｫ邯呎価縺輔○繧九せ繧ｯ繝ｪ繝励ヨ
 /// </summary>
 public class TutorialCountUpper : MonoBehaviour
 {

@@ -2,10 +2,10 @@ using UnityEngine;
 
 public class ArmorRotation : MonoBehaviour
 {
-    //ƒvƒŒƒCƒ„[‚ÌƒIƒuƒWƒFƒNƒg‚ğû—e‚·‚é•Ï”
+    //ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼ã®ã‚ªãƒ–ã‚¸ã‚§ã‚¯ãƒˆã‚’åå®¹ã™ã‚‹å¤‰æ•°
     private GameObject _playerObject = default;
 
-    [SerializeField,Header("ƒAƒjƒ[ƒ^[")] 
+    [SerializeField,Header("ã‚¢ãƒ‹ãƒ¡ãƒ¼ã‚¿ãƒ¼")] 
     private Animator _animator = default;
 
     private Quaternion _rotateDirection = default;
@@ -18,19 +18,19 @@ public class ArmorRotation : MonoBehaviour
     {
         _playerObject = GameObject.FindWithTag("Player");
         _animator.enabled = false;
-        //‰º3s‚ÅÅ‰‚ÉƒvƒŒƒCƒ„[‚Ì•û‚ğŒü‚©‚¹‚é
+        //ä¸‹3è¡Œã§æœ€åˆã«ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼ã®æ–¹ã‚’å‘ã‹ã›ã‚‹
         Vector2 direction = (_playerObject.transform.position - transform.position).normalized;
         float angle = Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg;
         transform.rotation = Quaternion.Euler(0, 0, angle - 90);
     }
 
     /// <summary>
-    /// ƒvƒŒƒCƒ„[‚Ì•û‚É‰ñ“]‚³‚¹‚éƒƒ\ƒbƒh
+    /// ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼ã®æ–¹ã«å›è»¢ã•ã›ã‚‹ãƒ¡ã‚½ãƒƒãƒ‰
     /// </summary>
-    /// <param name="direction">ƒvƒŒƒCƒ„[‚Ì‚¢‚é•ûŒü</param>
+    /// <param name="direction">ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼ã®ã„ã‚‹æ–¹å‘</param>
     public void ChangeRotate(Vector2 direction)
     {
-        //ƒ‰ƒWƒAƒ“Šp‚ğ‹‚ß‚ÄA‚»‚ê‚ğ“x‚É•ÏŠ·
+        //ãƒ©ã‚¸ã‚¢ãƒ³è§’ã‚’æ±‚ã‚ã¦ã€ãã‚Œã‚’åº¦ã«å¤‰æ›
         float angle = Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg;
         transform.rotation = Quaternion.Euler(0, 0, angle - 90);
         _rotateDirection = Quaternion.Euler(0, 0, angle-90);   

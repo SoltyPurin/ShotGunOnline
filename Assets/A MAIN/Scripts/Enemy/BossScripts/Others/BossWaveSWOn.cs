@@ -1,11 +1,11 @@
 using UnityEngine;
 
 /// <summary>
-/// ボスのWaveが始まったらカメラに始まったことを知らせるメソッド
+/// 繝懊せ縺ｮWave縺悟ｧ九∪縺｣縺溘ｉ繧ｫ繝｡繝ｩ縺ｫ蟋九∪縺｣縺溘％縺ｨ繧堤衍繧峨○繧九Γ繧ｽ繝�繝�
 /// </summary>
 public class BossWaveSWOn : MonoBehaviour
 {
-    #region[変数名]
+    #region[螟画焚蜷江
     private GameObject _camera = default;
     private FollowingCameraToBurrel _cameraMove = default;
 

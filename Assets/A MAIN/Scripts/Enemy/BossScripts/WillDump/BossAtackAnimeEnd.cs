@@ -3,20 +3,20 @@ using UnityEngine;
 
 public class BossAtackAnimeEnd : BossColliderTriggerSW
 {
-    #region[•Ï”–¼]
-    //---GameObject,Script,Animator“™---------------------------------
-    [SerializeField, Header("ÕŒ‚”g‚ÌƒIƒuƒWƒFƒNƒg")]
+    #region[å¤‰æ•°å]
+    //---GameObject,Script,Animatorç­‰---------------------------------
+    [SerializeField, Header("è¡æ’ƒæ³¢ã®ã‚ªãƒ–ã‚¸ã‚§ã‚¯ãƒˆ")]
     protected GameObject _shockWave;
-    [SerializeField, Header("ƒWƒƒƒ“ƒvUŒ‚‚Ì“–‚½‚è”»’è")]
+    [SerializeField, Header("ã‚¸ãƒ£ãƒ³ãƒ—æ”»æ’ƒã®å½“ãŸã‚Šåˆ¤å®š")]
     private GameObject _jumpAtackArea;
-    [SerializeField, Header("ƒJƒƒ‰")]
+    [SerializeField, Header("ã‚«ãƒ¡ãƒ©")]
     private GameObject _camera;
-    [SerializeField, Header("ƒWƒƒƒ“ƒvUŒ‚‚Åo‚é‰Î‚Ì‹Ê")]
+    [SerializeField, Header("ã‚¸ãƒ£ãƒ³ãƒ—æ”»æ’ƒã§å‡ºã‚‹ç«ã®ç‰")]
     private Sprite _bulletSprite;
 
     private BossStateManagement _stateManagement = default;
 
-    //---int,float‚È‚Ç‚Ì”’l---------------------------------
+    //---int,floatãªã©ã®æ•°å€¤---------------------------------
     private float[] _shockLangeList = { 0, 45, 90, 135, 180, -45, -90, -135 };
     private Vector3 _bulletSize = new Vector3(3, 3, 1);
     protected Vector2 _jumpAtackWaveDirection = Vector2.zero;
@@ -29,7 +29,7 @@ public class BossAtackAnimeEnd : BossColliderTriggerSW
         _stateManagement = GetComponent<BossStateManagement>();
     }
 
-    //Animation‚ÌI—¹Œã‚ÉState‘JˆÚ
+    //Animationã®çµ‚äº†å¾Œã«Stateé·ç§»
     public void JumpAttackEnd()
     {
 

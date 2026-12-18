@@ -5,10 +5,10 @@ using UnityEngine.UI;
 
 public class ChargeGage : MonoBehaviour
 {
-    [Header("ƒXƒ‰ƒCƒ_[‚ğİ’è")]
+    [Header("ã‚¹ãƒ©ã‚¤ãƒ€ãƒ¼ã‚’è¨­å®š")]
     [SerializeField] private Slider _slider = default;
 
-    [Header("ƒXƒNƒŠƒvƒg‚ğİ’è")]
+    [Header("ã‚¹ã‚¯ãƒªãƒ—ãƒˆã‚’è¨­å®š")]
     [SerializeField] private InputPlayerShot _playerShot = default;
 
     private void FixedUpdate()

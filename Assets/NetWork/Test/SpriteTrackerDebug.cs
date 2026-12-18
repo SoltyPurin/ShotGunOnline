@@ -14,11 +14,11 @@ public class SpriteTrackerDebug : MonoBehaviour
     {
         if (_bossObj == null) return;
 
-        // SpriteRenderer ‚ª ON ‚©‚ç OFF ‚É•Ï‚í‚Á‚½uŠÔ‚ğŒŸ’m
+        // SpriteRenderer ãŒ ON ã‹ã‚‰ OFF ã«å¤‰ã‚ã£ãŸç¬é–“ã‚’æ¤œçŸ¥
         if (_wasEnabled &&!_bossObj.activeInHierarchy)
         {
-            Debug.LogError($"[ObjTracker] {gameObject.name} ‚Ì GameObject ‚ª OFF ‚É‚È‚è‚Ü‚µ‚½I", this);
-            Debug.Break(); // Unity ƒGƒfƒBƒ^[‚ğˆê’â~iPausej‚·‚é
+            Debug.LogError($"[ObjTracker] {gameObject.name} ã® GameObject ãŒ OFF ã«ãªã‚Šã¾ã—ãŸï¼", this);
+            Debug.Break(); // Unity ã‚¨ãƒ‡ã‚£ã‚¿ãƒ¼ã‚’ä¸€æ™‚åœæ­¢ï¼ˆPauseï¼‰ã™ã‚‹
         }
 
         _wasEnabled = _bossObj.activeInHierarchy;

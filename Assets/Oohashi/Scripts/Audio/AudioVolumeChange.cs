@@ -6,23 +6,23 @@ using UnityEngine.UI;
 
 public class AudioVolumeChange : MonoBehaviour
 {
-    [SerializeField, Header("ƒI[ƒfƒBƒIƒ~ƒLƒT[")]
+    [SerializeField, Header("ã‚ªãƒ¼ãƒ‡ã‚£ã‚ªãƒŸã‚­ã‚µãƒ¼")]
     private AudioMixer _audioMixer = default;
 
-    [SerializeField, Header("ËŒ‚‰¹‚Ìƒ~ƒLƒT[")]
+    [SerializeField, Header("å°„æ’ƒéŸ³ã®ãƒŸã‚­ã‚µãƒ¼")]
     private AudioMixer _shotMixer = default;
 
-    [SerializeField, Header("SE‚ÌƒeƒLƒXƒg")]
+    [SerializeField, Header("SEã®ãƒ†ã‚­ã‚¹ãƒˆ")]
     private Text _seText = default;
 
-    [SerializeField,Header("BGM‚ÌƒeƒLƒXƒg")]
+    [SerializeField,Header("BGMã®ãƒ†ã‚­ã‚¹ãƒˆ")]
     private Text _bgmText = default;
 
     private int _seDisplayValue = 80;
 
     private int _bgmDisplayValue = 80;
 
-    //‰¹—Ê’²®‚Å“®‚©‚·’lA10‚¸‚Â“®‚©‚·
+    //éŸ³é‡èª¿æ•´ã§å‹•ã‹ã™å€¤ã€10ãšã¤å‹•ã‹ã™
     private int _moveValue = 10;
 
     private void Start()

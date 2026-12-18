@@ -3,7 +3,7 @@ using UnityEngine;
 public class BossEndShakeScript : MonoBehaviour
 {
     private bool _beShake = false;
-    [SerializeField, Header("ƒJƒƒ‰‚ğ—h‚ç‚·’l")]
+    [SerializeField, Header("ã‚«ãƒ¡ãƒ©ã‚’æºã‚‰ã™å€¤")]
     private float _cameraChakeValue = 1.5f;
 
     private void FixedUpdate()

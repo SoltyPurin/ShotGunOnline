@@ -5,14 +5,14 @@ using UnityEngine.InputSystem;
 
 public class StopVibe : MonoBehaviour
 {
-    //パッドを保存する変数
+    //繝代ャ繝峨ｒ菫晏ｭ倥☆繧句､画焚
     private Gamepad _gamepad = default;
 
     private void Awake()
     {
         if (Gamepad.current == null)
         {
-            //パッドが接続されてなかったらリターン
+            //繝代ャ繝峨′謗･邯壹＆繧後※縺ｪ縺九▲縺溘ｉ繝ｪ繧ｿ繝ｼ繝ｳ
             return;
         }
         _gamepad = Gamepad.current;

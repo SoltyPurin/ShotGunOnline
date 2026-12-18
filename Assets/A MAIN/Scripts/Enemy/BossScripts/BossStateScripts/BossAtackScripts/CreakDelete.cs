@@ -1,7 +1,7 @@
 using UnityEngine;
 
 /// <summary>
-/// ’nŠ„‚êŒã‚ğíœ
+/// åœ°å‰²ã‚Œå¾Œã‚’å‰Šé™¤
 /// </summary>
 public class CreakDelete : MonoBehaviour
 {

@@ -7,7 +7,7 @@ public class GetAxisDown : MonoBehaviour
     private float _prevHorizontal = 0f;
     private float _prevVertical = 0f;
 
-    [SerializeField,Header("“ü—Í‚Ì‚µ‚«‚¢’l")]
+    [SerializeField,Header("å…¥åŠ›ã®ã—ãã„å€¤")]
     private float threshold = 0.9f;
 
     public bool LeftDown { get; private set; }
@@ -20,16 +20,16 @@ public class GetAxisDown : MonoBehaviour
         float h = Input.GetAxis("Horizontal");  
         float v = Input.GetAxis("Vertical"); 
 
-        // ‰E“ü—Íi‰Ÿ‚µ‚½uŠÔj
+        // å³å…¥åŠ›ï¼ˆæŠ¼ã—ãŸç¬é–“ï¼‰
         RightDown = h > threshold && _prevHorizontal <= threshold;
-        // ¶“ü—Í
+        // å·¦å…¥åŠ›
         LeftDown = h < -threshold && _prevHorizontal >= -threshold;
-        // ã“ü—Í
+        // ä¸Šå…¥åŠ›
         UpDown = v > threshold && _prevVertical <= threshold;
-        // ‰º“ü—Í
+        // ä¸‹å…¥åŠ›
         DownDown = v < -threshold && _prevVertical >= -threshold;
 
-        // ‘OƒtƒŒ[ƒ€‚Ì’lXV
+        // å‰ãƒ•ãƒ¬ãƒ¼ãƒ ã®å€¤æ›´æ–°
         _prevHorizontal = h;
         _prevVertical = v;
     }

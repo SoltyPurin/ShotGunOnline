@@ -1,4 +1,4 @@
 public class BombSoldierMove : EnemyMove
 {
-    //爆弾の移動スクリプト
+    //辷�蠑ｾ縺ｮ遘ｻ蜍輔せ繧ｯ繝ｪ繝励ヨ
 }

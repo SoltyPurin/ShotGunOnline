@@ -1,12 +1,12 @@
 using UnityEngine;
 
 /// <summary>
-/// テストエネミー用クラス
-/// Kキーで殺せます。
+/// 繝�繧ｹ繝医お繝阪Α繝ｼ逕ｨ繧ｯ繝ｩ繧ｹ
+/// K繧ｭ繝ｼ縺ｧ谿ｺ縺帙∪縺吶�
 /// </summary>
 public class TestEnemyControll : WaveObj
 {
-    [SerializeField, Header("死ぬまでのカウントダウン")]
+    [SerializeField, Header("豁ｻ縺ｬ縺ｾ縺ｧ縺ｮ繧ｫ繧ｦ繝ｳ繝医ム繧ｦ繝ｳ")]
     private int _debugCount = 0;
 
     private int _count = 0;

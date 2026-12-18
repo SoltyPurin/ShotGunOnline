@@ -4,16 +4,16 @@ using UnityEngine.UI;
 
 public class MultiPlayResultImageChanger : MonoBehaviour
 {
-    [SerializeField, Header("ˆêl‚Ì‚ÌƒXƒvƒ‰ƒCƒg")]
+    [SerializeField, Header("ä¸€äººã®æ™‚ã®ã‚¹ãƒ—ãƒ©ã‚¤ãƒˆ")]
     private Sprite _onePlayerSprite = default;
-    [SerializeField,Header("“ñl‚Ì‚ÌƒXƒvƒ‰ƒCƒg")]
+    [SerializeField,Header("äºŒäººã®æ™‚ã®ã‚¹ãƒ—ãƒ©ã‚¤ãƒˆ")]
     private Sprite _twoPlayerSprite = default;
-    [SerializeField,Header("Ol‚Ì‚ÌƒXƒvƒ‰ƒCƒg")]
+    [SerializeField,Header("ä¸‰äººã®æ™‚ã®ã‚¹ãƒ—ãƒ©ã‚¤ãƒˆ")]
     private Sprite _threePlayerSprite = default;
-    [SerializeField,Header("ll‚Ì‚ÌƒXƒvƒ‰ƒCƒg")]
+    [SerializeField,Header("å››äººã®æ™‚ã®ã‚¹ãƒ—ãƒ©ã‚¤ãƒˆ")]
     private Sprite _fourPlayerSprite = default;
 
-    [SerializeField, Header("·‚µ‘Ö‚¦‚éƒCƒ[ƒW")]
+    [SerializeField, Header("å·®ã—æ›¿ãˆã‚‹ã‚¤ãƒ¡ãƒ¼ã‚¸")]
     private Image _changeingImage = default;
     public void ChangeResutlImage(int playerCount)
     {

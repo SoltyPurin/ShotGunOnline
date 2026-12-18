@@ -4,10 +4,10 @@ using UnityEngine;
 
 public class DetectionAnything : MonoBehaviour
 {
-    [SerializeField, Header("‰½‰ñG‚ê‚½‚ç•ö‚ê‚é‚©")]
+    [SerializeField, Header("ä½•å›è§¦ã‚ŒãŸã‚‰å´©ã‚Œã‚‹ã‹")]
     private int _breakLimit = 2;
 
-    [SerializeField, Header("‰½•b‚Å•ö‚ê‚é‚©")]
+    [SerializeField, Header("ä½•ç§’ã§å´©ã‚Œã‚‹ã‹")]
     private float _breakTime = 1.0f;
 
     private BreakProtocol _breakProtocol = default;

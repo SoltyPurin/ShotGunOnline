@@ -9,22 +9,22 @@ public class DamageVignett : MonoBehaviour
 
     private Vignette _damageVignette = default;
 
-    [SerializeField, Header("ƒ_ƒ[ƒWƒGƒtƒFƒNƒg‚Ì‘å‚«‚³")]
+    [SerializeField, Header("ãƒ€ãƒ¡ãƒ¼ã‚¸ã‚¨ãƒ•ã‚§ã‚¯ãƒˆã®å¤§ãã•")]
     private float _sizeOfDamageVignette = 0.5f;
 
-    [SerializeField, Header("ƒGƒtƒFƒNƒg‚ğ¬‚³‚­‚·‚é’l")]
+    [SerializeField, Header("ã‚¨ãƒ•ã‚§ã‚¯ãƒˆã‚’å°ã•ãã™ã‚‹å€¤")]
     private float _decDamageVignettValue = 0.05f;
 
-    //’Êí‚ÌˆÃ‚¢ƒrƒlƒbƒg
+    //é€šå¸¸ã®æš—ã„ãƒ“ãƒãƒƒãƒˆ
     private Color32 _darkVignette = new Color(118, 118, 118);
 
-    //ƒ_ƒ[ƒW‚ğH‚ç‚Á‚½‚Ìƒrƒlƒbƒg
+    //ãƒ€ãƒ¡ãƒ¼ã‚¸ã‚’é£Ÿã‚‰ã£ãŸæ™‚ã®ãƒ“ãƒãƒƒãƒˆ
     private Color32 _damageVignetteColor = new Color32(255, 178, 167,255);
 
-    //Å‰‚Ìƒrƒlƒbƒg‚Ì‘å‚«‚³‚ğ•Û‘¶‚·‚é•Ï”
+    //æœ€åˆã®ãƒ“ãƒãƒƒãƒˆã®å¤§ãã•ã‚’ä¿å­˜ã™ã‚‹å¤‰æ•°
     private float _firstVignette = 0;
 
-    //ƒrƒlƒbƒg‚ğ¬‚³‚­‚µ‚Ä‚à‚æ‚¢‚©
+    //ãƒ“ãƒãƒƒãƒˆã‚’å°ã•ãã—ã¦ã‚‚ã‚ˆã„ã‹
     private bool _canSizeDownVignette = false;
 
     private void Start()
@@ -37,11 +37,11 @@ public class DamageVignett : MonoBehaviour
     }
 
     /// <summary>
-    /// ƒ_ƒ[ƒW‚ğ‹ò‚ç‚Á‚½‚Æ‚«‚Éƒrƒlƒbƒg‚ğ•\¦‚·‚é
+    /// ãƒ€ãƒ¡ãƒ¼ã‚¸ã‚’å–°ã‚‰ã£ãŸã¨ãã«ãƒ“ãƒãƒƒãƒˆã‚’è¡¨ç¤ºã™ã‚‹
     /// </summary>
     public void Damage()
     {
-        //Œ³‚Ìˆ—A‚µ‚Á‚­‚è‚±‚È‚©‚Á‚½‚ç–ß‚·
+        //å…ƒã®å‡¦ç†ã€ã—ã£ãã‚Šã“ãªã‹ã£ãŸã‚‰æˆ»ã™
         _damageVignette.color.value = Color.red;
         _damageVignette.intensity.value = _sizeOfDamageVignette;
         _canSizeDownVignette = true;
@@ -50,7 +50,7 @@ public class DamageVignett : MonoBehaviour
 
     private void FixedUpdate()
     {
-        //Œ³‚Ìˆ—A‚µ‚Á‚­‚è‚±‚È‚©‚Á‚½‚ç–ß‚·
+        //å…ƒã®å‡¦ç†ã€ã—ã£ãã‚Šã“ãªã‹ã£ãŸã‚‰æˆ»ã™
         if (_canSizeDownVignette)
         {
             //_damageVignette.intensity.value = _sizeOfDamageVignette;

@@ -4,22 +4,22 @@ using UnityEngine;
 
 public class OverHeatGun : MonoBehaviour
 {
-    [SerializeField, Header("ƒI[ƒo[ƒq[ƒg‚Ì’læ“¾")]
+    [SerializeField, Header("ã‚ªãƒ¼ãƒãƒ¼ãƒ’ãƒ¼ãƒˆã®å€¤å–å¾—")]
     private OverHeat _overHeat = default;
 
-    [SerializeField, Header("ƒVƒ‡ƒbƒgƒKƒ“‚ÌƒXƒvƒ‰ƒCƒg“o˜^")]
+    [SerializeField, Header("ã‚·ãƒ§ãƒƒãƒˆã‚¬ãƒ³ã®ã‚¹ãƒ—ãƒ©ã‚¤ãƒˆç™»éŒ²")]
     private SpriteRenderer _sprite = default;
 
-    //Ô‚ÌƒJƒ‰[ƒR[ƒh
+    //èµ¤ã®ã‚«ãƒ©ãƒ¼ã‚³ãƒ¼ãƒ‰
     private float _red = 1;
 
     private void FixedUpdate()
     {
-        //•â³’l‚ğ‚½‚½‚«o‚·
+        //è£œæ­£å€¤ã‚’ãŸãŸãå‡ºã™
         float t = _overHeat.InitHeatGageValue / _overHeat.MaxHeatValue;
-        //F‚ğ•ÏX
+        //è‰²ã‚’å¤‰æ›´
         _sprite.color = new Color(1, _red, _red);
-        //üŒ`•â³‚µ‚È‚ª‚çF‚ğ•ÏX
+        //ç·šå½¢è£œæ­£ã—ãªãŒã‚‰è‰²ã‚’å¤‰æ›´
         _red = Mathf.Lerp(1, 0, t);
 
     }

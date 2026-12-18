@@ -1,16 +1,16 @@
 using UnityEngine;
 
 /// <summary>
-/// ƒ^ƒCƒgƒ‹€–Ú‘I‘ğƒAƒjƒ[ƒVƒ‡ƒ“—pƒXƒNƒŠƒvƒg
-/// yì¬ÒFûü‹´‰pmz
+/// ã‚¿ã‚¤ãƒˆãƒ«é …ç›®é¸æŠã‚¢ãƒ‹ãƒ¡ãƒ¼ã‚·ãƒ§ãƒ³ç”¨ã‚¹ã‚¯ãƒªãƒ—ãƒˆ
+/// ã€ä½œæˆè€…ï¼šé«™æ©‹è‹±å£«ã€‘
 /// </summary>
 public class TriggerChoiceAnim : MonoBehaviour
 {
-    [SerializeField, Header("e‚ÌƒAƒjƒ[ƒ^[")]
+    [SerializeField, Header("è¦ªã®ã‚¢ãƒ‹ãƒ¡ãƒ¼ã‚¿ãƒ¼")]
     private Animator _parentAnimator = default;
 
     /// <summary>
-    /// ˆê”Ô–Ú‚ª‘I‘ğ‚³‚ê‚½‚Ìƒƒ\ƒbƒh
+    /// ä¸€ç•ªç›®ãŒé¸æŠã•ã‚ŒãŸæ™‚ã®ãƒ¡ã‚½ãƒƒãƒ‰
     /// </summary>
     public void TriggerToChoice1()
     {
@@ -18,7 +18,7 @@ public class TriggerChoiceAnim : MonoBehaviour
     }
 
     /// <summary>
-    /// “ñ”Ô–Ú‚ª‘I‘ğ‚³‚ê‚½‚Ìƒƒ\ƒbƒh
+    /// äºŒç•ªç›®ãŒé¸æŠã•ã‚ŒãŸæ™‚ã®ãƒ¡ã‚½ãƒƒãƒ‰
     /// </summary>
     public void TriggerToChoice2()
     {
@@ -26,7 +26,7 @@ public class TriggerChoiceAnim : MonoBehaviour
     }
 
     /// <summary>
-    /// O”Ô–Ú‚ª‘I‘ğ‚³‚ê‚½‚Ìƒƒ\ƒbƒh
+    /// ä¸‰ç•ªç›®ãŒé¸æŠã•ã‚ŒãŸæ™‚ã®ãƒ¡ã‚½ãƒƒãƒ‰
     /// </summary>
     public void TriggerToChoice3()
     {
@@ -34,7 +34,7 @@ public class TriggerChoiceAnim : MonoBehaviour
     }
 
     /// <summary>
-    /// EXƒIƒvƒVƒ‡ƒ“‚ª‘I‘ğ‚³‚ê‚½‚Æ‚«‚Ìƒƒ\ƒbƒh
+    /// EXã‚ªãƒ—ã‚·ãƒ§ãƒ³ãŒé¸æŠã•ã‚ŒãŸã¨ãã®ãƒ¡ã‚½ãƒƒãƒ‰
     /// </summary>
     public void TriggerToChoice4()
     {

@@ -4,20 +4,20 @@ using UnityEngine.UI;
 
 public class CreateAllEnemyKillCount : MonoBehaviour
 {
-    [SerializeField, Header("G‹›‚ÌƒJƒEƒ“ƒg")]
+    [SerializeField, Header("é›‘é­šã®ã‚«ã‚¦ãƒ³ãƒˆ")]
     private Text _normalEnemyCount = default;
-    [SerializeField, Header("’†ƒ{ƒX‚ÌƒJƒEƒ“ƒg")]
+    [SerializeField, Header("ä¸­ãƒœã‚¹ã®ã‚«ã‚¦ãƒ³ãƒˆ")]
     private Text _middleEnemyCount = default;
-    [SerializeField,Header("ƒ{ƒX‚ÌƒJƒEƒ“ƒg")]
+    [SerializeField,Header("ãƒœã‚¹ã®ã‚«ã‚¦ãƒ³ãƒˆ")]
     private Text _bossEnemyCount = default;
 
     private void Start()
     {
         GameObject scoreObject = GameObject.FindWithTag("WaveScore");
         ScoreData scoreData = scoreObject.GetComponent<ScoreData>();
-        _normalEnemyCount.text = "ƒUƒR‚ÌƒLƒ‹” : " + scoreData.GetEnemyKillCount.normalEnemyCount;
-        _middleEnemyCount.text = "’†ƒ{ƒX‚ÌƒLƒ‹” : " + scoreData.GetEnemyKillCount.middleEnemyCount;
-        _bossEnemyCount.text = "ƒ{ƒX‚ÌƒLƒ‹” : " + scoreData.GetEnemyKillCount.bossEnemyCount;
+        _normalEnemyCount.text = "ã‚¶ã‚³ã®ã‚­ãƒ«æ•° : " + scoreData.GetEnemyKillCount.normalEnemyCount;
+        _middleEnemyCount.text = "ä¸­ãƒœã‚¹ã®ã‚­ãƒ«æ•° : " + scoreData.GetEnemyKillCount.middleEnemyCount;
+        _bossEnemyCount.text = "ãƒœã‚¹ã®ã‚­ãƒ«æ•° : " + scoreData.GetEnemyKillCount.bossEnemyCount;
 
         _normalEnemyCount.enabled = false;
         _middleEnemyCount.enabled = false;

@@ -4,10 +4,10 @@ using UnityEngine;
 
 public class TitleWaitTimer : MonoBehaviour
 {
-    [SerializeField, Header("‰½•b‘Ò‹@‚µ‚½‚çƒ€[ƒr[‚ÉØ‚è‘Ö‚¦‚é‚©")]
+    [SerializeField, Header("ä½•ç§’å¾…æ©Ÿã—ãŸã‚‰ãƒ ãƒ¼ãƒ“ãƒ¼ã«åˆ‡ã‚Šæ›¿ãˆã‚‹ã‹")]
     private float _waitLimitTime = 30;
 
-    [SerializeField, Header("ƒtƒF[ƒhƒAƒEƒg‚ÌƒXƒNƒŠƒvƒg")]
+    [SerializeField, Header("ãƒ•ã‚§ãƒ¼ãƒ‰ã‚¢ã‚¦ãƒˆã®ã‚¹ã‚¯ãƒªãƒ—ãƒˆ")]
     private TitleFadeOut _fadeOut = default;
 
     private float _initWaitTime = 0;
@@ -33,10 +33,10 @@ public class TitleWaitTimer : MonoBehaviour
 
     bool IsInputDetected()
     {
-        // ƒL[“ü—Í
+        // ã‚­ãƒ¼å…¥åŠ›
         if (Input.anyKey) return true;
 
-        // ƒXƒeƒBƒbƒN“ü—Í
+        // ã‚¹ãƒ†ã‚£ãƒƒã‚¯å…¥åŠ›
         float h = Input.GetAxis("Horizontal");
         float v = Input.GetAxis("Vertical");
         if (Mathf.Abs(h) > 0.1f || Mathf.Abs(v) > 0.1f) return true;

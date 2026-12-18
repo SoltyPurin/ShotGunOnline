@@ -1,16 +1,16 @@
 using UnityEngine;
 
 /// <summary>
-/// €‚ñ‚¾‚±‚Æ‚ğƒ`ƒ…[ƒgƒŠƒAƒ‹ƒ}ƒl[ƒWƒƒ[‚É’m‚ç‚¹‚éƒXƒNƒŠƒvƒg
-/// ƒ`ƒ…[ƒgƒŠƒAƒ‹“à‚Ì“G‚ÉƒAƒ^ƒbƒ`‚·‚éidecoy‚Íœ‚­j
+/// æ­»ã‚“ã ã“ã¨ã‚’ãƒãƒ¥ãƒ¼ãƒˆãƒªã‚¢ãƒ«ãƒãƒãƒ¼ã‚¸ãƒ£ãƒ¼ã«çŸ¥ã‚‰ã›ã‚‹ã‚¹ã‚¯ãƒªãƒ—ãƒˆ
+/// ãƒãƒ¥ãƒ¼ãƒˆãƒªã‚¢ãƒ«å†…ã®æ•µã«ã‚¢ã‚¿ãƒƒãƒã™ã‚‹ï¼ˆdecoyã¯é™¤ãï¼‰
 /// </summary>
 public class ReturnCount : MonoBehaviour
 {
-    [SerializeField, Header("æ“¾Œn")]
+    [SerializeField, Header("å–å¾—ç³»")]
     public TutorialCountUpper _countUpper = default;
 
     /// <summary>
-    /// ƒfƒXƒgƒƒC‚µ‚½AƒJƒEƒ“ƒg‚ğ1‚Âã‚°‚éB
+    /// ãƒ‡ã‚¹ãƒˆãƒ­ã‚¤ã—ãŸæ™‚ã€ã‚«ã‚¦ãƒ³ãƒˆã‚’1ã¤ä¸Šã’ã‚‹ã€‚
     /// </summary>
     private void OnDestroy()
     {
