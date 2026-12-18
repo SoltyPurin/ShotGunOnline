@@ -1,0 +1,101 @@
+name: Build Windows and Deploy to itch.io
+
+on:
+  push:
+    branches:
+      - develop
+  workflow_dispatch: {}
+
+concurrency:
+  group: build-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-deploy:
+    name: Build Windows (Mono) & Push to itch.io
+    runs-on: ubuntu-latest
+    steps:
+      - name: Free Disk Space
+        uses: jlumbroso/free-disk-space@main
+        with:
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: true
+          docker-images: true
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Cache Unity Library
+        uses: actions/cache@v4
+        with:
+          path: Library
+          key: Library-Windows-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
+          restore-keys: |
+            Library-Windows-
+
+      - name: Build Unity Project (StandaloneWindows64)
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          targetPlatform: StandaloneWindows64
+          buildName: SuperShotGun
+          buildsPath: build
+
+      - name: Push build to itch.io via butler
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+        run: |
+          if [ -z "$BUTLER_API_KEY" ]; then
+            echo "::error::BUTLER_API_KEY secret is not set."
+            exit 1
+          fi
+          curl -L -o butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
+          unzip -q butler.zip
+          chmod +x butler
+          ./butler push build/StandaloneWindows64 sora810tennsai/shotgun-online:windows-dev --userversion "dev-${{ github.run_number }}"
+
+      - name: Notify Discord
+        if: success()
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        run: |
+          if [ -z "$DISCORD_WEBHOOK_URL" ]; then
+            echo "DISCORD_WEBHOOK_URL is not set. Skipping Discord notification."
+            exit 0
+          fi
+
+          python3 - << 'EOF' > payload.json
+          import json
+          import os
+
+          ref_name = os.environ.get("GITHUB_REF_NAME", "unknown")
+          sha = os.environ.get("GITHUB_SHA", "")[:7]
+          run_number = os.environ.get("GITHUB_RUN_NUMBER", "?")
+          actor = os.environ.get("GITHUB_ACTOR", "unknown")
+
+          embed = {
+              "title": f"✅ 最新デバッグビルド (dev-{run_number}) を配信しました！",
+              "url": "https://sora810tennsai.itch.io/shotgun-online",
+              "description": (
+                  f"ブランチ: `{ref_name}` (`{sha}`)\n"
+                  "itch.io アプリを開くと自動で差分アップデートされます。\n"
+                  "（ブラウザからもダウンロード可能です）"
+              ),
+              "color": 5763719,
+              "footer": {
+                  "text": f"Triggered by {actor}"
+              }
+          }
+
+          print(json.dumps({"embeds": [embed]}, ensure_ascii=False))
+          EOF
+
+          curl -sS --fail-with-body -X POST \
+            -H "Content-Type: application/json" \
+            -d @payload.json \
+            "$DISCORD_WEBHOOK_URL"
