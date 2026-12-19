@@ -1,22 +1,35 @@
 using Unity.Netcode;
+using Unity.Netcode.Transports.UTP;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
 //本当にごめんなさいここはあまりに元が難解すぎたためAIフルバーストで記述しました。
 public class PlayerAiming : NetworkBehaviour
 {
-    // エイムの方向ベクトルを同期するネットワーク変数を定義
-    // (Ownerが書き込み可能、全員が読み込み可能に設定)
-    private NetworkVariable<Vector3> _netAimDirection = new NetworkVariable<Vector3>(
-        Vector3.right,
+    // エイム角度を0.1度単位のshort(2バイト)に量子化して同期（従来のVector3=12バイトから帯域を1/6に削減）
+    private const float AimAngleQuantizeScale = 10f;
+    private const float AimAngleDequantizeScale = 0.1f;
+    private const float UdpAimSyncAngleThresholdDeg = 2.5f;
+    private const float WssAimSyncAngleThresholdDeg = 5.0f;
+    private const float UdpAimSyncMinInterval = 0.05f; // 最大20Hz
+    private const float WssAimSyncMinInterval = 0.10f; // 最大10Hz
+
+    private NetworkVariable<short> _netAimAngle = new NetworkVariable<short>(
+        0,
         NetworkVariableReadPermission.Everyone,
         NetworkVariableWritePermission.Owner
     );
+
+    private short _cachedRemoteAngleQ = short.MinValue;
+    private Vector3 _cachedRemoteDirection = Vector3.right;
+    private bool _isWebSocketTransport = false;
+    private float _nextAimSyncTime = 0f;
+
     public bool IsLocalControl => IsOwner || !IsSpawned;
 
     public Vector3 Direction
     {
-        get { return IsLocalControl ? _prevDirection : _netAimDirection.Value; } // Ownerはローカル値を即時参照し遅延を防ぐ
+        get { return IsLocalControl ? _prevDirection : GetRemoteAimDirection(); } // Ownerはローカル値を即時参照し遅延を防ぐ
     }
 
     public void SetDirection(Vector3 aimDir)
@@ -26,8 +39,37 @@ public class PlayerAiming : NetworkBehaviour
         ApplyAimVisuals(_prevDirection, immediate: true);
         if (IsSpawned && IsOwner)
         {
-            _netAimDirection.Value = _prevDirection;
+            _netAimAngle.Value = QuantizeAimDirection(_prevDirection);
+            _nextAimSyncTime = Time.unscaledTime;
         }
+    }
+
+    private Vector3 GetRemoteAimDirection()
+    {
+        short q = _netAimAngle.Value;
+        if (q != _cachedRemoteAngleQ)
+        {
+            _cachedRemoteAngleQ = q;
+            float rad = (q * AimAngleDequantizeScale) * Mathf.Deg2Rad;
+            _cachedRemoteDirection = new Vector3(Mathf.Cos(rad), Mathf.Sin(rad), 0f);
+        }
+        return _cachedRemoteDirection;
+    }
+
+    private static short QuantizeAimDirection(Vector3 dir)
+    {
+        float deg = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg;
+        return (short)Mathf.RoundToInt(Mathf.Clamp(deg * AimAngleQuantizeScale, -1800f, 1800f));
+    }
+
+    public override void OnNetworkSpawn()
+    {
+        base.OnNetworkSpawn();
+        _isWebSocketTransport = NetworkManager != null
+            && NetworkManager.NetworkConfig?.NetworkTransport is UnityTransport utp
+            && utp.UseWebSockets;
+        _nextAimSyncTime = 0f;
+        _cachedRemoteAngleQ = short.MinValue;
     }
 
 
@@ -103,8 +145,6 @@ public class PlayerAiming : NetworkBehaviour
         return true;
     }
 
-    private const float AimSyncDotThreshold = 0.9995f; // 約1.8度以上の変化時のみネットワーク同期
-
     private void Update()
     {
         if (!IsLocalControl)
@@ -139,10 +179,21 @@ public class PlayerAiming : NetworkBehaviour
         UpdateLocalAimDirection();
         ApplyAimVisuals(_prevDirection, immediate: true);
 
-        // 一定角度以上変化したときだけ NetworkVariable を更新（毎フレーム送信を防止）
-        if (IsSpawned && Vector3.Dot(_netAimDirection.Value, _prevDirection) < AimSyncDotThreshold)
+        // 一定角度以上変化し、かつ最小送信間隔を経過したときだけ NetworkVariable を更新（Reliable連発を防止）
+        if (IsSpawned)
         {
-            _netAimDirection.Value = _prevDirection;
+            float now = Time.unscaledTime;
+            if (now >= _nextAimSyncTime)
+            {
+                float currentDeg = Mathf.Atan2(_prevDirection.y, _prevDirection.x) * Mathf.Rad2Deg;
+                float syncedDeg = _netAimAngle.Value * AimAngleDequantizeScale;
+                float thresholdDeg = _isWebSocketTransport ? WssAimSyncAngleThresholdDeg : UdpAimSyncAngleThresholdDeg;
+                if (Mathf.Abs(Mathf.DeltaAngle(syncedDeg, currentDeg)) >= thresholdDeg)
+                {
+                    _netAimAngle.Value = QuantizeAimDirection(_prevDirection);
+                    _nextAimSyncTime = now + (_isWebSocketTransport ? WssAimSyncMinInterval : UdpAimSyncMinInterval);
+                }
+            }
         }
     }
 
@@ -260,7 +311,7 @@ public class PlayerAiming : NetworkBehaviour
             return;
         }
 
-        ApplyAimVisuals(_netAimDirection.Value, immediate: false);
+        ApplyAimVisuals(GetRemoteAimDirection(), immediate: false);
     }
 
     private void ApplyAimVisuals(Vector3 aimDir, bool immediate)

@@ -92,7 +92,6 @@ public class LobbySessionService : ILobbySessionService, IDisposable
         maxPlayers = Mathf.Clamp(maxPlayers, MinPlayers, MaxPlayers);
 
         _isConnecting = true;
-        uint tickRate = RelayConnectionHandler.DefaultTickRate;
 
         try
         {
@@ -111,6 +110,7 @@ public class LobbySessionService : ILobbySessionService, IDisposable
             RelayProtocol initialProtocol = (protocol != RelayProtocol.WSS && RelayUdpConnectivityProbe.PreferWebSockets)
                 ? RelayProtocol.WSS
                 : protocol;
+            uint tickRate = RelayConnectionHandler.ResolveDefaultTickRate(initialProtocol);
             bool allowWssFallback = initialProtocol != RelayProtocol.WSS;
             ConfigureConnectionAttemptTransport(
                 initialProtocol,
@@ -131,6 +131,7 @@ public class LobbySessionService : ILobbySessionService, IDisposable
             {
                 Debug.LogWarning($"[MSM]: {initialProtocol} でのホスト作成に失敗したため、WSS へフォールバックします。");
                 activeProtocol = RelayProtocol.WSS;
+                tickRate = RelayConnectionHandler.ResolveDefaultTickRate(activeProtocol);
                 _relayConnectionHandler.Shutdown();
                 await WaitForNetworkShutdownAsync(cancellationToken);
                 if (cancellationToken.IsCancellationRequested) return false;
@@ -284,7 +285,7 @@ public class LobbySessionService : ILobbySessionService, IDisposable
 
         _isConnecting = true;
         bool allowWssFallback = protocol != RelayProtocol.WSS;
-        uint tickRate = RelayConnectionHandler.DefaultTickRate;
+        uint tickRate = RelayConnectionHandler.ResolveDefaultTickRate(protocol);
 
         try
         {
@@ -307,6 +308,7 @@ public class LobbySessionService : ILobbySessionService, IDisposable
             {
                 ServerConsoleLog.Warn($"Relay publish via {protocol} failed. Falling back to WSS...");
                 activeProtocol = RelayProtocol.WSS;
+                tickRate = RelayConnectionHandler.ResolveDefaultTickRate(activeProtocol);
                 _relayConnectionHandler.Shutdown();
                 await WaitForNetworkShutdownAsync(cancellationToken);
                 if (cancellationToken.IsCancellationRequested) return false;

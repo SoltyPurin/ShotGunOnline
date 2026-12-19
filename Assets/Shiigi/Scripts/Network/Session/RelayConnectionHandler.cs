@@ -13,6 +13,7 @@ using UnityEngine;
 public class RelayConnectionHandler
 {
     public const uint DefaultTickRate = 30;
+    public const uint DefaultWssTickRate = 20;
     private const float DefaultTimeoutSeconds = 15f;
     private const int ConnectTimeoutMs = 1000;
     private const int MaxConnectAttempts = 15;
@@ -20,9 +21,15 @@ public class RelayConnectionHandler
     private const float ClientListenGracePeriodSeconds = 1.0f;
     private const int UdpMaxPacketQueueSize = 1024;
     private const int WssMaxPacketQueueSize = 2048;
-    private const int UdpHeartbeatTimeoutMs = 500;
-    // WSS(TCP)は一時的な遅延・再送で1.5秒(500ms×3)以上受信が空くことがあるため、Relayキープアライブ猶予を2000ms(再バインド6秒)へ緩和
-    private const int WssHeartbeatTimeoutMs = 2000;
+    // 混雑Wi-Fi等での一時的な瞬断・遅延スパイクでRelayキープアライブが誤切れしないよう猶予を確保
+    private const int UdpHeartbeatTimeoutMs = 1500;
+    // WSS(TCP)は再送・混雑で数秒受信が空くことがあるため、Relayキープアライブ猶予を3500msへ緩和
+    private const int WssHeartbeatTimeoutMs = 3500;
+
+    public static uint ResolveDefaultTickRate(RelayProtocol protocol)
+    {
+        return protocol == RelayProtocol.WSS ? DefaultWssTickRate : DefaultTickRate;
+    }
 
     private readonly float _timeoutSeconds;
 

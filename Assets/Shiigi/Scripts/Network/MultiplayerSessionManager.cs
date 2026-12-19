@@ -13,7 +13,8 @@ public class MultiplayerSessionManager : MonoBehaviour, ILobbySessionService, ID
 {
     private const string GameSceneName = "MP_GameScene";
     private const float HeartbeatInterval = 2f;
-    private const float HeartbeatTimeout = 10f;
+    // WSS(TCP)等の一時的な再送詰まりで誤切断しないよう、UnityTransport.DisconnectTimeoutMS(30秒)と整合させた猶予にする
+    private const float HeartbeatTimeout = 25f;
 
     [Header("通信エラー表示設定 (未設定時はロビーのConfirmDialogUIを自動複製)")]
     [SerializeField] private ConfirmDialogUI _errorDialogPrefab;

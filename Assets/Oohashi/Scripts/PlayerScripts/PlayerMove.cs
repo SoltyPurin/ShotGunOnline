@@ -1,5 +1,6 @@
 ﻿using Unity.Collections;
 using Unity.Netcode;
+using Unity.Netcode.Transports.UTP;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -62,6 +63,10 @@ public class PlayerMove : Unity.Netcode.NetworkBehaviour
 
     private bool _canPlayWait = true;
     private float _localAnimSpeed = 0f;
+    private bool _isWebSocketTransport = false;
+    private float _nextAnimSpeedSyncTime = 0f;
+    private const float AnimSpeedSyncThreshold = 0.15f;
+    private const float WssAnimSpeedSyncMinInterval = 0.10f;
 
     public static event System.Action<PlayerMove> LocalPlayerSpawned;
     public static event System.Action<PlayerMove> LocalPlayerDespawned;
@@ -112,6 +117,11 @@ public class PlayerMove : Unity.Netcode.NetworkBehaviour
 
     public override void OnNetworkSpawn()
     {
+        _isWebSocketTransport = NetworkManager != null
+            && NetworkManager.NetworkConfig?.NetworkTransport is UnityTransport utp
+            && utp.UseWebSockets;
+        _nextAnimSpeedSyncTime = 0f;
+
         if (_rigidbody == null)
         {
             _rigidbody = GetComponent<Rigidbody2D>();
@@ -357,9 +367,26 @@ public class PlayerMove : Unity.Netcode.NetworkBehaviour
 
             float currentInputSpeed = Mathf.Max(Mathf.Abs(_input.x), Mathf.Abs(_input.y));
             _localAnimSpeed = currentInputSpeed;
-            if (IsSpawned && (Mathf.Abs(_netAnimSpeed.Value - currentInputSpeed) > 0.02f || (currentInputSpeed == 0f && _netAnimSpeed.Value != 0f)))
+            if (IsSpawned)
             {
-                _netAnimSpeed.Value = currentInputSpeed;
+                float syncedSpeed = _netAnimSpeed.Value;
+                bool isStartOrStopTransition =
+                    (currentInputSpeed <= 0.01f && syncedSpeed > 0.01f) ||
+                    (currentInputSpeed > 0.01f && syncedSpeed <= 0.01f);
+                if (isStartOrStopTransition)
+                {
+                    _netAnimSpeed.Value = currentInputSpeed <= 0.01f ? 0f : currentInputSpeed;
+                    _nextAnimSpeedSyncTime = Time.unscaledTime + (_isWebSocketTransport ? WssAnimSpeedSyncMinInterval : 0f);
+                }
+                else if (Mathf.Abs(syncedSpeed - currentInputSpeed) >= AnimSpeedSyncThreshold &&
+                         (!_isWebSocketTransport || Time.unscaledTime >= _nextAnimSpeedSyncTime))
+                {
+                    _netAnimSpeed.Value = currentInputSpeed;
+                    if (_isWebSocketTransport)
+                    {
+                        _nextAnimSpeedSyncTime = Time.unscaledTime + WssAnimSpeedSyncMinInterval;
+                    }
+                }
             }
             Move();
         }

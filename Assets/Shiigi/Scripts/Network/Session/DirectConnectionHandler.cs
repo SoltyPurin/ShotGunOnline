@@ -24,8 +24,8 @@ public class DirectConnectionHandler
     private const float ClientListenGracePeriodSeconds = 0.8f;
     private const int DirectUdpMaxPacketQueueSize = 1024;
     private const int DirectWsMaxPacketQueueSize = 2048;
-    private const int DirectUdpHeartbeatTimeoutMs = 500;
-    private const int DirectWsHeartbeatTimeoutMs = 2000;
+    private const int DirectUdpHeartbeatTimeoutMs = 1500;
+    private const int DirectWsHeartbeatTimeoutMs = 3500;
     private const int DirectConnectTimeoutMs = 1000;
     private const int DirectMaxConnectAttempts = 10;
 
