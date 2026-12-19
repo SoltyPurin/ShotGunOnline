@@ -15,6 +15,8 @@ using UnityEngine;
 /// </summary>
 public static class RelayUdpConnectivityProbe
 {
+    public const string EditorForceWssPrefKey = "ShotGunOnline.Network.ForceWssInEditor";
+
     private const float ProbeTimeoutSeconds = 3.0f;
     private const float PollIntervalSeconds = 0.05f;
     private static readonly TimeSpan LeaveTimeout = TimeSpan.FromSeconds(4);
@@ -23,15 +25,25 @@ public static class RelayUdpConnectivityProbe
     private static bool _isRunning;
     private static bool _preferWebSockets;
     private static Task _probeTask;
+#if UNITY_EDITOR
+    private static bool _loggedEditorForceWss;
+#endif
 
-    /// <summary>疎通テストが完了（または実行時フォールバックで確定）しているか。</summary>
-    public static bool IsProbed => _isProbed;
+#if UNITY_EDITOR
+    /// <summary>エディタデバッグメニュー（Tools/Network/Force WSS (TCP) in Editor）で TCP/WSS が強制有効か。</summary>
+    public static bool IsEditorForceWssEnabled => UnityEditor.EditorPrefs.GetBool(EditorForceWssPrefKey, false);
+#else
+    public static bool IsEditorForceWssEnabled => false;
+#endif
+
+    /// <summary>疎通テストが完了（または実行時フォールバック・エディタ強制設定で確定）しているか。</summary>
+    public static bool IsProbed => IsEditorForceWssEnabled || _isProbed;
 
     /// <summary>現在バックグラウンドで疎通テストを実行中か。</summary>
     public static bool IsRunning => _isRunning;
 
-    /// <summary>UDP(DTLS) が利用不可と判定され、起動中は WSS(WebSocket) を優先すべきか。</summary>
-    public static bool PreferWebSockets => _preferWebSockets;
+    /// <summary>UDP(DTLS) が利用不可（またはエディタ強制設定）と判定され、起動中は WSS(WebSocket) を優先すべきか。</summary>
+    public static bool PreferWebSockets => IsEditorForceWssEnabled || _preferWebSockets;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetStatic()
@@ -40,6 +52,9 @@ public static class RelayUdpConnectivityProbe
         _isRunning = false;
         _preferWebSockets = false;
         _probeTask = null;
+#if UNITY_EDITOR
+        _loggedEditorForceWss = false;
+#endif
     }
 
     /// <summary>
@@ -60,6 +75,18 @@ public static class RelayUdpConnectivityProbe
     /// </summary>
     public static void StartProbeInBackground()
     {
+#if UNITY_EDITOR
+        if (IsEditorForceWssEnabled)
+        {
+            if (!_loggedEditorForceWss)
+            {
+                _loggedEditorForceWss = true;
+                Debug.Log("[RelayProbe] エディタデバッグ設定（Force WSS (TCP) in Editor）により WSS(TCP) を強制使用します。");
+            }
+            return;
+        }
+#endif
+
         if (_isProbed || _isRunning || DedicatedServerBootstrap.IsDedicatedServerMode)
         {
             return;

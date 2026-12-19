@@ -45,7 +45,7 @@ public class SessionHeartbeatMonitor
     public SessionHeartbeatMonitor(
         Func<ISession> sessionProvider,
         float heartbeatInterval = 2f,
-        float heartbeatTimeout = 10f,
+        float heartbeatTimeout = 25f,
         Action onHostTimeout = null)
     {
         _sessionProvider = sessionProvider ?? throw new ArgumentNullException(nameof(sessionProvider));
@@ -154,7 +154,7 @@ public class SessionHeartbeatMonitor
             ServerHeartbeatMessageName,
             _nonHostClientIdsBuffer,
             writer,
-            NetworkDelivery.ReliableSequenced);
+            NetworkDelivery.Unreliable);
     }
 
     private void SendHeartbeat(ISession currentSession, CustomMessagingManager messagingManager)
@@ -168,7 +168,7 @@ public class SessionHeartbeatMonitor
             HeartbeatMessageName,
             NetworkManager.ServerClientId,
             writer,
-            NetworkDelivery.ReliableSequenced);
+            NetworkDelivery.Unreliable);
     }
 
     private void OnHeartbeatReceived(ulong senderClientId, FastBufferReader reader)
