@@ -98,6 +98,7 @@ public interface ISurvivalUpgradeEffect
     int Weight { get; }
     int MaxStacks { get; }
     bool Enabled { get; }
+    bool BossChestOnly { get; }
     string ExclusiveGroupId { get; }
     IReadOnlyList<SurvivalUpgradeEffectSO> RequiredUpgrades { get; }
 
@@ -151,6 +152,8 @@ public abstract class SurvivalUpgradeEffectSO : ScriptableObject, ISurvivalUpgra
     [Tooltip("最大取得回数（0 で無制限）")]
     [Min(0)] [SerializeField] private int _maxStacks = 0;
     [SerializeField] private bool _enabled = true;
+    [Tooltip("true の場合、ボス撃破時のボーナス宝箱からのみ抽選される専用レアスキルになる")]
+    [SerializeField] private bool _bossChestOnly = false;
 
     [Header("ビルド構築条件（排他・前提・進化）")]
     [Tooltip("同じグループIDを持つ他の強化を1つでも取得すると、同グループの別カードは出現しなくなる（例: shot_shape）")]
@@ -182,6 +185,7 @@ public abstract class SurvivalUpgradeEffectSO : ScriptableObject, ISurvivalUpgra
 
     public int MaxStacks => _maxStacks;
     public bool Enabled => _enabled;
+    public bool BossChestOnly => _bossChestOnly;
     public string ExclusiveGroupId => _exclusiveGroupId;
     public IReadOnlyList<SurvivalUpgradeEffectSO> RequiredUpgrades => _requiredUpgrades;
     public bool RequireMaxStacksOfRequired => _requireMaxStacksOfRequired;
