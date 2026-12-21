@@ -456,6 +456,7 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
             _vibe.StartCoroutine(_vibe.UltVibeProtocol());
             //ウルトのスクリプトの判定を出すメソッドを呼ぶ
             _ultShot.UltimateShotProtocol();
+            SurvivalModeManager.Instance?.NotifyLocalUltimateUsed();
         }
         //2秒待たないとコインが連続して減るバグが起きるので2秒待つ
         yield return new WaitForSeconds(2.0f);

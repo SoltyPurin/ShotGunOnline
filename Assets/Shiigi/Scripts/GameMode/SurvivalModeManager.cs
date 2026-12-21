@@ -25,6 +25,9 @@ public class SurvivalModeManager : MonoBehaviour
     private const string ExpSoulCollectMsg = "SurvivalExpSoulCollect";
     private const string BannerMsg = "SurvivalBanner";
     private const string SwitchBgmMsg = "SurvivalSwitchBgm";
+    private const string PlaySurvivalSeMsg = "SurvivalPlaySe";
+    private const string LiveActionMsg = "SurvivalLiveAction";
+    private const string ReportUltimateMsg = "SurvivalReportUltimate";
     private const string ShowResultMsg = "SurvivalShowResult";
     private const string WorldEventMsg = "SurvivalWorldEvent";
     private const string BonusUpgradeMsg = "SurvivalBonusUpgrade";
@@ -47,6 +50,14 @@ public class SurvivalModeManager : MonoBehaviour
         GoldenChainSpark = 6,
         CrimsonNova = 7,
         ZeroShockwave = 8,
+    }
+
+    private enum SurvivalSeKind : byte
+    {
+        Knockdown = 0,
+        Death = 1,
+        AllDead = 2,
+        LevelUp = 3,
     }
 
     private readonly struct PendingUpgradePrompt
@@ -143,6 +154,14 @@ public class SurvivalModeManager : MonoBehaviour
     [Header("BGM設定（BGMManager のプレイリスト番号）")]
     [SerializeField] private int _normalBgmIndex = 0;
     [SerializeField] private int _bossBgmIndex = 1;
+    [SerializeField] private int _finalBossBgmIndex = 2;
+
+    [Header("サバイバル専用SE設定")]
+    [SerializeField] private AudioClip _knockdownSe;
+    [SerializeField] private AudioClip _deathSe;
+    [SerializeField] private AudioClip _allDeadSe;
+    [SerializeField] private AudioClip _levelUpSe;
+    [Range(0f, 1.5f)] [SerializeField] private float _survivalSeVolume = 1.0f;
 
     [Header("シーン内参照")]
     [SerializeField] private WaveManager _waveManager;
@@ -150,11 +169,13 @@ public class SurvivalModeManager : MonoBehaviour
     [SerializeField] private SurvivalWaveHudUI _waveHudUI;
     [SerializeField] private SurvivalUpgradePanelUI _upgradePanelUI;
     [SerializeField] private SurvivalResultOverlayUI _resultOverlayUI;
+    [SerializeField] private SurvivalLiveActionFeedUI _liveActionFeedUI;
 
     private readonly Dictionary<ulong, SurvivalPlayerState> _playerStates = new Dictionary<ulong, SurvivalPlayerState>();
     private readonly Dictionary<ulong, int> _pendingUpgradeGrants = new Dictionary<ulong, int>();
     private readonly Dictionary<ulong, float> _lastShotReportTimeByClient = new Dictionary<ulong, float>();
     private readonly Dictionary<ulong, float> _lastOverHeatReportTimeByClient = new Dictionary<ulong, float>();
+    private readonly Dictionary<ulong, float> _lastUltimateReportTimeByClient = new Dictionary<ulong, float>();
     private static PlayTheBombEffect s_cachedBombEffect;
     private static SEManager s_cachedSeManager;
     private readonly SurvivalReviveSystem _reviveSystem = new SurvivalReviveSystem();
@@ -221,6 +242,8 @@ public class SurvivalModeManager : MonoBehaviour
     private GameObject _activeFinalBoss;
     private bool _hasSpawnedFinalBoss;
     private bool _isPlayingBossBgm;
+    private bool _isPlayingFinalBossBgm;
+    private float _lastLevelUpSeTime = -10f;
     private bool _debugGodMode;
     public bool IsDebugGodMode => _debugGodMode;
     private BGMControl_Ver2 _bgmControl;
@@ -487,7 +510,9 @@ public class SurvivalModeManager : MonoBehaviour
         _pendingUpgradeGrants.Clear();
         _lastShotReportTimeByClient.Clear();
         _lastOverHeatReportTimeByClient.Clear();
+        _lastUltimateReportTimeByClient.Clear();
         _pendingLevelUpChoices.Clear();
+        _liveActionFeedUI?.ClearAll();
         _healOrbSystem.ClearReferencesOnly();
         _expSoulSystem.ClearReferencesOnly();
         _eventDirector.ClearReferencesOnly();
@@ -743,12 +768,15 @@ public class SurvivalModeManager : MonoBehaviour
         _pendingUpgradeGrants.Clear();
         _lastShotReportTimeByClient.Clear();
         _lastOverHeatReportTimeByClient.Clear();
+        _lastUltimateReportTimeByClient.Clear();
         _pendingLevelUpChoices.Clear();
+        _liveActionFeedUI?.ClearAll();
         _localUpgradeStacks.Clear();
         _activeTrackedBosses.Clear();
         _activeFinalBoss = null;
         _hasSpawnedFinalBoss = false;
         _isPlayingBossBgm = false;
+        _isPlayingFinalBossBgm = false;
         _healOrbSystem.ResetServer();
         _expSoulSystem.ResetServer();
         _expSoulSystem.ClearAllLocalViews();
@@ -818,6 +846,8 @@ public class SurvivalModeManager : MonoBehaviour
             _waveHudUI.gameObject.SetActive(true);
             RefreshWaveHudLocal();
         }
+
+        _liveActionFeedUI?.ClearAll();
 
         OnSurvivalStarted?.Invoke(this);
     }
@@ -957,6 +987,8 @@ public class SurvivalModeManager : MonoBehaviour
 
         int appliedDamage = state.ApplyDamage(damageAmount);
 
+        bool becameDowned = false;
+        bool becameDead = false;
         if (state.CurrentHp <= 0)
         {
             bool hasStandingAlly = _reviveSystem.HasOtherStandingAlly(
@@ -969,10 +1001,12 @@ public class SurvivalModeManager : MonoBehaviour
                 state.ReviveProgress = 0f;
                 state.BleedoutRemaining = _bleedoutSeconds;
                 state.IsDowned = true;
+                becameDowned = true;
             }
             else
             {
                 state.IsDead = true;
+                becameDead = true;
             }
         }
 
@@ -990,6 +1024,19 @@ public class SurvivalModeManager : MonoBehaviour
         if (state.IsIncapacitated)
         {
             EvaluateAllPlayersDeadOnServer();
+            if (!_hasTriggeredAllDeadEnd)
+            {
+                if (becameDowned)
+                {
+                    PlaySurvivalSeAllServer(SurvivalSeKind.Knockdown);
+                    NotifyLiveActionAllServer(SurvivalLiveActionKind.Knockdown, clientId);
+                }
+                else if (becameDead)
+                {
+                    PlaySurvivalSeAllServer(SurvivalSeKind.Death);
+                    NotifyLiveActionAllServer(SurvivalLiveActionKind.Death, clientId);
+                }
+            }
         }
     }
 
@@ -1103,6 +1150,7 @@ public class SurvivalModeManager : MonoBehaviour
         OnPlayerStatesChanged?.Invoke();
         BroadcastPlayerStates();
         BroadcastPlayerRevived(clientId);
+        NotifyLiveActionAllServer(SurvivalLiveActionKind.Revived, clientId);
     }
 
     private void HandlePlayerBledOutServer(ulong clientId)
@@ -1112,6 +1160,11 @@ public class SurvivalModeManager : MonoBehaviour
         OnPlayerStatesChanged?.Invoke();
         BroadcastPlayerStates();
         EvaluateAllPlayersDeadOnServer();
+        if (!_hasTriggeredAllDeadEnd)
+        {
+            PlaySurvivalSeAllServer(SurvivalSeKind.Death);
+            NotifyLiveActionAllServer(SurvivalLiveActionKind.Death, clientId);
+        }
     }
 
     private void HandleHealOrbCollectedServer(ulong collectorClientId, int orbId)
@@ -1203,10 +1256,11 @@ public class SurvivalModeManager : MonoBehaviour
             _activeTrackedBosses.Add(finalBoss);
         }
 
-        if (!_isPlayingBossBgm)
+        if (!_isPlayingFinalBossBgm)
         {
             _isPlayingBossBgm = true;
-            SwitchBgmAllServer(_bossBgmIndex);
+            _isPlayingFinalBossBgm = true;
+            SwitchBgmAllServer(_finalBossBgmIndex);
         }
     }
 
@@ -1241,6 +1295,7 @@ public class SurvivalModeManager : MonoBehaviour
         if (_activeTrackedBosses.Count == 0)
         {
             _isPlayingBossBgm = false;
+            _isPlayingFinalBossBgm = false;
             SwitchBgmAllServer(_normalBgmIndex);
         }
     }
@@ -1253,20 +1308,92 @@ public class SurvivalModeManager : MonoBehaviour
 
     private void SwitchBgmLocal(int bgmIndex)
     {
+        EnsureBgmControlCached();
+        _bgmControl?.PlayBgmIfDifferent(bgmIndex);
+    }
+
+    private void StopBgmLocal()
+    {
+        EnsureBgmControlCached();
+        _bgmControl?.BGM_Stop();
+    }
+
+    private void EnsureBgmControlCached()
+    {
+        if (_bgmControl != null) return;
+        var bgmObj = GameObject.FindGameObjectWithTag("BGMManager");
+        if (bgmObj != null)
+        {
+            _bgmControl = bgmObj.GetComponent<BGMControl_Ver2>();
+        }
         if (_bgmControl == null)
         {
-            var bgmObj = GameObject.FindGameObjectWithTag("BGMManager");
-            if (bgmObj != null)
-            {
-                _bgmControl = bgmObj.GetComponent<BGMControl_Ver2>();
-            }
-            if (_bgmControl == null)
-            {
-                _bgmControl = FindAnyObjectByType<BGMControl_Ver2>();
-            }
+            _bgmControl = FindAnyObjectByType<BGMControl_Ver2>();
+        }
+    }
+
+    private void PlaySurvivalSeAllServer(SurvivalSeKind kind)
+    {
+        PlaySurvivalSeLocal(kind);
+        BroadcastPlaySurvivalSe(kind);
+    }
+
+    /// <summary>
+    /// ローカルプレイヤーが必殺技を発動した際に InputPlayerShot から呼ばれる。
+    /// </summary>
+    public void NotifyLocalUltimateUsed()
+    {
+        if (!_isGameActive || _hasTriggeredAllDeadEnd) return;
+        var nm = NetworkManager.Singleton;
+        if (IsServerAuthority)
+        {
+            ulong localClientId = nm != null && nm.IsListening ? nm.LocalClientId : 0UL;
+            NotifyLiveActionAllServer(SurvivalLiveActionKind.Ultimate, localClientId);
+            return;
         }
 
-        _bgmControl?.PlayBgmIfDifferent(bgmIndex);
+        if (nm == null || !nm.IsClient || nm.CustomMessagingManager == null) return;
+        using var writer = new FastBufferWriter(4, Unity.Collections.Allocator.Temp);
+        writer.WriteValueSafe((byte)1);
+        nm.CustomMessagingManager.SendNamedMessage(ReportUltimateMsg, NetworkManager.ServerClientId, writer, NetworkDelivery.ReliableSequenced);
+    }
+
+    private void NotifyLiveActionAllServer(SurvivalLiveActionKind kind, ulong subjectClientId, int param = 0)
+    {
+        if (!_isGameActive || _hasTriggeredAllDeadEnd || !IsServerAuthority) return;
+        _liveActionFeedUI?.EnqueueAction(kind, subjectClientId, param);
+        BroadcastLiveAction(kind, subjectClientId, param);
+    }
+
+    private void PlaySurvivalSeLocal(SurvivalSeKind kind)
+    {
+        if (kind == SurvivalSeKind.LevelUp)
+        {
+            if (Time.unscaledTime - _lastLevelUpSeTime < 0.1f) return;
+            _lastLevelUpSeTime = Time.unscaledTime;
+        }
+
+        AudioClip clip = kind switch
+        {
+            SurvivalSeKind.Knockdown => _knockdownSe,
+            SurvivalSeKind.Death => _deathSe,
+            SurvivalSeKind.AllDead => _allDeadSe,
+            SurvivalSeKind.LevelUp => _levelUpSe,
+            _ => null,
+        };
+        if (clip == null) return;
+
+        if (s_cachedSeManager == null)
+        {
+            GameObject seObj = GameObject.FindWithTag("SEManager");
+            if (seObj != null) seObj.TryGetComponent(out s_cachedSeManager);
+            if (s_cachedSeManager == null) s_cachedSeManager = FindAnyObjectByType<SEManager>();
+        }
+
+        if (s_cachedSeManager != null)
+        {
+            s_cachedSeManager.PlayCustomSE(clip, _survivalSeVolume);
+        }
     }
 
     private void ShowBannerAllServer(string title, string subTitle, int styleType)
@@ -1335,6 +1462,7 @@ public class SurvivalModeManager : MonoBehaviour
     private void HandlePlayerLevelUpReachedServer(ulong clientId, int newLevel)
     {
         GrantPendingUpgradeToClient(clientId);
+        NotifyLiveActionAllServer(SurvivalLiveActionKind.LevelUp, clientId, newLevel);
         var nm = NetworkManager.Singleton;
         bool isHostLocal = nm == null || !nm.IsListening || (nm.IsHost && clientId == nm.LocalClientId);
         if (isHostLocal)
@@ -1421,6 +1549,7 @@ public class SurvivalModeManager : MonoBehaviour
 
     private void EnqueueLevelUpChoiceLocally(int levelReached, SurvivalUpgradeRarity minRarity = SurvivalUpgradeRarity.Common)
     {
+        PlaySurvivalSeLocal(SurvivalSeKind.LevelUp);
         _pendingLevelUpChoices.Enqueue(new PendingUpgradePrompt(levelReached, minRarity));
         TryShowNextPendingUpgradeChoice();
     }
@@ -1664,11 +1793,18 @@ public class SurvivalModeManager : MonoBehaviour
         _pendingUpgradeGrants.Clear();
         _lastShotReportTimeByClient.Clear();
         _lastOverHeatReportTimeByClient.Clear();
+        _lastUltimateReportTimeByClient.Clear();
         _pendingLevelUpChoices.Clear();
+        _liveActionFeedUI?.ClearAll();
         _upgradePanelUI?.Hide();
         if (ScoreData._scoreData != null)
         {
             ScoreData._scoreData.SetSurvivalWaveRecord(reachedWave, bestWave);
+        }
+        if (!isClear)
+        {
+            StopBgmLocal();
+            PlaySurvivalSeLocal(SurvivalSeKind.AllDead);
         }
         _resultOverlayUI?.ShowResult(reachedWave, bestWave, isNewRecord, isClear);
     }
@@ -1710,6 +1846,9 @@ public class SurvivalModeManager : MonoBehaviour
         nm.CustomMessagingManager.RegisterNamedMessageHandler(ExpSoulCollectMsg, OnExpSoulCollectReceived);
         nm.CustomMessagingManager.RegisterNamedMessageHandler(BannerMsg, OnBannerReceived);
         nm.CustomMessagingManager.RegisterNamedMessageHandler(SwitchBgmMsg, OnSwitchBgmReceived);
+        nm.CustomMessagingManager.RegisterNamedMessageHandler(PlaySurvivalSeMsg, OnPlaySurvivalSeReceived);
+        nm.CustomMessagingManager.RegisterNamedMessageHandler(LiveActionMsg, OnLiveActionReceived);
+        nm.CustomMessagingManager.RegisterNamedMessageHandler(ReportUltimateMsg, OnReportUltimateReceived);
         nm.CustomMessagingManager.RegisterNamedMessageHandler(ShowResultMsg, OnShowResultReceived);
         nm.CustomMessagingManager.RegisterNamedMessageHandler(WorldEventMsg, OnWorldEventReceived);
         nm.CustomMessagingManager.RegisterNamedMessageHandler(BonusUpgradeMsg, OnBonusUpgradeReceived);
@@ -1730,6 +1869,7 @@ public class SurvivalModeManager : MonoBehaviour
         _pendingUpgradeGrants.Remove(clientId);
         _lastShotReportTimeByClient.Remove(clientId);
         _lastOverHeatReportTimeByClient.Remove(clientId);
+        _lastUltimateReportTimeByClient.Remove(clientId);
         if (_playerStates.Remove(clientId))
         {
             _playerStatesDirty = true;
@@ -1759,6 +1899,9 @@ public class SurvivalModeManager : MonoBehaviour
         nm.CustomMessagingManager.UnregisterNamedMessageHandler(ExpSoulCollectMsg);
         nm.CustomMessagingManager.UnregisterNamedMessageHandler(BannerMsg);
         nm.CustomMessagingManager.UnregisterNamedMessageHandler(SwitchBgmMsg);
+        nm.CustomMessagingManager.UnregisterNamedMessageHandler(PlaySurvivalSeMsg);
+        nm.CustomMessagingManager.UnregisterNamedMessageHandler(LiveActionMsg);
+        nm.CustomMessagingManager.UnregisterNamedMessageHandler(ReportUltimateMsg);
         nm.CustomMessagingManager.UnregisterNamedMessageHandler(ShowResultMsg);
         nm.CustomMessagingManager.UnregisterNamedMessageHandler(WorldEventMsg);
         nm.CustomMessagingManager.UnregisterNamedMessageHandler(BonusUpgradeMsg);
@@ -2321,6 +2464,70 @@ public class SurvivalModeManager : MonoBehaviour
 
         reader.ReadValueSafe(out int bgmIndex);
         SwitchBgmLocal(bgmIndex);
+    }
+
+    private void BroadcastPlaySurvivalSe(SurvivalSeKind kind)
+    {
+        var nm = NetworkManager.Singleton;
+        if (nm == null || !nm.IsServer || nm.CustomMessagingManager == null) return;
+
+        using var writer = new FastBufferWriter(8, Unity.Collections.Allocator.Temp);
+        writer.WriteValueSafe((byte)kind);
+        SendToNonHostClients(nm, PlaySurvivalSeMsg, writer);
+    }
+
+    private void OnPlaySurvivalSeReceived(ulong senderId, FastBufferReader reader)
+    {
+        var nm = NetworkManager.Singleton;
+        if (nm != null && nm.IsServer) return;
+        if (senderId != NetworkManager.ServerClientId) return;
+        if (!reader.TryBeginRead(sizeof(byte))) return;
+
+        reader.ReadValueSafe(out byte rawKind);
+        if (Enum.IsDefined(typeof(SurvivalSeKind), rawKind))
+        {
+            PlaySurvivalSeLocal((SurvivalSeKind)rawKind);
+        }
+    }
+
+    private void BroadcastLiveAction(SurvivalLiveActionKind kind, ulong subjectClientId, int param)
+    {
+        var nm = NetworkManager.Singleton;
+        if (nm == null || !nm.IsServer || nm.CustomMessagingManager == null) return;
+
+        using var writer = new FastBufferWriter(24, Unity.Collections.Allocator.Temp);
+        writer.WriteValueSafe((byte)kind);
+        writer.WriteValueSafe(subjectClientId);
+        writer.WriteValueSafe(param);
+        SendToNonHostClients(nm, LiveActionMsg, writer);
+    }
+
+    private void OnLiveActionReceived(ulong senderId, FastBufferReader reader)
+    {
+        var nm = NetworkManager.Singleton;
+        if (nm != null && nm.IsServer) return;
+        if (senderId != NetworkManager.ServerClientId) return;
+        if (!reader.TryBeginRead(sizeof(byte) + sizeof(ulong) + sizeof(int))) return;
+
+        reader.ReadValueSafe(out byte rawKind);
+        reader.ReadValueSafe(out ulong subjectClientId);
+        reader.ReadValueSafe(out int param);
+        if (Enum.IsDefined(typeof(SurvivalLiveActionKind), rawKind))
+        {
+            _liveActionFeedUI?.EnqueueAction((SurvivalLiveActionKind)rawKind, subjectClientId, param);
+        }
+    }
+
+    private void OnReportUltimateReceived(ulong senderId, FastBufferReader reader)
+    {
+        if (!IsServerAuthority || !_isGameActive || _hasTriggeredAllDeadEnd) return;
+        float now = Time.unscaledTime;
+        if (_lastUltimateReportTimeByClient.TryGetValue(senderId, out float lastTime) && now - lastTime < 1.5f)
+        {
+            return;
+        }
+        _lastUltimateReportTimeByClient[senderId] = now;
+        NotifyLiveActionAllServer(SurvivalLiveActionKind.Ultimate, senderId);
     }
 
     private void BroadcastShowResult(int reachedWave, int bestWave, bool isNewRecord, bool isClear = false)
