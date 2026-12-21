@@ -7,20 +7,26 @@ using UnityEngine;
 public class VampireHealUpgradeSO : SurvivalUpgradeEffectSO
 {
     [Header("効果パラメータ（1スタックあたり回復量）")]
-    [Min(1)] [SerializeField] private int _healNormalEnemy = 3;
-    [Min(1)] [SerializeField] private int _healMiddleBoss = 8;
-    [Min(1)] [SerializeField] private int _healBoss = 20;
+    [Min(1)] [SerializeField] private int _healNormalEnemy = 1;
+    [Min(1)] [SerializeField] private int _healMiddleBoss = 4;
+    [Min(1)] [SerializeField] private int _healBoss = 10;
+
+    [Header("クールタイム")]
+    [Min(0f)] [SerializeField] private float _cooldownSeconds = 1.0f;
+
+    public override bool HasSkillCooldown => _cooldownSeconds > 0f;
+    public override string CooldownShortLabel => "きゅうけつ";
 
     public override string GetDisplayDescription(int currentStacks)
     {
         int nextHeal = _healNormalEnemy * (currentStacks + 1);
         if (currentStacks <= 0)
         {
-            return $"てきを たおすたびに HP +{nextHeal} かいふく（ボスは大かいふく）";
+            return $"てきを たおすと HP +{nextHeal} かいふく（CT {_cooldownSeconds:0.0}びょう / ボスは大かいふく）";
         }
 
         int prevHeal = _healNormalEnemy * currentStacks;
-        return $"げきは時かいふく HP +{prevHeal} → +{nextHeal} にアップ";
+        return $"げきは時かいふく HP +{prevHeal} → +{nextHeal}（CT {_cooldownSeconds:0.0}びょう）";
     }
 
     public override void Apply(SurvivalUpgradeContext context)
@@ -31,6 +37,17 @@ public class VampireHealUpgradeSO : SurvivalUpgradeEffectSO
     public override void OnOwnerKilledEnemyServer(SurvivalUpgradeContext context, int stackCount, in SurvivalKillEvent ev)
     {
         if (context.TargetState == null || stackCount <= 0) return;
+
+        // すでにHP満タンならクールタイムを消費しない
+        if (context.TargetState.IsIncapacitated || context.TargetState.CurrentHp >= context.TargetState.MaxHp)
+        {
+            return;
+        }
+
+        if (_cooldownSeconds > 0f && !context.TargetState.TryConsumeSkillCooldown(Id, _cooldownSeconds))
+        {
+            return;
+        }
 
         int baseHeal = ev.EnemyType switch
         {

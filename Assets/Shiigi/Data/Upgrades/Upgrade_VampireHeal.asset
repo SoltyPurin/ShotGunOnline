@@ -24,6 +24,7 @@ MonoBehaviour:
   _enabled: 1
   _exclusiveGroupId: 
   _requiredUpgrades: []
-  _healNormalEnemy: 3
-  _healMiddleBoss: 8
-  _healBoss: 20
+  _healNormalEnemy: 1
+  _healMiddleBoss: 4
+  _healBoss: 10
+  _cooldownSeconds: 1
