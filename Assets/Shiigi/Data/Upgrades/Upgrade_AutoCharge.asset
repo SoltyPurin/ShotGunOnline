@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a1010000000040008000000000000203, type: 3}
+  m_Name: Upgrade_AutoCharge
+  m_EditorClassIdentifier: Assembly-CSharp::AutoChargeUpgradeSO
+  _id: auto_charge
+  _title: "オートチャージ"
+  _tag: "BOSS RARE / AUTO"
+  _description: "なにもしなくても じどうでチャージ！ おすだけで フルチャージ発射！"
+  _accentColor: {r: 0.36, g: 0.94, b: 1, a: 1}
+  _rarity: 3
+  _weight: 10
+  _scaleWeightByRarity: 0
+  _maxStacks: 1
+  _enabled: 1
+  _bossChestOnly: 1
+  _exclusiveGroupId: 
+  _requiredUpgrades: []
+  _requireMaxStacksOfRequired: 0
+  _evolvesFrom: {fileID: 0}

@@ -24,6 +24,14 @@ public struct SurvivalPlayerUpgrades
     public float LowHpAttackBonus;
     public float LowHpChargeBonus;
 
+    // --- ボス宝箱レア能力 & 全体調整拡張パラメータ ---
+    public bool HasTwoStageUltCharge;
+    public bool HasSmgMode;
+    public bool HasAutoCharge;
+    public float GunScaleMultiplier;
+    public float NormalEnemyDamageMultiplier;
+    public float BossEnemyDamageMultiplier;
+
     public static SurvivalPlayerUpgrades Default => new SurvivalPlayerUpgrades
     {
         AttackMultiplier = 1f,
@@ -40,6 +48,12 @@ public struct SurvivalPlayerUpgrades
         LowHpThreshold01 = 0.5f,
         LowHpAttackBonus = 0f,
         LowHpChargeBonus = 0f,
+        HasTwoStageUltCharge = false,
+        HasSmgMode = false,
+        HasAutoCharge = false,
+        GunScaleMultiplier = 1f,
+        NormalEnemyDamageMultiplier = 1f,
+        BossEnemyDamageMultiplier = 1f,
     };
 
     public void ApplyUpgrade(SurvivalUpgradeKind kind, ref int maxHp, ref int currentHp, bool isIncapacitated)
@@ -385,7 +399,7 @@ public class SurvivalPlayerState
     public int EstimateSerializedBytes()
     {
         int stackEntries = Mathf.Min(MaxSyncedUpgradeEntries, _ownedUpgradeStacks.Count);
-        return 168 + stackEntries * 8;
+        return 200 + stackEntries * 8;
     }
 
     public void WriteTo(FastBufferWriter writer)
@@ -411,6 +425,12 @@ public class SurvivalPlayerState
         writer.WriteValueSafe(Upgrades.LowHpThreshold01);
         writer.WriteValueSafe(Upgrades.LowHpAttackBonus);
         writer.WriteValueSafe(Upgrades.LowHpChargeBonus);
+        writer.WriteValueSafe(Upgrades.HasTwoStageUltCharge);
+        writer.WriteValueSafe(Upgrades.HasSmgMode);
+        writer.WriteValueSafe(Upgrades.HasAutoCharge);
+        writer.WriteValueSafe(Upgrades.GunScaleMultiplier);
+        writer.WriteValueSafe(Upgrades.NormalEnemyDamageMultiplier);
+        writer.WriteValueSafe(Upgrades.BossEnemyDamageMultiplier);
         writer.WriteValueSafe(TimedMoveSpeedBonus);
         writer.WriteValueSafe(TimedMoveSpeedRemaining);
         writer.WriteValueSafe(TimedAttackBonus);
@@ -459,6 +479,12 @@ public class SurvivalPlayerState
         reader.ReadValueSafe(out float lowHpThreshold01);
         reader.ReadValueSafe(out float lowHpAttackBonus);
         reader.ReadValueSafe(out float lowHpChargeBonus);
+        reader.ReadValueSafe(out bool hasTwoStageUlt);
+        reader.ReadValueSafe(out bool hasSmgMode);
+        reader.ReadValueSafe(out bool hasAutoCharge);
+        reader.ReadValueSafe(out float gunScaleMul);
+        reader.ReadValueSafe(out float normalEnemyDmgMul);
+        reader.ReadValueSafe(out float bossEnemyDmgMul);
         reader.ReadValueSafe(out float timedMoveBonus);
         reader.ReadValueSafe(out float timedMoveRemaining);
         reader.ReadValueSafe(out float timedAtkBonus);
@@ -494,6 +520,12 @@ public class SurvivalPlayerState
         Upgrades.LowHpThreshold01 = Mathf.Clamp(lowHpThreshold01, 0.1f, 0.9f);
         Upgrades.LowHpAttackBonus = Mathf.Max(0f, lowHpAttackBonus);
         Upgrades.LowHpChargeBonus = Mathf.Max(0f, lowHpChargeBonus);
+        Upgrades.HasTwoStageUltCharge = hasTwoStageUlt;
+        Upgrades.HasSmgMode = hasSmgMode;
+        Upgrades.HasAutoCharge = hasAutoCharge;
+        Upgrades.GunScaleMultiplier = Mathf.Clamp(gunScaleMul, 0.5f, 3.0f);
+        Upgrades.NormalEnemyDamageMultiplier = Mathf.Max(0.1f, normalEnemyDmgMul);
+        Upgrades.BossEnemyDamageMultiplier = Mathf.Max(0.1f, bossEnemyDmgMul);
         TimedMoveSpeedBonus = Mathf.Max(0f, timedMoveBonus);
         TimedMoveSpeedRemaining = Mathf.Max(0f, timedMoveRemaining);
         TimedAttackBonus = Mathf.Max(0f, timedAtkBonus);

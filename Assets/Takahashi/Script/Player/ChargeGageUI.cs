@@ -36,6 +36,8 @@ public class ChargeGageUI : MonoBehaviour
     private Vector3 _pos;
     private Vector3 _minusPos;
     private bool _isHiddenByStatus = false;
+    private Color _defaultImageColor = Color.white;
+    private bool _hasDefaultImageColor = false;
 
     public void SetHidden(bool hidden)
     {
@@ -49,6 +51,11 @@ public class ChargeGageUI : MonoBehaviour
 
     private void Start()
     {
+        if (_image != null)
+        {
+            _defaultImageColor = _image.color;
+            _hasDefaultImageColor = true;
+        }
         //UIのポジションと反対のポジションを設定
         _pos = _gageObj.transform.localPosition;
         float _posX = -_pos.x;
@@ -78,16 +85,38 @@ public class ChargeGageUI : MonoBehaviour
         float direction = Mathf.Sign(_playerAiming.Direction.x);
 
         //円形のゲージなので、FillAmountを使用。FillAmountは0～１なので、チャージバリューを調整し画像を変更
-        _image.fillAmount = Mathf.Clamp01(_inputPlayerShot.ChargeValue / 2f);
-
-        //チャージバリューが最大の場合はMAX状態のアニメーションを再生
-        if(_inputPlayerShot.ChargeValue >= 2)
+        bool isSecondStage = _inputPlayerShot.HasTwoStageUltCharge && _inputPlayerShot.SecondStageChargeRatio01 > 0.001f;
+        if (isSecondStage)
         {
+            _image.fillAmount = _inputPlayerShot.SecondStageChargeRatio01;
+            if (_inputPlayerShot.IsSecondStageUltReady)
+            {
+                float pulse = 0.78f + 0.22f * Mathf.Sin(Time.unscaledTime * 16f);
+                _image.color = new Color(1.0f, 0.86f * pulse, 0.22f, 1f);
+            }
+            else
+            {
+                _image.color = new Color(0.25f, 0.88f, 1.0f, 1f);
+            }
             _animator.SetBool("Max", true);
         }
         else
         {
-            _animator.SetBool("Max", false);
+            _image.fillAmount = Mathf.Clamp01(_inputPlayerShot.ChargeValue / 2f);
+            if (_hasDefaultImageColor)
+            {
+                _image.color = _defaultImageColor;
+            }
+
+            //チャージバリューが最大の場合はMAX状態のアニメーションを再生
+            if (_inputPlayerShot.ChargeValue >= 2)
+            {
+                _animator.SetBool("Max", true);
+            }
+            else
+            {
+                _animator.SetBool("Max", false);
+            }
         }
 
         UltGage();
@@ -115,21 +144,11 @@ public class ChargeGageUI : MonoBehaviour
     /// </summary>
     private void UltGage()
     {
-        switch(_playerStateManager.PlayerState)
+        bool showUlt = _playerStateManager.PlayerState == PlayerState.Ultimate
+            || (_inputPlayerShot != null && _inputPlayerShot.IsSecondStageUltReady);
+        if (_ultGage != null && _ultGage.activeInHierarchy != showUlt)
         {
-            case PlayerState.Ultimate:
-                if (!_ultGage.activeInHierarchy)
-                {
-                    _ultGage.SetActive(true);
-                }
-                break;
-
-            case PlayerState.Normal:
-                if (_ultGage.activeInHierarchy)
-                {
-                    _ultGage.SetActive(false);
-                }
-                break;
+            _ultGage.SetActive(showUlt);
         }
     }
 

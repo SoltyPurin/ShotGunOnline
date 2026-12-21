@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a1010000000040008000000000000202, type: 3}
+  m_Name: Upgrade_SmgRapidFire
+  m_EditorClassIdentifier: Assembly-CSharp::SmgRapidFireUpgradeSO
+  _id: smg_rapid_fire
+  _title: "サブマシンガンか"
+  _tag: "BOSS RARE / SMG"
+  _description: "クールタイム・オバヒなし！ ながおしで ちょうこうそく連射！"
+  _accentColor: {r: 1, g: 0.42, b: 0.18, a: 1}
+  _rarity: 3
+  _weight: 10
+  _scaleWeightByRarity: 0
+  _maxStacks: 1
+  _enabled: 1
+  _bossChestOnly: 1
+  _exclusiveGroupId: 
+  _requiredUpgrades: []
+  _requireMaxStacksOfRequired: 0
+  _evolvesFrom: {fileID: 0}
