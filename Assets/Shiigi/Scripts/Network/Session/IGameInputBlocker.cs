@@ -56,6 +56,11 @@ public sealed class SceneGameInputBlocker : IGameInputBlocker
                     pauseInputs[i].enabled = false;
                 }
             }
+
+            if (InGameMenuController.Instance != null)
+            {
+                InGameMenuController.Instance.ForceCloseAndDisable();
+            }
         }
         catch (Exception ex)
         {
