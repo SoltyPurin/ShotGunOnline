@@ -195,4 +195,10 @@ public class SEManager : MonoBehaviour
     {
         _audioSource.PlayOneShot(_cancelSE);
     }
+
+    public void PlayCustomSE(AudioClip clip, float volumeScale = 1f)
+    {
+        if (clip == null || _audioSource == null) return;
+        _audioSource.PlayOneShot(clip, Mathf.Clamp(volumeScale, 0f, 1.5f));
+    }
 }
