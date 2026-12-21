@@ -3,7 +3,7 @@ name: Build Windows and Deploy to itch.io
 on:
   push:
     branches:
-      - develop
+      - playtest
   workflow_dispatch: {}
 
 concurrency:
@@ -57,7 +57,7 @@ jobs:
           curl -L -o butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
           unzip -q butler.zip
           chmod +x butler
-          ./butler push build/StandaloneWindows64 sora810tennsai/shotgun-online:windows-dev --userversion "dev-${{ github.run_number }}"
+          ./butler push build/StandaloneWindows64 sora810tennsai/shotgun-online:windows-dev --userversion "playtest-${{ github.run_number }}"
 
       - name: Notify Discord
         if: success()
@@ -79,7 +79,7 @@ jobs:
           actor = os.environ.get("GITHUB_ACTOR", "unknown")
 
           embed = {
-              "title": f"✅ 最新デバッグビルド (dev-{run_number}) を配信しました！",
+              "title": f"✅ 最新デバッグビルド (playtest-{run_number}) を配信しました！",
               "url": "https://sora810tennsai.itch.io/shotgun-online",
               "description": (
                   f"ブランチ: `{ref_name}` (`{sha}`)\n"
