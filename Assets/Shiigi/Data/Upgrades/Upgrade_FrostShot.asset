@@ -1,0 +1,37 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a1010000000040008000000000000209, type: 3}
+  m_Name: Upgrade_FrostShot
+  m_EditorClassIdentifier: Assembly-CSharp::FrostShotUpgradeSO
+  _id: frost_shot
+  _title: "れいきショット"
+  _tag: "RARE / ICE"
+  _description: "うつと てきが こおって いどうそくど -45%（3.0びょう）"
+  _accentColor: {r: 0.42, g: 0.88, b: 1, a: 1}
+  _rarity: 1
+  _weight: 11
+  _scaleWeightByRarity: 0
+  _maxStacks: 3
+  _enabled: 1
+  _bossChestOnly: 0
+  _exclusiveGroupId: 
+  _requiredUpgrades: []
+  _requireMaxStacksOfRequired: 0
+  _evolvesFrom: {fileID: 0}
+  _baseRadius: 2.5
+  _extraRadiusPerStack: 0.65
+  _frostDurationSeconds: 3
+  _baseSlowSpeedMultiplier: 0.55
+  _extraSlowReductionPerStack: 0.1
+  _baseImpactDamage: 90
+  _extraImpactDamagePerStack: 45
+  _cooldownSeconds: 0.5
