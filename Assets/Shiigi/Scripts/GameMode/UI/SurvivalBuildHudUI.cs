@@ -311,7 +311,10 @@ public class SurvivalBuildHudUI : MonoBehaviour
             }
             if (slot.DescText != null)
             {
-                slot.DescText.text = effect.GetDisplayDescription(Mathf.Max(0, entry.Stacks - 1));
+                slot.DescText.richText = true;
+                slot.DescText.text = SurvivalUpgradeDescriptionFormatter.Format(
+                    effect.GetDisplayDescription(Mathf.Max(0, entry.Stacks - 1)),
+                    effect.AccentColor);
             }
         }
     }

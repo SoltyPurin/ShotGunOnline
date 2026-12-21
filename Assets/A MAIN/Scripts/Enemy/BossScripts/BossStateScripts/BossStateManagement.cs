@@ -61,6 +61,22 @@ public class BossStateManagement : EnemyMove
     [SerializeField]
     private int _canAttackTimes = 0;
 
+    [SerializeField, Header("サバイバル時のモーション速度倍率（通常形態）")]
+    private float _survivalAnimSpeedNormal = 1.35f;
+    [SerializeField, Header("サバイバル時のモーション速度倍率（第二形態）")]
+    private float _survivalAnimSpeedSecondForm = 1.60f;
+    [SerializeField, Header("サバイバル時の移動速度倍率（通常形態）")]
+    private float _survivalMoveSpeedMultiplier = 1.35f;
+    [SerializeField, Header("サバイバル時の攻撃後クールタイム（通常形態）")]
+    private float _survivalActionCoolTimeNormal = 0.40f;
+    [SerializeField, Header("サバイバル時の攻撃後クールタイム（第二形態）")]
+    private float _survivalActionCoolTimeSecondForm = 0.22f;
+    [SerializeField, Header("サバイバル時の攻撃開始距離")]
+    private float _survivalApproachDistance = 9.5f;
+
+    private float _baseAgentSpeed = 0f;
+    private bool _appliedSurvivalSpeedBoost = false;
+
     // デバッグ用フィールド
     private Vector3 _prevPos;
 
@@ -141,6 +157,41 @@ public class BossStateManagement : EnemyMove
 
         //出現アニメーション管理スクリプトを取得
         _enemySpawnAnim = GetComponent<EnemySpawnAnim>();
+
+        ApplySurvivalBossTuningIfNeeded(isSecondForm: false);
+    }
+
+    private void ApplySurvivalBossTuningIfNeeded(bool isSecondForm)
+    {
+        if (SurvivalModeManager.Instance == null) return;
+
+        float animSpeed = isSecondForm ? _survivalAnimSpeedSecondForm : _survivalAnimSpeedNormal;
+        if (_bossAnimator != null)
+        {
+            _bossAnimator.speed = Mathf.Max(0.1f, animSpeed);
+        }
+        _bossAtackAnimeManager?.SetAnimationSpeed(animSpeed);
+
+        if (!IsServer) return;
+
+        if (!_appliedSurvivalSpeedBoost)
+        {
+            _appliedSurvivalSpeedBoost = true;
+            _needApproachDistance = Mathf.Max(_needApproachDistance, _survivalApproachDistance);
+            _attackDistance = Mathf.Max(_attackDistance, _survivalApproachDistance);
+            _jumpAttackDistance = Mathf.Max(_jumpAttackDistance, _survivalApproachDistance);
+            if (_agent != null)
+            {
+                _baseAgentSpeed = _agent.MoveSpeed;
+            }
+        }
+
+        _actionCoolTime = isSecondForm ? _survivalActionCoolTimeSecondForm : _survivalActionCoolTimeNormal;
+        if (_agent != null && _baseAgentSpeed > 0f)
+        {
+            float moveMul = isSecondForm ? _survivalMoveSpeedMultiplier * 1.15f : _survivalMoveSpeedMultiplier;
+            _agent.SetMoveSpeed(_baseAgentSpeed * moveMul);
+        }
     }
 
     public override void FixedUpdate()
@@ -175,6 +226,11 @@ public class BossStateManagement : EnemyMove
                 CancelAttack();
                 _changeSecondForm.ApplySecondFormOnDedicatedServer();
                 _changeSecondForm.ToBESecondFormClientRpc();
+            }
+            ApplySurvivalBossTuningIfNeeded(isSecondForm: true);
+            if (IsSpawned)
+            {
+                SyncSurvivalSecondFormSpeedClientRpc(_survivalAnimSpeedSecondForm);
             }
             _currentState = BossState.Stop;
             _hasDecidedNextAction = false;
@@ -401,5 +457,16 @@ public class BossStateManagement : EnemyMove
         if (IsServer) return;
         if (_machPunch == null) _machPunch = GetComponent<BossMachPunch>();
         if (_machPunch != null) _machPunch.ResetPunchStateLocal();
+    }
+
+    [ClientRpc]
+    private void SyncSurvivalSecondFormSpeedClientRpc(float animSpeed)
+    {
+        if (IsServer) return;
+        if (_bossAnimator != null)
+        {
+            _bossAnimator.speed = Mathf.Max(0.1f, animSpeed);
+        }
+        _bossAtackAnimeManager?.SetAnimationSpeed(animSpeed);
     }
 }

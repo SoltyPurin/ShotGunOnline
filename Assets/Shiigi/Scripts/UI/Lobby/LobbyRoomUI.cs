@@ -24,6 +24,8 @@ public class LobbyRoomUI : LobbyViewBase
     [SerializeField] private TMP_Text _gameModeDescriptionText;
     [SerializeField] private Button _prevGameModeButton;
     [SerializeField] private Button _nextGameModeButton;
+    [SerializeField] private Button _survivalSkillListButton;
+    [SerializeField] private LobbySurvivalSkillListUI _survivalSkillListUI;
 
     public event Action OnLeaveRequested;
     public event Action OnReadyToggleRequested;
@@ -80,6 +82,11 @@ public class LobbyRoomUI : LobbyViewBase
         {
             _nextGameModeButton.onClick.AddListener(() => RequestStepGameMode(1));
             UIButtonSound.ConfigureButton(_nextGameModeButton, UIButtonType.SubAction);
+        }
+        if (_survivalSkillListButton != null)
+        {
+            _survivalSkillListButton.onClick.AddListener(() => _survivalSkillListUI?.Open());
+            UIButtonSound.ConfigureButton(_survivalSkillListButton, UIButtonType.SubAction);
         }
     }
 
@@ -235,6 +242,7 @@ public class LobbyRoomUI : LobbyViewBase
         bool canSwitchMode = interactable && _isLocalHost && !_isStartRequested && GameModeCatalogSO.Instance.Modes.Count > 1;
         if (_prevGameModeButton != null) _prevGameModeButton.interactable = canSwitchMode;
         if (_nextGameModeButton != null) _nextGameModeButton.interactable = canSwitchMode;
+        if (_survivalSkillListButton != null) _survivalSkillListButton.interactable = interactable && !_isStartRequested;
         if (interactable)
         {
             RebuildControllerNavigation(_isLocalHost);
@@ -275,6 +283,14 @@ public class LobbyRoomUI : LobbyViewBase
         bool hasModeControls = isLocalHost &&
                                _prevGameModeButton != null && _prevGameModeButton.gameObject.activeInHierarchy &&
                                _nextGameModeButton != null && _nextGameModeButton.gameObject.activeInHierarchy;
+        bool hasSkillListButton = _survivalSkillListButton != null && _survivalSkillListButton.gameObject.activeInHierarchy;
+
+        Selectable downFromPrimary = hasModeControls
+            ? (Selectable)_prevGameModeButton
+            : (hasSkillListButton ? (Selectable)_survivalSkillListButton : _leaveButton);
+        Selectable upFromLeave = hasSkillListButton
+            ? (Selectable)_survivalSkillListButton
+            : (hasModeControls ? (Selectable)_prevGameModeButton : primary);
 
         if (hasModeControls)
         {
@@ -282,7 +298,7 @@ public class LobbyRoomUI : LobbyViewBase
             {
                 mode = Navigation.Mode.Explicit,
                 selectOnUp = primary,
-                selectOnDown = _leaveButton,
+                selectOnDown = hasSkillListButton ? (Selectable)_survivalSkillListButton : _leaveButton,
                 selectOnLeft = _nextGameModeButton,
                 selectOnRight = _nextGameModeButton
             };
@@ -291,9 +307,21 @@ public class LobbyRoomUI : LobbyViewBase
             {
                 mode = Navigation.Mode.Explicit,
                 selectOnUp = primary,
-                selectOnDown = _leaveButton,
+                selectOnDown = hasSkillListButton ? (Selectable)_survivalSkillListButton : _leaveButton,
                 selectOnLeft = _prevGameModeButton,
                 selectOnRight = _prevGameModeButton
+            };
+        }
+
+        if (hasSkillListButton)
+        {
+            _survivalSkillListButton.navigation = new Navigation
+            {
+                mode = Navigation.Mode.Explicit,
+                selectOnUp = hasModeControls ? (Selectable)_prevGameModeButton : primary,
+                selectOnDown = _leaveButton,
+                selectOnLeft = primary,
+                selectOnRight = primary
             };
         }
 
@@ -301,7 +329,7 @@ public class LobbyRoomUI : LobbyViewBase
         {
             mode = Navigation.Mode.Explicit,
             selectOnUp = _leaveButton,
-            selectOnDown = hasModeControls ? _prevGameModeButton : _leaveButton,
+            selectOnDown = downFromPrimary,
             selectOnLeft = _leaveButton,
             selectOnRight = _leaveButton
         };
@@ -309,7 +337,7 @@ public class LobbyRoomUI : LobbyViewBase
         _leaveButton.navigation = new Navigation
         {
             mode = Navigation.Mode.Explicit,
-            selectOnUp = hasModeControls ? _prevGameModeButton : primary,
+            selectOnUp = upFromLeave,
             selectOnDown = primary,
             selectOnLeft = primary,
             selectOnRight = primary
@@ -360,6 +388,13 @@ public class LobbyRoomUI : LobbyViewBase
             _nextGameModeButton.gameObject.SetActive(showArrows);
             _nextGameModeButton.interactable = canInteract;
         }
+
+        if (_survivalSkillListButton != null)
+        {
+            // ホスト・クライアント問わず、ルーム画面からいつでもサバイバルスキル一覧を確認できるように表示する
+            _survivalSkillListButton.gameObject.SetActive(true);
+            _survivalSkillListButton.interactable = !_isStartRequested && (_canvasGroup == null || _canvasGroup.interactable);
+        }
     }
 
     private void RequestStepGameMode(int step)
@@ -381,6 +416,13 @@ public class LobbyRoomUI : LobbyViewBase
         {
             _gameModeDescriptionText.text = next.Description;
         }
+
+        if (_survivalSkillListButton != null)
+        {
+            _survivalSkillListButton.gameObject.SetActive(true);
+            _survivalSkillListButton.interactable = !_isStartRequested && (_canvasGroup == null || _canvasGroup.interactable);
+        }
+        RebuildControllerNavigation(_isLocalHost);
 
         OnGameModeChangeRequested?.Invoke(next.ModeId);
     }

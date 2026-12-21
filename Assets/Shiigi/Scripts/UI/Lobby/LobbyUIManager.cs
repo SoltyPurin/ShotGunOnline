@@ -16,6 +16,7 @@ public class LobbyUIManager : MonoBehaviour
     [SerializeField] private CreateRoomDialogUI _createRoomDialogUI;
     [SerializeField] private ConfirmDialogUI _confirmDialogUI;
     [SerializeField] private LobbyRoomUI _roomUI;
+    [SerializeField] private LobbySurvivalSkillListUI _survivalSkillListUI;
 
     [Header("ローディング表示用オブジェクト")]
     [SerializeField] private LoadingOverlayController _loadingOverlay;
@@ -39,6 +40,8 @@ public class LobbyUIManager : MonoBehaviour
     [SerializeField] private GameObject _menuToggleHamburgerIcon;
     [SerializeField] private GameObject _menuToggleCloseIcon;
     [SerializeField] private string _titleSceneName = "Title";
+    [Tooltip("ホストが準備完了キー(R / R2)を長押ししてゲーム開始するまでの秒数")]
+    [SerializeField] private float _hostQuickStartHoldDuration = 1.0f;
 
     [Header("プレイヤー名変更設定")]
     [Tooltip("プレイヤー名変更ボタン（ハンバーガーメニュー未設定時のみ自動生成）")]
@@ -65,6 +68,7 @@ public class LobbyUIManager : MonoBehaviour
     private bool _isEditingPlayerName;
     private bool _isStartingGame;
     private bool _isStartupWaiting;
+    private float _hostQuickStartHoldElapsed;
     private RectTransform[] _startupTransitionBands;
 
     public bool IsMenuOpen => _isMenuOpen || _isHamburgerOpen;
@@ -468,6 +472,7 @@ public class LobbyUIManager : MonoBehaviour
         {
             _hamburgerMenuUI.OnMatchingMenuRequested -= OpenMatchingMenuFromHamburger;
             _hamburgerMenuUI.OnEditNameRequested -= OpenPlayerNameKeyboard;
+            _hamburgerMenuUI.OnSurvivalSkillListRequested -= OpenSurvivalSkillListFromHamburger;
             _hamburgerMenuUI.OnReturnToTitleRequested -= RequestReturnToTitle;
             _hamburgerMenuUI.OnCloseRequested -= CloseHamburgerMenu;
         }
@@ -522,11 +527,16 @@ public class LobbyUIManager : MonoBehaviour
 
     private void HandleQuickReadyToggleInput()
     {
-        if (!CanToggleMenu() || _isMenuOpen || _isHamburgerOpen || LobbyViewBase.IsModalOpen) return;
+        if (!CanToggleMenu() || _isMenuOpen || _isHamburgerOpen || LobbyViewBase.IsModalOpen)
+        {
+            ResetHostQuickStartHold();
+            return;
+        }
 
         // Dedicated Server 直接接続時の待機中は、同じクイック準備完了キーでサーバーへ Ready トグルを送信
         if (DirectLobbyReadySync.IsDirectReadyActive)
         {
+            ResetHostQuickStartHold();
             if (_isBusyOperation || _isStartingGame) return;
             if (!LobbyUIInputHelper.WasQuickReadyTogglePressedThisFrame()) return;
 
@@ -535,12 +545,56 @@ public class LobbyUIManager : MonoBehaviour
             return;
         }
 
-        if (_currentState != LobbyUIState.InRoom) return;
+        if (_currentState != LobbyUIState.InRoom)
+        {
+            ResetHostQuickStartHold();
+            return;
+        }
 
         var session = _sessionService?.CurrentSession;
-        if (session == null || session.IsHost || session.CurrentPlayer == null) return;
+        if (session == null || session.CurrentPlayer == null)
+        {
+            ResetHostQuickStartHold();
+            return;
+        }
         // Relay公開専用サーバーでは DirectLobbyReadySync 側で Ready を管理するため、非稼働時は UGS 側へ送信しない
-        if (SessionPlayerPropertyHelper.IsDedicatedServerSession(session)) return;
+        if (SessionPlayerPropertyHelper.IsDedicatedServerSession(session))
+        {
+            ResetHostQuickStartHold();
+            return;
+        }
+
+        // ホスト時は準備完了キー（R / R2）長押しでゲーム開始
+        if (session.IsHost)
+        {
+            if (_isBusyOperation || _isStartingGame || !SessionPlayerPropertyHelper.CanHostStartGame(session))
+            {
+                ResetHostQuickStartHold();
+                return;
+            }
+
+            if (LobbyUIInputHelper.IsQuickReadyToggleHeld())
+            {
+                float holdDuration = Mathf.Max(0.15f, _hostQuickStartHoldDuration);
+                _hostQuickStartHoldElapsed += Time.unscaledDeltaTime;
+                float progress = Mathf.Clamp01(_hostQuickStartHoldElapsed / holdDuration);
+                _partyHudUI?.SetHostStartHoldProgress(progress);
+
+                if (_hostQuickStartHoldElapsed >= holdDuration)
+                {
+                    ResetHostQuickStartHold();
+                    UISound.Play(UISoundType.Enter);
+                    StartGame();
+                }
+            }
+            else
+            {
+                ResetHostQuickStartHold();
+            }
+            return;
+        }
+
+        ResetHostQuickStartHold();
         if (_isUpdatingReady || _isBusyOperation || _isStartingGame) return;
 
         if (!LobbyUIInputHelper.WasQuickReadyTogglePressedThisFrame()) return;
@@ -548,6 +602,15 @@ public class LobbyUIManager : MonoBehaviour
         bool currentReady = SessionPlayerPropertyHelper.IsPlayerReady(session.CurrentPlayer);
         UISound.Play(currentReady ? UISoundType.Cancel : UISoundType.Enter);
         HandleToggleReadyRequested();
+    }
+
+    private void ResetHostQuickStartHold()
+    {
+        if (_hostQuickStartHoldElapsed > 0f)
+        {
+            _hostQuickStartHoldElapsed = 0f;
+            _partyHudUI?.SetHostStartHoldProgress(0f);
+        }
     }
 
     private void HandleControllerMenuInput()
@@ -800,6 +863,8 @@ public class LobbyUIManager : MonoBehaviour
         if (_loadingOverlay != null && (_loadingOverlay.IsVisible || _loadingOverlay.gameObject.activeInHierarchy)) return false;
         if (_createRoomDialogUI != null && _createRoomDialogUI.gameObject.activeInHierarchy) return false;
         if (_confirmDialogUI != null && _confirmDialogUI.gameObject.activeInHierarchy) return false;
+        if (_survivalSkillListUI != null && _survivalSkillListUI.gameObject.activeInHierarchy) return false;
+        if (LobbyViewBase.IsModalOpen) return false;
         return true;
     }
 
@@ -830,10 +895,23 @@ public class LobbyUIManager : MonoBehaviour
         _hamburgerMenuUI.OnMatchingMenuRequested += OpenMatchingMenuFromHamburger;
         _hamburgerMenuUI.OnEditNameRequested -= OpenPlayerNameKeyboard;
         _hamburgerMenuUI.OnEditNameRequested += OpenPlayerNameKeyboard;
+        _hamburgerMenuUI.OnSurvivalSkillListRequested -= OpenSurvivalSkillListFromHamburger;
+        _hamburgerMenuUI.OnSurvivalSkillListRequested += OpenSurvivalSkillListFromHamburger;
         _hamburgerMenuUI.OnReturnToTitleRequested -= RequestReturnToTitle;
         _hamburgerMenuUI.OnReturnToTitleRequested += RequestReturnToTitle;
         _hamburgerMenuUI.OnCloseRequested -= CloseHamburgerMenu;
         _hamburgerMenuUI.OnCloseRequested += CloseHamburgerMenu;
+    }
+
+    private void OpenSurvivalSkillListFromHamburger()
+    {
+        if (!CanToggleMenu()) return;
+
+        if (_survivalSkillListUI == null)
+        {
+            _survivalSkillListUI = FindAnyObjectByType<LobbySurvivalSkillListUI>(FindObjectsInactive.Include);
+        }
+        _survivalSkillListUI?.Open();
     }
 
     private void RefreshHudVisuals()

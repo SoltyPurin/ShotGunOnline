@@ -1407,6 +1407,36 @@ public class SurvivalModeManager : MonoBehaviour
         if (!_isGameActive || _hasTriggeredAllDeadEnd || !IsServerAuthority) return;
         Vector3 safePosition = _arenaLocator.ResolveNearestSafeFloorPoint(position, SurvivalPlayerAgent.ActiveAgents);
         int expValue = _experienceSystem.GetExpForEnemy(enemyType);
+
+        // ボス・中ボス撃破時はモンスト風に経験値ソウルを放射状へ大量ドロップし、大ボスは宝箱も出現させる
+        if (enemyType == EnemyType.Boss)
+        {
+            const int bossSoulBurstCount = 14;
+            int expPerSoul = Mathf.Max(2, Mathf.CeilToInt((float)expValue / bossSoulBurstCount));
+            ScatterBonusExpSoulsServer(safePosition, bossSoulBurstCount, expPerSoul);
+
+            // 最終ボス撃破（クリア直前）以外は撃破位置にボーナス宝箱と回復オーブをドロップ
+            bool isFinalBossClear = _hasSpawnedFinalBoss &&
+                (_activeFinalBoss == null ||
+                 (_activeFinalBoss.TryGetComponent<EnemyTakeDamage>(out var fbDmg) && fbDmg.IsDead));
+            if (!isFinalBossClear)
+            {
+                _eventDirector.TrySpawnBossDropChestServer(safePosition, _eventCatalog, _eventContext);
+                Vector3 orbOffset = new Vector3(1.2f, -0.6f, 0f);
+                Vector3 orbPos = _arenaLocator.ResolveNearestSafeFloorPoint(safePosition + orbOffset, SurvivalPlayerAgent.ActiveAgents);
+                TrySpawnHealOrbFromServer(orbPos, EnemyType.Boss);
+            }
+            return;
+        }
+
+        if (enemyType == EnemyType.Middle)
+        {
+            const int midBossSoulBurstCount = 6;
+            int expPerSoul = Mathf.Max(1, Mathf.CeilToInt((float)expValue / midBossSoulBurstCount));
+            ScatterBonusExpSoulsServer(safePosition, midBossSoulBurstCount, expPerSoul);
+            return;
+        }
+
         int soulId = _expSoulSystem.SpawnServer(
             safePosition,
             expValue,

@@ -45,6 +45,10 @@ public class StageController : MonoBehaviour, ISpawnPointProvider
     [Tooltip("ボスの落下復帰や雑魚召喚の基準点（SpawonPoint2 / BossReturnPoint 等）")]
     [SerializeField] private Transform _bossReturnPoint;
 
+    [Header("サバイバル敵スポーンポイント（任意・未設定時は子階層から自動取得）")]
+    [Tooltip("サバイバルモードで敵が出現する地点群。マルチプレイで人数が多いほど複数ポイントから同時出現します")]
+    [SerializeField] private List<SurvivalEnemySpawnPoint> _survivalEnemySpawnPoints = new List<SurvivalEnemySpawnPoint>();
+
     [Header("ステージ常設ネットワークギミック（任意）")]
     [Tooltip("ステージ読み込み時にサーバーから同期Spawnし、ステージ破棄時に自動Despawnするギミック")]
     [SerializeField] private List<NetworkGimmickEntry> _networkGimmicks = new List<NetworkGimmickEntry>();
@@ -58,6 +62,7 @@ public class StageController : MonoBehaviour, ISpawnPointProvider
     public IReadOnlyList<Transform> RespawnPoints => _respawnPoints;
     public Wave StageWave => _stageWave;
     public Transform BossReturnPoint => _bossReturnPoint;
+    public IReadOnlyList<SurvivalEnemySpawnPoint> SurvivalEnemySpawnPoints => _survivalEnemySpawnPoints;
 
     private void Awake()
     {
@@ -118,6 +123,15 @@ public class StageController : MonoBehaviour, ISpawnPointProvider
         if (_stageWave == null)
         {
             _stageWave = GetComponentInChildren<Wave>(true);
+        }
+
+        if (_survivalEnemySpawnPoints == null || _survivalEnemySpawnPoints.Count == 0)
+        {
+            var foundPoints = GetComponentsInChildren<SurvivalEnemySpawnPoint>(false);
+            if (foundPoints != null && foundPoints.Length > 0)
+            {
+                _survivalEnemySpawnPoints = new List<SurvivalEnemySpawnPoint>(foundPoints);
+            }
         }
 
         if (_respawnPoints == null || _respawnPoints.Count == 0)
