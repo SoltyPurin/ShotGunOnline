@@ -40,36 +40,36 @@ public class SurvivalFinalBossController : NetworkBehaviour
     [SerializeField] private float _orbitSpeedDeg = 115f;
 
     [Header("専用技クールダウン・溜め周囲爆発パラメータ")]
-    [Min(2f)] [SerializeField] private float _shockwaveIntervalNormal = 5.4f;
-    [Min(2f)] [SerializeField] private float _shockwaveIntervalEnraged = 3.8f;
-    [Min(0.4f)] [SerializeField] private float _shockwaveTelegraphSeconds = 2.10f;
+    [Min(2f)] [SerializeField] private float _shockwaveIntervalNormal = 3.6f;
+    [Min(2f)] [SerializeField] private float _shockwaveIntervalEnraged = 2.4f;
+    [Min(0.4f)] [SerializeField] private float _shockwaveTelegraphSeconds = 1.45f;
     [Min(1.5f)] [SerializeField] private float _shockwaveRadius = 5.4f;
 
     [Header("技1: 深紅ホーミング弾連射")]
     [Min(2)] [SerializeField] private int _homingCountNormal = 5;
     [Min(2)] [SerializeField] private int _homingCountEnraged = 8;
-    [Min(0.08f)] [SerializeField] private float _homingFireInterval = 0.24f;
-    [Min(2f)] [SerializeField] private float _homingSpeed = 5.6f;
-    [Min(30f)] [SerializeField] private float _homingTurnRateDeg = 140f;
+    [Min(0.08f)] [SerializeField] private float _homingFireInterval = 0.17f;
+    [Min(2f)] [SerializeField] private float _homingSpeed = 6.8f;
+    [Min(30f)] [SerializeField] private float _homingTurnRateDeg = 165f;
     [Min(1f)] [SerializeField] private float _homingLifetime = 3.8f;
 
     [Header("技3: 広域深紅落雷")]
     [Min(1)] [SerializeField] private int _lightningWavesNormal = 2;
     [Min(1)] [SerializeField] private int _lightningWavesEnraged = 3;
-    [Min(0.4f)] [SerializeField] private float _lightningTelegraphSeconds = 1.45f;
+    [Min(0.4f)] [SerializeField] private float _lightningTelegraphSeconds = 1.05f;
     [Min(1f)] [SerializeField] private float _lightningRadius = 2.2f;
 
     [Header("技4: 全方位オーブリング弾幕")]
     [Min(6)] [SerializeField] private int _spiralCountNormal = 12;
     [Min(8)] [SerializeField] private int _spiralCountEnraged = 16;
-    [Min(2f)] [SerializeField] private float _spiralSpeed = 6.0f;
+    [Min(2f)] [SerializeField] private float _spiralSpeed = 7.2f;
 
     [Header("技5: 溜め追尾5連落雷")]
-    [Min(0.4f)] [SerializeField] private float _pursuitChargeSeconds = 1.10f;
+    [Min(0.4f)] [SerializeField] private float _pursuitChargeSeconds = 0.75f;
     [Min(3)] [SerializeField] private int _pursuitStrikeCountNormal = 5;
     [Min(3)] [SerializeField] private int _pursuitStrikeCountEnraged = 7;
-    [Min(0.15f)] [SerializeField] private float _pursuitStrikeInterval = 0.42f;
-    [Min(0.6f)] [SerializeField] private float _pursuitTelegraphSeconds = 1.35f;
+    [Min(0.15f)] [SerializeField] private float _pursuitStrikeInterval = 0.30f;
+    [Min(0.6f)] [SerializeField] private float _pursuitTelegraphSeconds = 0.95f;
     [Min(1f)] [SerializeField] private float _pursuitStrikeRadius = 2.15f;
 
     private readonly NetworkVariable<bool> _isFinalBoss = new NetworkVariable<bool>(

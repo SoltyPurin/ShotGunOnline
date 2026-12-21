@@ -12,6 +12,14 @@ public class BossAnimeManager : MonoBehaviour
     public void PlayJumpAtack() => _bossAnimator.SetTrigger("IsFall");
     public void PlayMachPunch() => _bossAnimator.SetTrigger("IsPunch");
 
+    public void SetAnimationSpeed(float speed)
+    {
+        if (_bossAnimator != null)
+        {
+            _bossAnimator.speed = Mathf.Max(0.1f, speed);
+        }
+    }
+
     public void ResetAllTriggers()
     {
         if (_bossAnimator == null) return;

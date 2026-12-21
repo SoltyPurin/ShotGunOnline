@@ -97,6 +97,39 @@ public class SurvivalEventDirector
     }
 
     /// <summary>
+    /// ボス撃破位置に護衛なしのボーナス宝箱（GoldenChestEventSO）を即時ドロップする。
+    /// </summary>
+    public bool TrySpawnBossDropChestServer(Vector3 dropPosition, SurvivalEventCatalogConfig catalog, SurvivalEventContext context)
+    {
+        if (catalog == null || catalog.Events == null || context == null) return false;
+
+        int chestCatalogIndex = -1;
+        GoldenChestEventSO chestDef = null;
+        for (int i = 0; i < catalog.Events.Count; i++)
+        {
+            if (catalog.Events[i] is GoldenChestEventSO found)
+            {
+                chestCatalogIndex = i;
+                chestDef = found;
+                break;
+            }
+        }
+
+        if (chestDef == null) return false;
+
+        RefreshActivePositionsBuffer();
+        int instanceId = _nextEventInstanceId++;
+        ISurvivalWorldEventRuntime runtime = chestDef.CreateBossDropRuntime(instanceId, chestCatalogIndex, dropPosition);
+        if (runtime == null || !runtime.TryStartServer(context, _activePositionsBuffer))
+        {
+            return false;
+        }
+
+        _activeRuntimes.Add(runtime);
+        return true;
+    }
+
+    /// <summary>
     /// サーバーまたはクライアントで受信した汎用スナップショットをローカルのワールド空間ビューへ反映する。
     /// </summary>
     public void ApplySnapshotLocal(in SurvivalWorldEventSnapshot snapshot, SurvivalEventCatalogConfig catalog)

@@ -34,6 +34,10 @@ public class BossMachPunch : MonoBehaviour
     private void Start()
     {
         _punchSpeed = JsonSaver.Instance.EnemyJson.PunchSpeed;
+        if (SurvivalModeManager.Instance != null)
+        {
+            _punchSpeed *= 1.35f;
+        }
         _attenuationRate = JsonSaver.Instance.EnemyJson.AttenuationRate;
         if (_stateManagement == null)
         {
