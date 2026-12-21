@@ -79,12 +79,22 @@ public class SurvivalUpgradePanelUI : MonoBehaviour
     [SerializeField] private Ease _compactEnterEase = Ease.OutCubic;
     [SerializeField] private bool _useUnscaledTime = true;
 
+    [Header("マウス誤爆防止")]
+    [Tooltip("パネル表示・切替直後にマウスクリックを受け付けない猶予時間（秒）")]
+    [Min(0f)] [SerializeField] private float _mouseClickGuardSeconds = 0.45f;
+    [Tooltip("有効時はマウスクリック1回目で確認選択、2回目で決定する（キーボード/パッドは1回で即決定）")]
+    [SerializeField] private bool _requireDoubleClickConfirm = true;
+    [SerializeField] private Color _mouseArmedOutlineColor = Color.white;
+
     private readonly List<PresentedChoice> _currentChoices = new List<PresentedChoice>(3);
     private Action<int> _onSelectedIndexCallback;
     private bool _hasSelected;
     private bool _isShowing;
     private bool _isCompactView;
     private bool _isManualExpanded;
+    private float _mouseClickUnlockTime;
+    private int _armedMouseSlotIndex = -1;
+    private string _defaultCountdownMessage;
 
     private RectTransform _panelRect;
     private CanvasGroup _panelCanvasGroup;
@@ -126,7 +136,74 @@ public class SurvivalUpgradePanelUI : MonoBehaviour
             var btn = slots[i].CardButton;
             if (btn != null)
             {
-                btn.onClick.AddListener(() => SelectChoice(index));
+                btn.onClick.AddListener(() => OnCardMouseClicked(index));
+            }
+        }
+    }
+
+    private void OnCardMouseClicked(int index)
+    {
+        if (!_isShowing || _hasSelected) return;
+        if (index < 0 || index >= _currentChoices.Count) return;
+
+        // パネル表示・展開直後の射撃クリック誤爆を防ぐ
+        if (Time.unscaledTime < _mouseClickUnlockTime)
+        {
+            ClearCardSelectionFocus();
+            return;
+        }
+
+        if (_requireDoubleClickConfirm)
+        {
+            if (_armedMouseSlotIndex != index)
+            {
+                _armedMouseSlotIndex = index;
+                RefreshArmedSlotVisuals();
+                UISound.Play(UISoundType.Enter);
+                ClearCardSelectionFocus();
+                return;
+            }
+        }
+
+        SelectChoice(index);
+    }
+
+    private void ResetMouseClickGuard()
+    {
+        _mouseClickUnlockTime = Time.unscaledTime + Mathf.Max(0f, _mouseClickGuardSeconds);
+        _armedMouseSlotIndex = -1;
+        RefreshArmedSlotVisuals();
+    }
+
+    private void RefreshArmedSlotVisuals()
+    {
+        UpdateArmedVisualsForSlots(_choiceSlots);
+        UpdateArmedVisualsForSlots(_compactChoiceSlots);
+
+        if (_countdownText != null && !string.IsNullOrEmpty(_defaultCountdownMessage))
+        {
+            if (_armedMouseSlotIndex >= 0 && _armedMouseSlotIndex < _currentChoices.Count)
+            {
+                var armed = _currentChoices[_armedMouseSlotIndex];
+                _countdownText.text = $"<color=#FFE066><b>[{armed.Title}]</b></color> をせんたくちゅう — もういちど クリックで けってい！";
+            }
+            else
+            {
+                _countdownText.text = _defaultCountdownMessage;
+            }
+        }
+    }
+
+    private void UpdateArmedVisualsForSlots(ChoiceSlot[] slots)
+    {
+        if (slots == null) return;
+        for (int i = 0; i < slots.Length && i < _currentChoices.Count; i++)
+        {
+            var slot = slots[i];
+            bool isArmed = i == _armedMouseSlotIndex;
+            if (slot.CardOutline != null)
+            {
+                slot.CardOutline.effectColor = isArmed ? _mouseArmedOutlineColor : _currentChoices[i].AccentColor;
             }
         }
     }
@@ -203,9 +280,12 @@ public class SurvivalUpgradePanelUI : MonoBehaviour
         }
         if (_countdownText != null)
         {
-            _countdownText.text = pendingCount > 1
-                ? $"キー [1][2][3] / クリック / パッド じゅうじキー（のこり {pendingCount} かい）"
-                : "キー [1][2][3] / クリック / パッド じゅうじキー でえらぶ";
+            _countdownText.richText = true;
+            string clickLabel = _requireDoubleClickConfirm ? "2かいクリック" : "クリック";
+            _defaultCountdownMessage = pendingCount > 1
+                ? $"キー [1][2][3] / {clickLabel} / パッド じゅうじキー（のこり {pendingCount} かい）"
+                : $"キー [1][2][3] / {clickLabel} / パッド じゅうじキー でえらぶ";
+            _countdownText.text = _defaultCountdownMessage;
         }
         if (_waitingNoticeText != null)
         {
@@ -235,6 +315,7 @@ public class SurvivalUpgradePanelUI : MonoBehaviour
         }
 
         PlayShowAnimation();
+        ResetMouseClickGuard();
         ClearCardSelectionFocus();
     }
 
@@ -286,7 +367,11 @@ public class SurvivalUpgradePanelUI : MonoBehaviour
                     slot.TagText.color = choice.AccentColor;
                 }
                 if (slot.TitleText != null) slot.TitleText.text = choice.Title;
-                if (slot.DescriptionText != null) slot.DescriptionText.text = choice.Description;
+                if (slot.DescriptionText != null)
+                {
+                    slot.DescriptionText.richText = true;
+                    slot.DescriptionText.text = SurvivalUpgradeDescriptionFormatter.Format(choice.Description, choice.AccentColor);
+                }
 
                 bool hasKeyboardIcon = slot.KeyboardHintIcon != null && slot.KeyboardHintIcon.sprite != null;
                 bool hasGamepadIcon = slot.GamepadHintIcon != null && slot.GamepadHintIcon.sprite != null;
@@ -561,6 +646,7 @@ public class SurvivalUpgradePanelUI : MonoBehaviour
 
         _isCompactView = false;
         _isManualExpanded = true;
+        ResetMouseClickGuard();
 
         if (_compactCanvasGroup != null)
         {
@@ -626,6 +712,7 @@ public class SurvivalUpgradePanelUI : MonoBehaviour
 
         _isCompactView = true;
         _isManualExpanded = false;
+        ResetMouseClickGuard();
 
         if (_panelCanvasGroup != null)
         {
