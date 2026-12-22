@@ -175,14 +175,17 @@ public class SessionDisconnectHandler : IDisposable
             }
 
             _gameInputBlocker.BlockAllGameInputs();
-            Time.timeScale = 0f;
             TryCacheDialogFromScene();
+            // NetworkManager.Shutdown() の内部処理が滞留して NativeCollection リークを起こさないよう、
+            // timeScale を止める前にネットワークの切断とシャットダウンを完了させる。
             await _cleanupSessionAsync();
 
             if (_isApplicationQuitting || SceneManager.GetActiveScene().name == _titleSceneName)
             {
                 return;
             }
+
+            Time.timeScale = 0f;
 
             if (_canvasObj != null)
             {
