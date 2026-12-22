@@ -346,15 +346,25 @@ public class SurvivalEnemyStatusEffect : MonoBehaviour
             if (sr.sprite != null)
             {
                 float ext = Mathf.Max(sr.bounds.extents.x, sr.bounds.extents.y);
-                if (ext > maxBoundsExtent && ext < 4.0f)
+                if (ext > maxBoundsExtent && ext < 14.0f)
                 {
                     maxBoundsExtent = ext;
                 }
             }
         }
 
+        float minRadius = 0.38f;
+        if (GetComponent<BossHP>() != null)
+        {
+            minRadius = 2.15f;
+        }
+        else if (GetComponent<MediumArmorTakeDamage>() != null)
+        {
+            minRadius = 1.15f;
+        }
+
         _vfxSortingOrder = maxOrder + 3;
-        _visualRadius = Mathf.Clamp(maxBoundsExtent * 0.80f, 0.38f, 1.85f);
+        _visualRadius = Mathf.Clamp(maxBoundsExtent * 0.85f, minRadius, 4.5f);
     }
 
     private void EnsureFlameWispsCreated()
@@ -399,7 +409,7 @@ public class SurvivalEnemyStatusEffect : MonoBehaviour
                 BaseX = baseX,
                 BaseY = baseY,
                 RiseHeight = _visualRadius * Random.Range(0.75f, 1.15f),
-                BaseScale = Mathf.Clamp(_visualRadius * Random.Range(0.72f, 0.98f), 0.48f, 1.45f),
+                BaseScale = Mathf.Clamp(_visualRadius * Random.Range(0.76f, 1.02f), 0.48f, 3.6f),
             };
         }
     }
@@ -460,7 +470,7 @@ public class SurvivalEnemyStatusEffect : MonoBehaviour
                 BaseX = Mathf.Cos(angle) * _visualRadius * 0.92f,
                 BaseY = Mathf.Sin(angle) * _visualRadius * 0.72f + _visualRadius * 0.1f,
                 DriftRadius = _visualRadius * 0.14f,
-                BaseScale = Mathf.Clamp(_visualRadius * Random.Range(0.55f, 0.78f), 0.36f, 1.05f),
+                BaseScale = Mathf.Clamp(_visualRadius * Random.Range(0.58f, 0.82f), 0.36f, 2.4f),
             };
         }
     }
@@ -523,7 +533,7 @@ public class SurvivalEnemyStatusEffect : MonoBehaviour
 
         if (_frostCrystalTransform != null)
         {
-            float crystalScale = Mathf.Clamp(_visualRadius * 1.55f, 0.72f, 2.9f);
+            float crystalScale = Mathf.Clamp(_visualRadius * 1.65f, 0.72f, 6.2f);
             float popIn = Mathf.Clamp01(_frostVisualTime / 0.10f);
             float s = crystalScale * Mathf.Lerp(0.75f, 1.0f, popIn);
             _frostCrystalTransform.localPosition = new Vector3(shakeX, -_visualRadius * 0.05f, 0f);

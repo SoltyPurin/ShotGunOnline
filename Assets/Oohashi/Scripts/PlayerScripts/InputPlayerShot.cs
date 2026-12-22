@@ -200,8 +200,8 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
     private bool _autoChargeShotConsumedWhileHeld = false;
 
     private const float SECOND_STAGE_MAX_CHARGE = 2.0f;
-    private const float SMG_FIRE_INTERVAL = 0.11f;
-    private const float SMG_MIN_FIRE_INTERVAL = 0.055f;
+    private const float SMG_FIRE_INTERVAL = 0.16f;
+    private const float SMG_MIN_FIRE_INTERVAL = 0.095f;
 
     public bool HasTwoStageUltCharge => _hasTwoStageUltCharge;
     public float SecondStageChargeRatio01 => Mathf.Clamp01(_secondStageChargeTime / SECOND_STAGE_MAX_CHARGE);

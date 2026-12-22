@@ -583,7 +583,7 @@ public class SurvivalModeManager : MonoBehaviour
 
         if (state.Upgrades.HasSmgMode)
         {
-            mul *= 0.55f;
+            mul *= 0.30f;
         }
 
         return mul;
