@@ -6141,6 +6141,10 @@ PrefabInstance:
       propertyPath: m_Name
       value: ScoreManager
       objectReference: {fileID: 0}
+    - target: {fileID: 5118224042527167640, guid: f3ff41353a4ac314f8330f86750e518d, type: 3}
+      propertyPath: m_IsActive
+      value: 1
+      objectReference: {fileID: 0}
     - target: {fileID: 7798705876379969893, guid: f3ff41353a4ac314f8330f86750e518d, type: 3}
       propertyPath: m_LocalPosition.x
       value: 0
