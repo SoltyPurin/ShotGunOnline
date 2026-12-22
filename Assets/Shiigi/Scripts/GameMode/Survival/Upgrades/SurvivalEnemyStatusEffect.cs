@@ -343,28 +343,47 @@ public class SurvivalEnemyStatusEffect : MonoBehaviour
                 maxOrder = sr.sortingOrder;
             }
 
-            if (sr.sprite != null)
+            if (sr.sprite != null && sr.enabled && sr.gameObject.activeInHierarchy)
             {
                 float ext = Mathf.Max(sr.bounds.extents.x, sr.bounds.extents.y);
-                if (ext > maxBoundsExtent && ext < 14.0f)
+                if (ext > maxBoundsExtent && ext < 5.0f)
                 {
                     maxBoundsExtent = ext;
                 }
             }
         }
 
-        float minRadius = 0.38f;
+        // 物理コライダーがある場合は敵本体の実寸として優先参照する（非表示エフェクトによる誤計測を防止）
+        float measuredRadius = maxBoundsExtent;
+        if (TryGetComponent<Collider2D>(out var rootCol) && rootCol.enabled)
+        {
+            float colExt = Mathf.Max(rootCol.bounds.extents.x, rootCol.bounds.extents.y);
+            if (colExt > 0.15f && colExt < 6.0f)
+            {
+                measuredRadius = colExt;
+            }
+        }
+
+        float minRadius;
+        float maxRadius;
         if (GetComponent<BossHP>() != null)
         {
-            minRadius = 2.15f;
+            minRadius = 2.0f;
+            maxRadius = 3.4f;
         }
         else if (GetComponent<MediumArmorTakeDamage>() != null)
         {
-            minRadius = 1.15f;
+            minRadius = 1.0f;
+            maxRadius = 1.65f;
+        }
+        else
+        {
+            minRadius = 0.35f;
+            maxRadius = 0.72f;
         }
 
         _vfxSortingOrder = maxOrder + 3;
-        _visualRadius = Mathf.Clamp(maxBoundsExtent * 0.85f, minRadius, 4.5f);
+        _visualRadius = Mathf.Clamp(measuredRadius * 0.90f, minRadius, maxRadius);
     }
 
     private void EnsureFlameWispsCreated()

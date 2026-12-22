@@ -15,7 +15,7 @@ MonoBehaviour:
   _id: smg_rapid_fire
   _title: "サブマシンガンか"
   _tag: "BOSS RARE / SMG"
-  _description: "ながおしで こうそく連射！（オバヒすると 少し長めに れいきゃく）"
+  _description: "ながおしで こうそく連射！（うちつづけると オバヒする）"
   _accentColor: {r: 1, g: 0.42, b: 0.18, a: 1}
   _rarity: 3
   _weight: 10
