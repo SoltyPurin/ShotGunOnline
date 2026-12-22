@@ -202,6 +202,8 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
     private const float SECOND_STAGE_MAX_CHARGE = 2.0f;
     private const float SMG_FIRE_INTERVAL = 0.16f;
     private const float SMG_MIN_FIRE_INTERVAL = 0.095f;
+    private const float SMG_HEAT_PER_SHOT = 0.38f;
+    private const float SMG_OVERHEAT_COOL_SPEED_MULTIPLIER = 0.72f;
 
     public bool HasTwoStageUltCharge => _hasTwoStageUltCharge;
     public float SecondStageChargeRatio01 => Mathf.Clamp01(_secondStageChargeTime / SECOND_STAGE_MAX_CHARGE);
@@ -231,6 +233,7 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
         _hasTwoStageUltCharge = hasTwoStageUltCharge;
         _hasSmgMode = hasSmgMode;
         _hasAutoCharge = hasAutoCharge;
+        _overHeat?.SetSurvivalOverHeatCoolSpeedMultiplier(hasSmgMode ? SMG_OVERHEAT_COOL_SPEED_MULTIPLIER : 1.0f);
         if (!_hasTwoStageUltCharge)
         {
             _secondStageChargeTime = 0f;
@@ -550,14 +553,9 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
         switch (_stateManager.PlayerState)
         {
             case PlayerState.Normal:
-                // --- レア能力: SMG化（クールタイム・オーバーヒートなしで長押し連射） ---
+                // --- レア能力: SMG化（長押しで高速連射、撃ちすぎると長めのオーバーヒート） ---
                 if (_hasSmgMode)
                 {
-                    if (_overHeat != null)
-                    {
-                        _overHeat.ResetOverHeat();
-                    }
-                    _shootState = ShootState.CanShoot;
                     _isDecChargeTime = false;
                     _canDecChargeValue = false;
                     _isCharge = false;
@@ -566,6 +564,13 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
 
                     if (isPushing && IsLocalControl && Time.time >= _smgNextFireTime)
                     {
+                        if (_shootState == ShootState.OverHeat)
+                        {
+                            _smgNextFireTime = Time.time + 0.25f;
+                            _seScript?.PlayDryFire();
+                            break;
+                        }
+
                         // チャージ速度強化はSMGモード中の連射速度（レート）アップへ変換する
                         float rateScale = Mathf.Max(0.5f, _survivalChargeMultiplier * _bonusMultiplier);
                         float effectiveInterval = Mathf.Max(SMG_MIN_FIRE_INTERVAL, SMG_FIRE_INTERVAL / rateScale);
@@ -573,6 +578,7 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
                         const float smgCharge = 0.35f;
                         _shootRange?.CalcChargeAngle(smgCharge);
                         ExecuteShot(smgCharge, false, false, ignoreKnockback: true, ignoreOverheat: true);
+                        _overHeat?.ShotCountPlus(SMG_HEAT_PER_SHOT);
                         if (IsSpawned && Time.unscaledTime - _lastShotRpcTime >= MIN_SHOT_RPC_INTERVAL)
                         {
                             _lastShotRpcTime = Time.unscaledTime;

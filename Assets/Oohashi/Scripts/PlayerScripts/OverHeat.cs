@@ -35,15 +35,20 @@ public class OverHeat : MonoBehaviour
     }
     //オーバーヒート中か否か
     private bool _isOverHeating = false;
-    //打つたびにプラス1してゲージに追加。
-    //常にオーバーヒートゲージは減るがチャージショットはクールタイムもあるので基本オーバーヒートしない
+    //サバイバルモード用: オーバーヒート中の冷却速度倍率（1未満で冷却時間が長くなる）
+    private float _survivalOverHeatCoolSpeedMultiplier = 1.0f;
+
+    public void SetSurvivalOverHeatCoolSpeedMultiplier(float multiplier)
+    {
+        _survivalOverHeatCoolSpeedMultiplier = Mathf.Clamp(multiplier, 0.25f, 3.0f);
+    }
 
     /// <summary>
-    /// オーバーヒートゲージに+1する
+    /// オーバーヒートゲージを加算する（通常1、SMG連射時は軽量加算）
     /// </summary>
-    public void ShotCountPlus()
+    public void ShotCountPlus(float amount = 1f)
     {
-        _initHeatGage++;
+        _initHeatGage += Mathf.Max(0f, amount);
     }
 
     private void FixedUpdate()
@@ -52,7 +57,8 @@ public class OverHeat : MonoBehaviour
         //オバヒゲージが0以上の時に減算していく
         if (_initHeatGage >= 0)
         {
-            _initHeatGage -= Time.fixedDeltaTime * _substructionMultiplier;
+            float coolScale = _isOverHeating ? _survivalOverHeatCoolSpeedMultiplier : 1.0f;
+            _initHeatGage -= Time.fixedDeltaTime * _substructionMultiplier * coolScale;
         }
 
         //現在のオバヒゲージが最大値以上になってなおかつオバヒ中でないときに実行
