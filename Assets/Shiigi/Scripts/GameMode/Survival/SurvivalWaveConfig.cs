@@ -70,7 +70,7 @@ public struct SurvivalResolvedTier
 public struct SurvivalPlayerCountScaling
 {
     [Tooltip("雑魚の1回ポップ数・同時生存上限の倍率")]
-    [Range(0.5f, 3f)] public float EnemyCountMultiplier;
+    [Range(0.5f, 4f)] public float EnemyCountMultiplier;
     [Tooltip("雑魚敵のHP倍率")]
     [Range(0.3f, 3f)] public float MobHpMultiplier;
     [Tooltip("中ボス・大ボスのHP倍率")]
@@ -117,14 +117,14 @@ public class SurvivalWaveConfig : ScriptableObject
     [SerializeField] private string _middleBossBannerTitle = "ちゅうボス しゅつげん!";
     [SerializeField] private string _bossBannerTitle = "ボス しゅつげん!";
 
-    [Header("プレイヤー人数別スケーリング（1人〜4人）")]
+    [Header("プレイヤー人数別スケーリング（1人〜4人、5人以上は自動外挿）")]
     [Tooltip("1人〜4人プレイ時の敵数・雑魚HP・ボスHP・必要経験値・特殊敵上限の補正テーブル")]
     [SerializeField] private SurvivalPlayerCountScaling[] _playerCountScalings = new SurvivalPlayerCountScaling[]
     {
         new SurvivalPlayerCountScaling { EnemyCountMultiplier = 1.00f, MobHpMultiplier = 0.75f, BossHpMultiplier = 0.80f, ExpRequiredMultiplier = 1.00f, SpecialEnemyCapBonus = 0 },
-        new SurvivalPlayerCountScaling { EnemyCountMultiplier = 1.30f, MobHpMultiplier = 1.00f, BossHpMultiplier = 1.25f, ExpRequiredMultiplier = 1.20f, SpecialEnemyCapBonus = 0 },
-        new SurvivalPlayerCountScaling { EnemyCountMultiplier = 1.55f, MobHpMultiplier = 1.15f, BossHpMultiplier = 1.70f, ExpRequiredMultiplier = 1.40f, SpecialEnemyCapBonus = 1 },
-        new SurvivalPlayerCountScaling { EnemyCountMultiplier = 1.75f, MobHpMultiplier = 1.30f, BossHpMultiplier = 2.15f, ExpRequiredMultiplier = 1.55f, SpecialEnemyCapBonus = 1 },
+        new SurvivalPlayerCountScaling { EnemyCountMultiplier = 1.40f, MobHpMultiplier = 1.00f, BossHpMultiplier = 1.25f, ExpRequiredMultiplier = 1.20f, SpecialEnemyCapBonus = 0 },
+        new SurvivalPlayerCountScaling { EnemyCountMultiplier = 1.80f, MobHpMultiplier = 1.15f, BossHpMultiplier = 1.70f, ExpRequiredMultiplier = 1.40f, SpecialEnemyCapBonus = 1 },
+        new SurvivalPlayerCountScaling { EnemyCountMultiplier = 2.35f, MobHpMultiplier = 1.30f, BossHpMultiplier = 2.15f, ExpRequiredMultiplier = 1.55f, SpecialEnemyCapBonus = 2 },
     };
 
     [Header("ソロ補正（旧互換・未設定時フォールバック）")]
@@ -153,7 +153,7 @@ public class SurvivalWaveConfig : ScriptableObject
     [Min(0)] [SerializeField] private int _extraTierMaxAliveAdd = 4;
 
     [Tooltip("パフォーマンス・クラッシュ防止のための同時生存敵数の絶対上限")]
-    [Range(20, 80)] [SerializeField] private int _hardMaxAliveEnemies = 55;
+    [Range(20, 150)] [SerializeField] private int _hardMaxAliveEnemies = 110;
 
     public SurvivalPopTriggerMode PopTriggerMode => _popTriggerMode;
     public float ClearAllNextPopDelaySeconds => Mathf.Max(0.1f, _clearAllNextPopDelaySeconds);
@@ -165,14 +165,26 @@ public class SurvivalWaveConfig : ScriptableObject
 
     public static SurvivalPlayerCountScaling GetDefaultPlayerCountScaling(int playerCount)
     {
-        int clamped = Mathf.Clamp(playerCount, 1, 4);
-        return clamped switch
+        int safeCount = Mathf.Max(1, playerCount);
+        var baseScaling = safeCount switch
         {
             1 => new SurvivalPlayerCountScaling { EnemyCountMultiplier = 1.00f, MobHpMultiplier = 0.75f, BossHpMultiplier = 0.80f, ExpRequiredMultiplier = 1.00f, SpecialEnemyCapBonus = 0 },
-            2 => new SurvivalPlayerCountScaling { EnemyCountMultiplier = 1.30f, MobHpMultiplier = 1.00f, BossHpMultiplier = 1.25f, ExpRequiredMultiplier = 1.20f, SpecialEnemyCapBonus = 0 },
-            3 => new SurvivalPlayerCountScaling { EnemyCountMultiplier = 1.55f, MobHpMultiplier = 1.15f, BossHpMultiplier = 1.70f, ExpRequiredMultiplier = 1.40f, SpecialEnemyCapBonus = 1 },
-            _ => new SurvivalPlayerCountScaling { EnemyCountMultiplier = 1.75f, MobHpMultiplier = 1.30f, BossHpMultiplier = 2.15f, ExpRequiredMultiplier = 1.55f, SpecialEnemyCapBonus = 1 },
+            2 => new SurvivalPlayerCountScaling { EnemyCountMultiplier = 1.40f, MobHpMultiplier = 1.00f, BossHpMultiplier = 1.25f, ExpRequiredMultiplier = 1.20f, SpecialEnemyCapBonus = 0 },
+            3 => new SurvivalPlayerCountScaling { EnemyCountMultiplier = 1.80f, MobHpMultiplier = 1.15f, BossHpMultiplier = 1.70f, ExpRequiredMultiplier = 1.40f, SpecialEnemyCapBonus = 1 },
+            _ => new SurvivalPlayerCountScaling { EnemyCountMultiplier = 2.35f, MobHpMultiplier = 1.30f, BossHpMultiplier = 2.15f, ExpRequiredMultiplier = 1.55f, SpecialEnemyCapBonus = 2 },
         };
+
+        if (safeCount > 4)
+        {
+            int extraPlayers = safeCount - 4;
+            baseScaling.EnemyCountMultiplier = Mathf.Min(3.5f, baseScaling.EnemyCountMultiplier + extraPlayers * 0.35f);
+            baseScaling.MobHpMultiplier = Mathf.Min(2.5f, baseScaling.MobHpMultiplier + extraPlayers * 0.10f);
+            baseScaling.BossHpMultiplier = Mathf.Min(4.0f, baseScaling.BossHpMultiplier + extraPlayers * 0.35f);
+            baseScaling.ExpRequiredMultiplier = Mathf.Min(2.5f, baseScaling.ExpRequiredMultiplier + extraPlayers * 0.12f);
+            baseScaling.SpecialEnemyCapBonus += extraPlayers;
+        }
+
+        return baseScaling;
     }
 
     public SurvivalPlayerCountScaling GetPlayerCountScaling(int playerCount)
@@ -182,11 +194,22 @@ public class SurvivalWaveConfig : ScriptableObject
             return GetDefaultPlayerCountScaling(playerCount);
         }
 
-        int idx = Mathf.Clamp(playerCount - 1, 0, _playerCountScalings.Length - 1);
+        int safeCount = Mathf.Max(1, playerCount);
+        int idx = Mathf.Clamp(safeCount - 1, 0, _playerCountScalings.Length - 1);
         var entry = _playerCountScalings[idx];
         if (entry.EnemyCountMultiplier <= 0.01f || entry.MobHpMultiplier <= 0.01f)
         {
-            return GetDefaultPlayerCountScaling(playerCount);
+            return GetDefaultPlayerCountScaling(safeCount);
+        }
+
+        if (safeCount > _playerCountScalings.Length)
+        {
+            int extraPlayers = safeCount - _playerCountScalings.Length;
+            entry.EnemyCountMultiplier = Mathf.Min(3.5f, entry.EnemyCountMultiplier + extraPlayers * 0.35f);
+            entry.MobHpMultiplier = Mathf.Min(2.5f, entry.MobHpMultiplier + extraPlayers * 0.10f);
+            entry.BossHpMultiplier = Mathf.Min(4.0f, entry.BossHpMultiplier + extraPlayers * 0.35f);
+            entry.ExpRequiredMultiplier = Mathf.Min(2.5f, entry.ExpRequiredMultiplier + extraPlayers * 0.12f);
+            entry.SpecialEnemyCapBonus += extraPlayers;
         }
         return entry;
     }
