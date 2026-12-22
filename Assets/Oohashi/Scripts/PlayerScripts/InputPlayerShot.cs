@@ -198,12 +198,15 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
     private float _secondStageChargeTime = 0f;
     private float _smgNextFireTime = 0f;
     private bool _autoChargeShotConsumedWhileHeld = false;
+    private bool _notifiedAutoChargeFull = false;
+    private bool _notifiedSecondStageReady = false;
 
     private const float SECOND_STAGE_MAX_CHARGE = 2.0f;
     private const float SMG_FIRE_INTERVAL = 0.16f;
     private const float SMG_MIN_FIRE_INTERVAL = 0.095f;
-    private const float SMG_SECONDS_TO_OVERHEAT = 6.0f;
+    private const float SMG_SECONDS_TO_OVERHEAT = 4.0f;
     private const float SMG_OVERHEAT_DURATION_SECONDS = 3.5f;
+    private const float SMG_COOL_START_DELAY_SECONDS = 0.65f;
 
     public bool HasTwoStageUltCharge => _hasTwoStageUltCharge;
     public float SecondStageChargeRatio01 => Mathf.Clamp01(_secondStageChargeTime / SECOND_STAGE_MAX_CHARGE);
@@ -432,10 +435,17 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
         // 2段階チャージウルト能力所持時は、1段階目フルチャージ到達後から2段階目チャージを進行する
         if (_hasTwoStageUltCharge && _chargeTime >= MAXCHARGEVALUE)
         {
+            bool wasReady = IsSecondStageUltReady;
             _secondStageChargeTime = Mathf.Clamp(
                 _secondStageChargeTime + dt * _bonusMultiplier * _survivalChargeMultiplier,
                 0f,
                 SECOND_STAGE_MAX_CHARGE);
+
+            if (IsLocalControl && !wasReady && IsSecondStageUltReady && !_notifiedSecondStageReady)
+            {
+                _notifiedSecondStageReady = true;
+                _seScript?.PlayCanUseUltSound();
+            }
         }
         //チャージしてる判定にする
         _isCharge = true;
@@ -451,6 +461,8 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
         _initChargeTime = 0f;
         _secondStageChargeTime = 0f;
         _autoChargeShotConsumedWhileHeld = false;
+        _notifiedAutoChargeFull = false;
+        _notifiedSecondStageReady = false;
         _canCriticalShoot = false;
         _canDecChargeValue = false;
         _isDecChargeTime = false;
@@ -578,7 +590,7 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
                         const float smgCharge = 0.35f;
                         _shootRange?.CalcChargeAngle(smgCharge);
                         ExecuteShot(smgCharge, false, false, ignoreKnockback: false, ignoreOverheat: true);
-                        _overHeat?.AddSmgShotHeat(effectiveInterval, SMG_SECONDS_TO_OVERHEAT);
+                        _overHeat?.AddSmgShotHeat(effectiveInterval, SMG_SECONDS_TO_OVERHEAT, SMG_COOL_START_DELAY_SECONDS);
                         if (IsSpawned && Time.unscaledTime - _lastShotRpcTime >= MIN_SHOT_RPC_INTERVAL)
                         {
                             _lastShotRpcTime = Time.unscaledTime;
@@ -597,9 +609,16 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
                         _autoChargeShotConsumedWhileHeld = false;
                         if (_shootState != ShootState.OverHeat && !_isCharge)
                         {
+                            float prevCharge = _chargeTime;
                             float dt = Time.fixedDeltaTime;
                             _chargeTime = Mathf.Clamp(_chargeTime + dt * _bonusMultiplier * _survivalChargeMultiplier, 0f, MAXCHARGEVALUE);
                             _shootRange?.CalcChargeAngle(_chargeTime);
+
+                            if (IsLocalControl && prevCharge < MAXCHARGEVALUE && _chargeTime >= MAXCHARGEVALUE && !_notifiedAutoChargeFull)
+                            {
+                                _notifiedAutoChargeFull = true;
+                                _seScript?.PlayAutoChargeReadySound();
+                            }
                         }
                     }
 
@@ -624,6 +643,7 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
                                 }
                                 _shootRange?.CalcChargeAngle(shotCharge);
                                 _chargeTime = 0f;
+                                _notifiedAutoChargeFull = false;
                                 _lastNormalShotFrame = Time.frameCount;
                                 ExecuteShot(shotCharge, isMaxCharge, isMaxCharge);
                                 if (IsSpawned)
@@ -702,9 +722,16 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
                         }
 
                         _secondStageChargeTime = 0f;
+                        _notifiedSecondStageReady = false;
+                        if (_showUltCharge)
+                        {
+                            _inputChengeState?.ShowUltCharge(false);
+                            _showUltCharge = false;
+                        }
                         if (_hasAutoCharge)
                         {
                             _chargeTime = 0f;
+                            _notifiedAutoChargeFull = false;
                         }
                         _lastNormalShotFrame = Time.frameCount;
 
@@ -944,6 +971,8 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
     {
         _initChargeTime = 0f;
         _secondStageChargeTime = 0f;
+        _notifiedSecondStageReady = false;
+        _notifiedAutoChargeFull = false;
         _canDecChargeValue = false;
         _canCriticalShoot = false;
         _isCharge = false;

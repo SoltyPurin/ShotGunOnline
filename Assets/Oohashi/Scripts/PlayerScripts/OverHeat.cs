@@ -37,6 +37,8 @@ public class OverHeat : MonoBehaviour
     private bool _isOverHeating = false;
     //サバイバルモード用: オーバーヒート持続時間の明示上書き（0以下で通常計算）
     private float _survivalOverHeatDurationOverride = 0f;
+    //サバイバルモード用(SMG): 撃ち止めてから冷却が始まるまでの残り待機時間
+    private float _survivalCoolDelayRemaining = 0f;
 
     public void SetSurvivalOverHeatDurationOverride(float durationSeconds)
     {
@@ -52,28 +54,40 @@ public class OverHeat : MonoBehaviour
     }
 
     /// <summary>
-    /// SMG連射用: プレハブの冷却速度・最大ゲージ値に合わせて、指定秒数連続発射でオーバーヒートするよう1発分の熱を加算する。
+    /// SMG連射用: プレハブの最大ゲージ値に合わせて指定秒数連続発射でオーバーヒートするよう1発分の熱を加算し、
+    /// 撃ち止め後の冷却開始ディレイを設定する。
     /// </summary>
-    public void AddSmgShotHeat(float shotIntervalSeconds, float targetSecondsToOverheat = 30f)
+    public void AddSmgShotHeat(float shotIntervalSeconds, float targetSecondsToOverheat = 4f, float coolDelaySeconds = 0.65f)
     {
         if (_isOverHeating) return;
         float safeInterval = Mathf.Max(0.02f, shotIntervalSeconds);
         float safeTargetSec = Mathf.Max(1f, targetSecondsToOverheat);
-        float coolPerSecond = Mathf.Max(0f, _substructionMultiplier);
-        float requiredHeatPerSecond = coolPerSecond + (_maxHeatValue / safeTargetSec);
+        float safeDelay = Mathf.Max(0f, coolDelaySeconds);
+
+        // 冷却ディレイが射撃間隔以上ある場合は連射中の冷却が止まるため、純粋に目標秒数で満タンになる量だけ加算する
+        float activeCoolPerSecond = safeDelay >= safeInterval ? 0f : Mathf.Max(0f, _substructionMultiplier);
+        float requiredHeatPerSecond = activeCoolPerSecond + (_maxHeatValue / safeTargetSec);
         _initHeatGage += requiredHeatPerSecond * safeInterval;
+        _survivalCoolDelayRemaining = Mathf.Max(_survivalCoolDelayRemaining, safeDelay);
     }
 
     private void FixedUpdate()
     {
         _complementValue = _initHeatGage / _maxHeatValue;
-        //オバヒゲージが0以上の時に減算していく
+        //オバヒゲージが0以上の時に減算していく（非オバヒ時で冷却ディレイ中なら待機）
         if (_initHeatGage >= 0)
         {
-            float coolPerSecond = (_isOverHeating && _survivalOverHeatDurationOverride > 0.05f)
-                ? (_maxHeatValue / _survivalOverHeatDurationOverride)
-                : _substructionMultiplier;
-            _initHeatGage -= Time.fixedDeltaTime * coolPerSecond;
+            if (!_isOverHeating && _survivalCoolDelayRemaining > 0f)
+            {
+                _survivalCoolDelayRemaining = Mathf.Max(0f, _survivalCoolDelayRemaining - Time.fixedDeltaTime);
+            }
+            else
+            {
+                float coolPerSecond = (_isOverHeating && _survivalOverHeatDurationOverride > 0.05f)
+                    ? (_maxHeatValue / _survivalOverHeatDurationOverride)
+                    : _substructionMultiplier;
+                _initHeatGage -= Time.fixedDeltaTime * coolPerSecond;
+            }
         }
 
         //現在のオバヒゲージが最大値以上になってなおかつオバヒ中でないときに実行
@@ -81,6 +95,7 @@ public class OverHeat : MonoBehaviour
         {
             //オーバーヒートのフラグをON
             _isOverHeating = true;
+            _survivalCoolDelayRemaining = 0f;
             //ステートをオバーヒートにする
             _playerInput.ShootState = ShootState.OverHeat;
             //-----------ここから次のコメントアウトまででゲージ減算の値を入れ替える

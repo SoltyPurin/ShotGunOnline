@@ -17,6 +17,9 @@ public class ChargeGageUI : MonoBehaviour
     [SerializeField, Header("変化するゲージの画像")]
     private Image _image = default;
 
+    [SerializeField, Header("オートチャージ時の水色ゲージ画像")]
+    private Image _autoChargeImage = default;
+
     [SerializeField, Header("プレイヤースクリプト")]
     private InputPlayerShot _inputPlayerShot = default;
     [SerializeField]
@@ -33,11 +36,12 @@ public class ChargeGageUI : MonoBehaviour
     [SerializeField, Header("ウルト時のゲージオブジェクト")]
     private GameObject _ultGage = default;
 
+    [SerializeField, Header("2段階チャージウルト時の外周リング画像")]
+    private Image _secondStageOuterImage = default;
+
     private Vector3 _pos;
     private Vector3 _minusPos;
     private bool _isHiddenByStatus = false;
-    private Color _defaultImageColor = Color.white;
-    private bool _hasDefaultImageColor = false;
 
     public void SetHidden(bool hidden)
     {
@@ -46,25 +50,22 @@ public class ChargeGageUI : MonoBehaviour
         {
             if (_gageObj != null && _gageObj.activeSelf) _gageObj.SetActive(false);
             if (_ultGage != null && _ultGage.activeSelf) _ultGage.SetActive(false);
+            if (_autoChargeImage != null && _autoChargeImage.gameObject.activeSelf) _autoChargeImage.gameObject.SetActive(false);
+            if (_secondStageOuterImage != null && _secondStageOuterImage.gameObject.activeSelf) _secondStageOuterImage.gameObject.SetActive(false);
         }
     }
 
     private void Start()
     {
-        if (_image != null)
-        {
-            _defaultImageColor = _image.color;
-            _hasDefaultImageColor = true;
-        }
         //UIのポジションと反対のポジションを設定
         _pos = _gageObj.transform.localPosition;
         float _posX = -_pos.x;
         _minusPos = new Vector3(_posX, _pos.y, _pos.z);
 
         //ウルト状態でない場合はウルトゲージUIを隠す
-        if(_playerStateManager.PlayerState != PlayerState.Ultimate)
+        if (_playerStateManager.PlayerState != PlayerState.Ultimate)
         {
-            _ultGage.SetActive(false);
+            if (_ultGage != null) _ultGage.SetActive(false);
         }
     }
 
@@ -74,6 +75,8 @@ public class ChargeGageUI : MonoBehaviour
         {
             if (_gageObj != null && _gageObj.activeSelf) _gageObj.SetActive(false);
             if (_ultGage != null && _ultGage.activeSelf) _ultGage.SetActive(false);
+            if (_autoChargeImage != null && _autoChargeImage.gameObject.activeSelf) _autoChargeImage.gameObject.SetActive(false);
+            if (_secondStageOuterImage != null && _secondStageOuterImage.gameObject.activeSelf) _secondStageOuterImage.gameObject.SetActive(false);
             return;
         }
         if (_gageObj != null && !_gageObj.activeSelf)
@@ -84,38 +87,50 @@ public class ChargeGageUI : MonoBehaviour
         //プレイヤーの向いている方向を取得
         float direction = Mathf.Sign(_playerAiming.Direction.x);
 
-        //円形のゲージなので、FillAmountを使用。FillAmountは0～１なので、チャージバリューを調整し画像を変更
-        bool isSecondStage = _inputPlayerShot.HasTwoStageUltCharge && _inputPlayerShot.SecondStageChargeRatio01 > 0.001f;
-        if (isSecondStage)
-        {
-            _image.fillAmount = _inputPlayerShot.SecondStageChargeRatio01;
-            if (_inputPlayerShot.IsSecondStageUltReady)
-            {
-                float pulse = 0.78f + 0.22f * Mathf.Sin(Time.unscaledTime * 16f);
-                _image.color = new Color(1.0f, 0.86f * pulse, 0.22f, 1f);
-            }
-            else
-            {
-                _image.color = new Color(0.25f, 0.88f, 1.0f, 1f);
-            }
-            _animator.SetBool("Max", true);
-        }
-        else
-        {
-            _image.fillAmount = Mathf.Clamp01(_inputPlayerShot.ChargeValue / 2f);
-            if (_hasDefaultImageColor)
-            {
-                _image.color = _defaultImageColor;
-            }
+        float firstStageRatio = Mathf.Clamp01(_inputPlayerShot.ChargeValue / 2f);
+        bool isFirstMax = _inputPlayerShot.ChargeValue >= 2f;
+        bool useAutoCyan = _autoChargeImage != null && _inputPlayerShot.HasAutoCharge && !_inputPlayerShot.IsSmgMode && !isFirstMax;
 
-            //チャージバリューが最大の場合はMAX状態のアニメーションを再生
-            if (_inputPlayerShot.ChargeValue >= 2)
+        // オートチャージ充填中は水色ゲージを表示し、満タン時および通常時は既存ゲージ(MAX点滅アニメ対応)を表示する
+        if (_autoChargeImage != null)
+        {
+            if (_autoChargeImage.gameObject.activeSelf != useAutoCyan)
             {
-                _animator.SetBool("Max", true);
+                _autoChargeImage.gameObject.SetActive(useAutoCyan);
             }
-            else
+            if (useAutoCyan)
             {
-                _animator.SetBool("Max", false);
+                _autoChargeImage.fillAmount = firstStageRatio;
+            }
+        }
+
+        if (_image != null)
+        {
+            bool showNormal = !useAutoCyan;
+            if (_image.enabled != showNormal)
+            {
+                _image.enabled = showNormal;
+            }
+            _image.fillAmount = firstStageRatio;
+        }
+
+        if (_animator != null)
+        {
+            _animator.SetBool("Max", isFirstMax);
+        }
+
+        // 2段階チャージウルト外周リング（2段階目チャージ中のみ外周にシンプルに1本表示）
+        if (_secondStageOuterImage != null)
+        {
+            float secondRatio = _inputPlayerShot.SecondStageChargeRatio01;
+            bool showSecondRing = _inputPlayerShot.HasTwoStageUltCharge && !_inputPlayerShot.IsSmgMode && secondRatio > 0.001f;
+            if (_secondStageOuterImage.gameObject.activeSelf != showSecondRing)
+            {
+                _secondStageOuterImage.gameObject.SetActive(showSecondRing);
+            }
+            if (showSecondRing)
+            {
+                _secondStageOuterImage.fillAmount = secondRatio;
             }
         }
 

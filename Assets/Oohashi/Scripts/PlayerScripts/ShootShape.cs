@@ -114,6 +114,17 @@ public class ShootShape : Unity.Netcode.NetworkBehaviour
         {
             return; //ウルト状態だったら処理しない
         }
+
+        // 2段階チャージウルト完了時のみ、通常のウルトと同じ広範囲ガイドに切り替える
+        if (_playerShot != null && _playerShot.IsSecondStageUltReady)
+        {
+            float bv = Mathf.Lerp(MAXBLUEVALUE, 0, _overHeat.ComplementValue);
+            float gv = Mathf.Lerp(MAXGREENVALUE, 0, _overHeat.ComplementValue);
+            _lenderer.material.color = new Color32(255, (byte)bv, (byte)gv, 255);
+            UltShape(_notShootTimeDirection);
+            return;
+        }
+
         _shootRange.CalcChargeAngle(_playerShot.ChargeValue);
         Quaternion rotation = Quaternion.FromToRotation(Vector3.up, _notShootTimeDirection);
 
