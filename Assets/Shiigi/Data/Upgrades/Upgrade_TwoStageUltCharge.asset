@@ -24,6 +24,9 @@ MonoBehaviour:
   _enabled: 1
   _bossChestOnly: 1
   _exclusiveGroupId: 
+  _incompatibleUpgrades: []
+  _featureFlags: 1
+  _blockedFeatureFlags: 0
   _requiredUpgrades: []
   _requireMaxStacksOfRequired: 0
   _evolvesFrom: {fileID: 0}

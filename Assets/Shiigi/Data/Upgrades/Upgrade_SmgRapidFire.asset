@@ -24,6 +24,11 @@ MonoBehaviour:
   _enabled: 1
   _bossChestOnly: 1
   _exclusiveGroupId: 
+  _incompatibleUpgrades:
+  - {fileID: 11400000, guid: a2010000000040008000000000000201, type: 2}
+  - {fileID: 11400000, guid: a2010000000040008000000000000203, type: 2}
+  _featureFlags: 0
+  _blockedFeatureFlags: 7
   _requiredUpgrades: []
   _requireMaxStacksOfRequired: 0
   _evolvesFrom: {fileID: 0}

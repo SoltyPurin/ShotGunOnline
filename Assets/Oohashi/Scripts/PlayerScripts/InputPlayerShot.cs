@@ -201,6 +201,7 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
 
     private const float SECOND_STAGE_MAX_CHARGE = 2.0f;
     private const float SMG_FIRE_INTERVAL = 0.11f;
+    private const float SMG_MIN_FIRE_INTERVAL = 0.055f;
 
     public bool HasTwoStageUltCharge => _hasTwoStageUltCharge;
     public float SecondStageChargeRatio01 => Mathf.Clamp01(_secondStageChargeTime / SECOND_STAGE_MAX_CHARGE);
@@ -565,7 +566,10 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
 
                     if (isPushing && IsLocalControl && Time.time >= _smgNextFireTime)
                     {
-                        _smgNextFireTime = Time.time + SMG_FIRE_INTERVAL;
+                        // チャージ速度強化はSMGモード中の連射速度（レート）アップへ変換する
+                        float rateScale = Mathf.Max(0.5f, _survivalChargeMultiplier * _bonusMultiplier);
+                        float effectiveInterval = Mathf.Max(SMG_MIN_FIRE_INTERVAL, SMG_FIRE_INTERVAL / rateScale);
+                        _smgNextFireTime = Time.time + effectiveInterval;
                         const float smgCharge = 0.35f;
                         _shootRange?.CalcChargeAngle(smgCharge);
                         ExecuteShot(smgCharge, false, false, ignoreKnockback: true, ignoreOverheat: true);
