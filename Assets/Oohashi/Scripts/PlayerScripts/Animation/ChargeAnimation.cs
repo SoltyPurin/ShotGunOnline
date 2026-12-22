@@ -16,12 +16,35 @@ public class ChargeAnimation : MonoBehaviour
     private bool _canPlayinganimation = default;
     private void Update()
     {
+        // 自動チャージ単独時は押下即発射のため、発射時にチャージエフェクトが重ならないよう抑止する
+        bool suppressForAutoCharge = _inputPlayerShot != null &&
+                                     _inputPlayerShot.HasAutoCharge &&
+                                     !_inputPlayerShot.HasTwoStageUltCharge;
         //射撃ボタンを押していてチャージ時間が減算中でなくウルトを撃ってる状態でもなく現在チャージ中でなければtrue
-        _canPlayinganimation = _inputPlayerShot.IsPushShotButton && !_inputPlayerShot.IsDecCharge && !_inputPlayerShot.HasShotUltimate && !_isCharging;
+        _canPlayinganimation = !suppressForAutoCharge &&
+                               _inputPlayerShot.IsPushShotButton &&
+                               !_inputPlayerShot.IsDecCharge &&
+                               !_inputPlayerShot.HasShotUltimate &&
+                               !_isCharging;
     }
 
     private void FixedUpdate()
     {
+        bool suppressForAutoCharge = _inputPlayerShot != null &&
+                                     _inputPlayerShot.HasAutoCharge &&
+                                     !_inputPlayerShot.HasTwoStageUltCharge;
+        if (suppressForAutoCharge)
+        {
+            if (_isCharging)
+            {
+                _animator.SetTrigger("Wait");
+                _isCharging = false;
+                _isChargeMax = false;
+                _chargeTime = 0;
+            }
+            return;
+        }
+
         if (_canPlayinganimation)
         {
             _animator.SetTrigger("Charge");
