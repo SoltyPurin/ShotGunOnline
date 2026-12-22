@@ -63,6 +63,11 @@ public class MediumArmorTakeDamage : ArmorTakeDamage
             TakeDamageEffectClientRpc(false);
         }
 
+        if (SurvivalModeManager.Instance != null && _lastAttackerPlayer != null)
+        {
+            _damage *= SurvivalModeManager.Instance.GetPlayerAttackMultiplier(_lastAttackerPlayer, EnemyType.Middle);
+        }
+
         // HPからダメージを減算しHPバー更新
         _enemyHP.Value = (_enemyHP.Value - (int)_damage);
         if (_hpUI != null) _hpUI.UpdateHP(_enemyHP.Value);

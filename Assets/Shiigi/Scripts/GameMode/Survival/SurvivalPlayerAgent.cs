@@ -280,6 +280,11 @@ public class SurvivalPlayerAgent : MonoBehaviour
         _playerMove?.SetSurvivalMoveSpeedMultiplier(state.EffectiveMoveSpeedMultiplier);
         _inputPlayerShot?.SetSurvivalChargeSpeedMultiplier(state.EffectiveChargeSpeedMultiplier);
         _inputPlayerShot?.SetSurvivalShotVisualModifiers(state.Upgrades.PelletBonus, state.Upgrades.ShotSpreadMultiplier);
+        _inputPlayerShot?.SetSurvivalSpecialModes(
+            state.Upgrades.HasTwoStageUltCharge,
+            state.Upgrades.HasSmgMode,
+            state.Upgrades.HasAutoCharge);
+        _shotGunDirection?.SetSurvivalGunScale(state.Upgrades.GunScaleMultiplier);
         _shootRange?.SetSurvivalShotModifiers(state.Upgrades.ShotSpreadMultiplier, state.Upgrades.ShotRangeMultiplier);
 
         if (state.IsDead)

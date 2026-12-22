@@ -192,6 +192,27 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
     private int _survivalPelletBonus = 0;
     private float _survivalSpreadMultiplier = 1f;
     private bool _isSurvivalDowned = false;
+    private bool _hasTwoStageUltCharge = false;
+    private bool _hasSmgMode = false;
+    private bool _hasAutoCharge = false;
+    private float _secondStageChargeTime = 0f;
+    private float _smgNextFireTime = 0f;
+    private bool _autoChargeShotConsumedWhileHeld = false;
+    private bool _notifiedAutoChargeFull = false;
+    private bool _notifiedSecondStageReady = false;
+
+    private const float SECOND_STAGE_MAX_CHARGE = 2.0f;
+    private const float SMG_FIRE_INTERVAL = 0.16f;
+    private const float SMG_MIN_FIRE_INTERVAL = 0.095f;
+    private const float SMG_SECONDS_TO_OVERHEAT = 4.0f;
+    private const float SMG_OVERHEAT_DURATION_SECONDS = 3.5f;
+    private const float SMG_COOL_START_DELAY_SECONDS = 0.65f;
+
+    public bool HasTwoStageUltCharge => _hasTwoStageUltCharge;
+    public float SecondStageChargeRatio01 => Mathf.Clamp01(_secondStageChargeTime / SECOND_STAGE_MAX_CHARGE);
+    public bool IsSecondStageUltReady => _hasTwoStageUltCharge && _secondStageChargeTime >= (SECOND_STAGE_MAX_CHARGE - 0.05f);
+    public bool IsSmgMode => _hasSmgMode;
+    public bool HasAutoCharge => _hasAutoCharge;
 
     public void ReviveMethod()
     {
@@ -208,6 +229,18 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
     {
         _survivalPelletBonus = Mathf.Clamp(pelletBonus, -4, 10);
         _survivalSpreadMultiplier = Mathf.Clamp(spreadMultiplier, 0.25f, 3.0f);
+    }
+
+    public void SetSurvivalSpecialModes(bool hasTwoStageUltCharge, bool hasSmgMode, bool hasAutoCharge)
+    {
+        _hasTwoStageUltCharge = hasTwoStageUltCharge;
+        _hasSmgMode = hasSmgMode;
+        _hasAutoCharge = hasAutoCharge;
+        _overHeat?.SetSurvivalOverHeatDurationOverride(hasSmgMode ? SMG_OVERHEAT_DURATION_SECONDS : 0f);
+        if (!_hasTwoStageUltCharge)
+        {
+            _secondStageChargeTime = 0f;
+        }
     }
 
     public void SetSurvivalDowned(bool isDowned)
@@ -302,7 +335,7 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
             {
                 case PlayerState.Normal:
                     // デバッグ連射中はその間の通常チャージ入力を抑制する
-                    currentPushState = !IsRapidFireActive && isShootPressed && !_isDecChargeTime;
+                    currentPushState = !IsRapidFireActive && isShootPressed && (_hasSmgMode || !_isDecChargeTime);
                     break;
 
                 case PlayerState.Ultimate:
@@ -399,6 +432,21 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
             //チャージ時間は最大2秒なのでその中に収まるようにする
             _chargeTime = Mathf.Clamp(_chargeTime, 0, MAXCHARGEVALUE);
         }
+        // 2段階チャージウルト能力所持時は、1段階目フルチャージ到達後から2段階目チャージを進行する
+        if (_hasTwoStageUltCharge && _chargeTime >= MAXCHARGEVALUE)
+        {
+            bool wasReady = IsSecondStageUltReady;
+            _secondStageChargeTime = Mathf.Clamp(
+                _secondStageChargeTime + dt * _bonusMultiplier * _survivalChargeMultiplier,
+                0f,
+                SECOND_STAGE_MAX_CHARGE);
+
+            if (IsLocalControl && !wasReady && IsSecondStageUltReady && !_notifiedSecondStageReady)
+            {
+                _notifiedSecondStageReady = true;
+                _seScript?.PlayCanUseUltSound();
+            }
+        }
         //チャージしてる判定にする
         _isCharge = true;
     }
@@ -411,6 +459,10 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
         _isCharge = false;
         _chargeTime = 0f;
         _initChargeTime = 0f;
+        _secondStageChargeTime = 0f;
+        _autoChargeShotConsumedWhileHeld = false;
+        _notifiedAutoChargeFull = false;
+        _notifiedSecondStageReady = false;
         _canCriticalShoot = false;
         _canDecChargeValue = false;
         _isDecChargeTime = false;
@@ -497,8 +549,8 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
             return;
         }
 
-        //チャージ時間が0以上でチャージ中でない場合
-        if (_chargeTime > 0 && !_isCharge)
+        //チャージ時間が0以上でチャージ中でない場合（自動チャージ時は減算せず自動で溜め直す）
+        if (_chargeTime > 0 && !_isCharge && !_hasAutoCharge && !_hasSmgMode)
         {
             ChargeTimeDecrease();
             _isDecChargeTime = true; //チャージ減算中のboolをtrueに
@@ -513,6 +565,102 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
         switch (_stateManager.PlayerState)
         {
             case PlayerState.Normal:
+                // --- レア能力: SMG化（長押しで高速連射、撃ちすぎると長めのオーバーヒート） ---
+                if (_hasSmgMode)
+                {
+                    _isDecChargeTime = false;
+                    _canDecChargeValue = false;
+                    _isCharge = false;
+                    _chargeTime = 0f;
+                    _secondStageChargeTime = 0f;
+
+                    if (isPushing && IsLocalControl && Time.time >= _smgNextFireTime)
+                    {
+                        if (_shootState == ShootState.OverHeat)
+                        {
+                            _smgNextFireTime = Time.time + 0.25f;
+                            _seScript?.PlayDryFire();
+                            break;
+                        }
+
+                        // チャージ速度強化はSMGモード中の連射速度（レート）アップへ変換する
+                        float rateScale = Mathf.Max(0.5f, _survivalChargeMultiplier * _bonusMultiplier);
+                        float effectiveInterval = Mathf.Max(SMG_MIN_FIRE_INTERVAL, SMG_FIRE_INTERVAL / rateScale);
+                        _smgNextFireTime = Time.time + effectiveInterval;
+                        const float smgCharge = 0.35f;
+                        _shootRange?.CalcChargeAngle(smgCharge);
+                        ExecuteShot(smgCharge, false, false, ignoreKnockback: false, ignoreOverheat: true);
+                        _overHeat?.AddSmgShotHeat(effectiveInterval, SMG_SECONDS_TO_OVERHEAT, SMG_COOL_START_DELAY_SECONDS);
+                        if (IsSpawned && Time.unscaledTime - _lastShotRpcTime >= MIN_SHOT_RPC_INTERVAL)
+                        {
+                            _lastShotRpcTime = Time.unscaledTime;
+                            Vector3 aimDir = _playerAiming != null ? _playerAiming.Direction : Vector3.right;
+                            PlayShotEffectsRpc(smgCharge, false, false, aimDir);
+                        }
+                    }
+                    break;
+                }
+
+                // --- レア能力: 自動チャージ（何もしなくても自動で1段階目チャージが溜まり、押すだけで発射） ---
+                if (_hasAutoCharge)
+                {
+                    if (!isPushing)
+                    {
+                        _autoChargeShotConsumedWhileHeld = false;
+                        if (_shootState != ShootState.OverHeat && !_isCharge)
+                        {
+                            float prevCharge = _chargeTime;
+                            float dt = Time.fixedDeltaTime;
+                            _chargeTime = Mathf.Clamp(_chargeTime + dt * _bonusMultiplier * _survivalChargeMultiplier, 0f, MAXCHARGEVALUE);
+                            _shootRange?.CalcChargeAngle(_chargeTime);
+
+                            if (IsLocalControl && prevCharge < MAXCHARGEVALUE && _chargeTime >= MAXCHARGEVALUE && !_notifiedAutoChargeFull)
+                            {
+                                _notifiedAutoChargeFull = true;
+                                _seScript?.PlayAutoChargeReadySound();
+                            }
+                        }
+                    }
+
+                    // 2段階チャージウルト未所持なら、ボタンを押した瞬間に現在の自動チャージ量で即発射
+                    if (!_hasTwoStageUltCharge)
+                    {
+                        if (isPushing && !_autoChargeShotConsumedWhileHeld)
+                        {
+                            if (_shootState == ShootState.OverHeat)
+                            {
+                                _seScript?.PlayDryFire();
+                                break;
+                            }
+                            _autoChargeShotConsumedWhileHeld = true;
+                            if (IsLocalControl)
+                            {
+                                float shotCharge = _chargeTime;
+                                bool isMaxCharge = shotCharge >= (MAXCHARGEVALUE - 0.1f);
+                                if (isMaxCharge && shotCharge < MAXCHARGEVALUE)
+                                {
+                                    shotCharge = MAXCHARGEVALUE;
+                                }
+                                _shootRange?.CalcChargeAngle(shotCharge);
+                                _chargeTime = 0f;
+                                _notifiedAutoChargeFull = false;
+                                _lastNormalShotFrame = Time.frameCount;
+                                ExecuteShot(shotCharge, isMaxCharge, isMaxCharge);
+                                if (IsSpawned)
+                                {
+                                    Vector3 aimDir = _playerAiming != null ? _playerAiming.Direction : Vector3.right;
+                                    PlayShotEffectsRpc(shotCharge, isMaxCharge, isMaxCharge, aimDir);
+                                }
+                            }
+                            else
+                            {
+                                _chargeTime = 0f;
+                            }
+                        }
+                        break;
+                    }
+                }
+
                 //入力はUpdateで管理する
                 //撃つボタンを押しており、チャージ減算中でなく、ステートが射撃可能な時に撃つ
                 if (isPushing && !_canDecChargeValue)
@@ -528,6 +676,11 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
                     CriticalMethod();
                     //チャージするメソッド
                     Charge();
+                    // 2段階目チャージ満タン時はウルトの当たり判定予告を表示
+                    if (IsSecondStageUltReady && _shootShape != null && _playerAiming != null)
+                    {
+                        _shootShape.UltShape(_playerAiming.Direction);
+                    }
                     //_shootRange.StartCharge();
                 }
                 //撃つボタンを離して、なおかつ現在チャージ中で落下中でなかったら解放可能
@@ -539,9 +692,23 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
                         if (_lastNormalShotFrame == Time.frameCount)
                         {
                             _initChargeTime = 0;
+                            _secondStageChargeTime = 0f;
                             _canDecChargeValue = false;
                             _canCriticalShoot = false;
                             _isCharge = false;
+                            break;
+                        }
+
+                        // 2段階チャージウルトが満タンなら、コイン消費なしでウルトショットを発射！
+                        if (IsSecondStageUltReady && _ultShot != null)
+                        {
+                            _lastNormalShotFrame = Time.frameCount;
+                            Vector3 aimDir = _playerAiming != null ? _playerAiming.Direction : Vector3.right;
+                            ExecuteFreeChargeUltimate(aimDir);
+                            if (IsSpawned && IsOwner)
+                            {
+                                PlayUltShotEffectsRpc(aimDir);
+                            }
                             break;
                         }
 
@@ -554,6 +721,18 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
                             shotCharge = MAXCHARGEVALUE;
                         }
 
+                        _secondStageChargeTime = 0f;
+                        _notifiedSecondStageReady = false;
+                        if (_showUltCharge)
+                        {
+                            _inputChengeState?.ShowUltCharge(false);
+                            _showUltCharge = false;
+                        }
+                        if (_hasAutoCharge)
+                        {
+                            _chargeTime = 0f;
+                            _notifiedAutoChargeFull = false;
+                        }
                         _lastNormalShotFrame = Time.frameCount;
 
                         // 通常発射を実行し、非OwnerへワンショットRPCで通知
@@ -568,6 +747,7 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
                     {
                         // 非Owner側はPlayShotEffectsRpcで正確なタイミング・チャージ量・向きで再生するため、チャージ状態のみリセット
                         _initChargeTime = 0;
+                        _secondStageChargeTime = 0f;
                         _canDecChargeValue = false;
                         _canCriticalShoot = false;
                         _isCharge = false;
@@ -784,6 +964,37 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
 
         Charge();
     }
+    /// <summary>
+    /// 2段階チャージウルト能力により、コイン消費なしでウルトショットを発射する。
+    /// </summary>
+    private void ExecuteFreeChargeUltimate(Vector3 aimDir)
+    {
+        _initChargeTime = 0f;
+        _secondStageChargeTime = 0f;
+        _notifiedSecondStageReady = false;
+        _notifiedAutoChargeFull = false;
+        _canDecChargeValue = false;
+        _canCriticalShoot = false;
+        _isCharge = false;
+        _chargeTime = _hasAutoCharge ? 0f : MAXCHARGEVALUE;
+        if (!_hasAutoCharge)
+        {
+            _isDecChargeTime = true;
+        }
+
+        if (_vibe != null)
+        {
+            _vibe.StartCoroutine(_vibe.UltVibeProtocol());
+        }
+        _ultShot?.UltimateShotProtocol();
+        SurvivalModeManager.Instance?.NotifyLocalUltimateUsed();
+        PlayLocalUltVisuals(aimDir);
+        if (_seScript != null)
+        {
+            _seScript.PlayShotSE(MAXCHARGEVALUE, true);
+        }
+    }
+
     private void PlayLocalUltVisuals(Vector3 aimDirection)
     {
         if (_muzzleFlashAnimation != null)

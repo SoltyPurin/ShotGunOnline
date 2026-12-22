@@ -37,7 +37,8 @@ public class SurvivalUpgradeCatalogConfig : ScriptableObject
         IReadOnlyDictionary<int, int> currentStacks = null,
         SurvivalPlayerState playerState = null,
         SurvivalUpgradeRarity minRarity = SurvivalUpgradeRarity.Common,
-        IReadOnlyList<int> excludeIndices = null)
+        IReadOnlyList<int> excludeIndices = null,
+        bool bossChestOnly = false)
     {
         if (_upgrades == null || _upgrades.Count == 0 || count <= 0)
         {
@@ -51,20 +52,42 @@ public class SurvivalUpgradeCatalogConfig : ScriptableObject
         {
             ISurvivalUpgradeEffect effect = _upgrades[i];
             if (effect == null) continue;
-            if (effect.Rarity < minRarity) continue;
+            if (bossChestOnly)
+            {
+                if (!effect.BossChestOnly) continue;
+            }
+            else
+            {
+                if (effect.BossChestOnly) continue;
+                if (effect.Rarity < minRarity) continue;
+            }
             if (excludeIndices != null && ContainsIndex(excludeIndices, i)) continue;
             if (!effect.CanOffer(i, playerState, effectiveStacks, this)) continue;
 
             pool.Add(i);
         }
 
-        // minRarity で絞り込んだ結果候補が0件だった場合は通常条件へフォールバックして空提示を防ぐ
-        if (pool.Count == 0 && minRarity > SurvivalUpgradeRarity.Common)
+        // ボス宝箱限定スキルがすべて取得済み等で0件だった場合は、通常のEpic以上へフォールバック
+        if (pool.Count == 0 && bossChestOnly)
         {
             for (int i = 0; i < _upgrades.Count; i++)
             {
                 ISurvivalUpgradeEffect effect = _upgrades[i];
-                if (effect == null) continue;
+                if (effect == null || effect.BossChestOnly) continue;
+                if (effect.Rarity < SurvivalUpgradeRarity.Epic) continue;
+                if (excludeIndices != null && ContainsIndex(excludeIndices, i)) continue;
+                if (!effect.CanOffer(i, playerState, effectiveStacks, this)) continue;
+                pool.Add(i);
+            }
+        }
+
+        // minRarity で絞り込んだ結果候補が0件だった場合は通常条件へフォールバックして空提示を防ぐ
+        if (pool.Count == 0 && (minRarity > SurvivalUpgradeRarity.Common || bossChestOnly))
+        {
+            for (int i = 0; i < _upgrades.Count; i++)
+            {
+                ISurvivalUpgradeEffect effect = _upgrades[i];
+                if (effect == null || effect.BossChestOnly) continue;
                 if (!effect.CanOffer(i, playerState, effectiveStacks, this)) continue;
                 pool.Add(i);
             }

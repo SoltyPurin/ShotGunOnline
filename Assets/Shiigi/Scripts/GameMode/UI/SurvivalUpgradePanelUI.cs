@@ -225,7 +225,8 @@ public class SurvivalUpgradePanelUI : MonoBehaviour
         IReadOnlyDictionary<int, int> currentStacks,
         Action<int> onSelectedIndex,
         SurvivalPlayerState localPlayerState = null,
-        SurvivalUpgradeRarity minRarity = SurvivalUpgradeRarity.Common)
+        SurvivalUpgradeRarity minRarity = SurvivalUpgradeRarity.Common,
+        bool bossChestOnly = false)
     {
         _onSelectedIndexCallback = onSelectedIndex;
         _hasSelected = false;
@@ -236,7 +237,7 @@ public class SurvivalUpgradePanelUI : MonoBehaviour
 
         if (catalog != null && catalog.Upgrades != null && catalog.Upgrades.Count > 0)
         {
-            int[] picked = catalog.PickRandomIndices(_choiceSlots.Length, currentStacks, localPlayerState, minRarity);
+            int[] picked = catalog.PickRandomIndices(_choiceSlots.Length, currentStacks, localPlayerState, minRarity, null, bossChestOnly);
             for (int i = 0; i < picked.Length; i++)
             {
                 var effect = catalog.FindByIndex(picked[i]);
@@ -276,7 +277,9 @@ public class SurvivalUpgradePanelUI : MonoBehaviour
 
         if (_headerTitleText != null)
         {
-            _headerTitleText.text = $"LEVEL {reachedLevel:00} UP!  のうりょくをえらぶ";
+            _headerTitleText.text = bossChestOnly
+                ? "BOSS CHEST!  レアのうりょくをえらぶ"
+                : $"LEVEL {reachedLevel:00} UP!  のうりょくをえらぶ";
         }
         if (_countdownText != null)
         {

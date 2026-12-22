@@ -351,6 +351,14 @@ public class PlayerSEControlScript : NetworkBehaviour
         audioSource.PlayOneShot(_canUseUltSE);
     }
 
+    public void PlayAutoChargeReadySound()
+    {
+        if (audioSource != null && chargeSE_MaxCharge != null)
+        {
+            audioSource.PlayOneShot(chargeSE_MaxCharge, 0.65f);
+        }
+    }
+
     public void PlayGetSoulSE()
     {
         if (!_canPlaySE)

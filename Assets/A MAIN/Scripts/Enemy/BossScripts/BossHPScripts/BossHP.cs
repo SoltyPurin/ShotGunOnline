@@ -151,7 +151,7 @@ public class BossHP : EnemyTakeDamage
         float damage = (state == PlayerState.Ultimate) ? _ultMultiplier : Mathf.Max(chargeTime * _damageMultiplier, _minDamage);
         if (state != PlayerState.Ultimate && SurvivalModeManager.Instance != null && _lastAttackerPlayer != null)
         {
-            damage *= SurvivalModeManager.Instance.GetPlayerAttackMultiplier(_lastAttackerPlayer);
+            damage *= SurvivalModeManager.Instance.GetPlayerAttackMultiplier(_lastAttackerPlayer, EnemyType.Boss);
         }
         _enemyHP.Value = (_enemyHP.Value - (int)damage);
 

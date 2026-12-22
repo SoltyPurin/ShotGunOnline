@@ -103,7 +103,7 @@ public class SurvivalEventContext
     private readonly Func<ulong, SurvivalPlayerState> _getPlayerState;
     private readonly Action<ulong, int> _grantBonusExp;
     private readonly Action<Vector3, int, int> _scatterExpSouls;
-    private readonly Action<ulong, SurvivalUpgradeRarity> _grantUpgradeChoice;
+    private readonly Action<ulong, SurvivalUpgradeRarity, bool> _grantUpgradeChoice;
     private readonly Action<SurvivalUpgradeRarity, bool> _grantTeamUpgradeChoice;
     private readonly Action<int, bool> _healAllPlayers;
     private readonly Action<string, string, int> _showBannerAll;
@@ -128,7 +128,7 @@ public class SurvivalEventContext
         Func<ulong, SurvivalPlayerState> getPlayerState,
         Action<ulong, int> grantBonusExp,
         Action<Vector3, int, int> scatterExpSouls,
-        Action<ulong, SurvivalUpgradeRarity> grantUpgradeChoice,
+        Action<ulong, SurvivalUpgradeRarity, bool> grantUpgradeChoice,
         Action<SurvivalUpgradeRarity, bool> grantTeamUpgradeChoice,
         Action<int, bool> healAllPlayers,
         Action<string, string, int> showBannerAll,
@@ -195,8 +195,8 @@ public class SurvivalEventContext
     public void ScatterExpSoulsServer(Vector3 center, int soulCount, int expPerSoul) => _scatterExpSouls?.Invoke(center, soulCount, expPerSoul);
 
     /// <summary>特定の1プレイヤーに指定レアリティ以上のボーナス強化選択を付与する（先着宝箱・競争勝者用）</summary>
-    public void GrantBonusUpgradeChoiceServer(ulong clientId, SurvivalUpgradeRarity minRarity = SurvivalUpgradeRarity.Rare)
-        => _grantUpgradeChoice?.Invoke(clientId, minRarity);
+    public void GrantBonusUpgradeChoiceServer(ulong clientId, SurvivalUpgradeRarity minRarity = SurvivalUpgradeRarity.Rare, bool bossChestOnly = false)
+        => _grantUpgradeChoice?.Invoke(clientId, minRarity, bossChestOnly);
 
     /// <summary>チーム全員にボーナス強化選択を付与する（協力イベント達成報酬用）</summary>
     public void GrantTeamUpgradeChoiceServer(SurvivalUpgradeRarity minRarity = SurvivalUpgradeRarity.Rare, bool includeIncapacitated = true)

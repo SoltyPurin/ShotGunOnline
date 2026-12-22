@@ -1,0 +1,30 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a1010000000040008000000000000205, type: 3}
+  m_Name: Upgrade_MobSlayer
+  m_EditorClassIdentifier: Assembly-CSharp::MobSlayerUpgradeSO
+  _id: mob_slayer
+  _title: "ザコとっこう"
+  _tag: "COMMON / MOB"
+  _description: "ザコてきへの ダメージ +35%（むれのせんめつ力アップ）"
+  _accentColor: {r: 0.96, g: 0.56, b: 0.34, a: 1}
+  _rarity: 0
+  _weight: 12
+  _scaleWeightByRarity: 0
+  _maxStacks: 3
+  _enabled: 1
+  _bossChestOnly: 0
+  _exclusiveGroupId: 
+  _requiredUpgrades: []
+  _requireMaxStacksOfRequired: 0
+  _evolvesFrom: {fileID: 0}
+  _normalDamageBonusAdd: 0.35

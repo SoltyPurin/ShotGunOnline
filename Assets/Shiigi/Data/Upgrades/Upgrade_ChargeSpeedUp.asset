@@ -15,7 +15,7 @@ MonoBehaviour:
   _id: charge_up
   _title: "\u30C1\u30E3\u30FC\u30B8\u30A2\u30C3\u30D7"
   _tag: CHG
-  _description: "\u30C1\u30E3\u30FC\u30B8\u30B9\u30D4\u30FC\u30C9 +20%"
+  _description: "チャージスピード +20%（SMG時は れんしゃそくどアップ）"
   _accentColor: {r: 0.976, g: 0.827, b: 0.427, a: 1}
   _weight: 20
   _maxStacks: 0

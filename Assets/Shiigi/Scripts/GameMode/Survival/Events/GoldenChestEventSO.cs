@@ -120,7 +120,7 @@ public class GoldenChestEventSO : SurvivalWorldEventDefinitionSO
                 ? "ボスげきは ボーナスたからばこ!"
                 : (string.IsNullOrEmpty(_def.DisplayTitle) ? "ゴールデンたからばこ しゅつげん!" : _def.DisplayTitle);
             string bannerSub = _isBossDrop
-                ? "ちかづいてあけろ! Epicきょうか & けいけんち!"
+                ? "せんちゃく1めい! ボスげんていレアのうりょく!"
                 : (string.IsNullOrEmpty(_def.DisplaySubTitle) ? "せんちゃく1めい! ちかづいてあけろ!" : _def.DisplaySubTitle);
 
             context.ShowBannerAllServer(bannerTitle, bannerSub, styleType: 1);
@@ -191,7 +191,14 @@ public class GoldenChestEventSO : SurvivalWorldEventDefinitionSO
             _progress01 = 1f;
             _capturerClientId = winnerClientId;
 
-            context.GrantBonusUpgradeChoiceServer(winnerClientId, _def.RewardMinRarity);
+            if (_isBossDrop)
+            {
+                context.GrantBonusUpgradeChoiceServer(winnerClientId, SurvivalUpgradeRarity.Legendary, bossChestOnly: true);
+            }
+            else
+            {
+                context.GrantBonusUpgradeChoiceServer(winnerClientId, _def.RewardMinRarity, bossChestOnly: false);
+            }
             if (_def.BonusSoulScatterCount > 0)
             {
                 context.ScatterExpSoulsServer(_position, _def.BonusSoulScatterCount, _def.ExpPerSoul);
@@ -200,8 +207,8 @@ public class GoldenChestEventSO : SurvivalWorldEventDefinitionSO
             string winnerName = $"P{winnerClientId + 1}";
 
             context.ShowBannerAllServer(
-                "ゴールデンたからばこ かいふう!",
-                $"{winnerName} が Epicきょうかをかくとく!",
+                _isBossDrop ? "ボスたからばこ かいふう!" : "ゴールデンたからばこ かいふう!",
+                _isBossDrop ? $"{winnerName} が げんていレアのうりょくをかくとく!" : $"{winnerName} が Epicきょうかをかくとく!",
                 styleType: 1);
 
             Publish(context, SurvivalWorldEventPhase.Completed);
