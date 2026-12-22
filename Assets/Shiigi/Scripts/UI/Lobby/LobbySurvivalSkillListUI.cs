@@ -26,7 +26,7 @@ public class LobbySurvivalSkillListUI : LobbyViewBase
     [SerializeField] private float _gamepadScrollSpeed = 1.6f;
 
     private readonly List<LobbySurvivalSkillEntryUI> _spawnedEntries = new List<LobbySurvivalSkillEntryUI>(32);
-    private bool _hasBuiltList;
+    private readonly List<SurvivalUpgradeEffectSO> _builtEffects = new List<SurvivalUpgradeEffectSO>(32);
     private GameObject _previousSelectedObject;
 
     protected override void Awake()
@@ -186,13 +186,13 @@ public class LobbySurvivalSkillListUI : LobbyViewBase
 
     private void BuildListIfNeeded()
     {
-        if (_hasBuiltList || _upgradeCatalog == null || _skillEntryPrefab == null || _contentContainer == null)
+        var catalog = _upgradeCatalog != null ? _upgradeCatalog : SurvivalModeManager.Instance?.UpgradeCatalog;
+        if (catalog == null || _skillEntryPrefab == null || _contentContainer == null)
         {
             return;
         }
 
-        _hasBuiltList = true;
-        var upgrades = _upgradeCatalog.Upgrades;
+        var upgrades = catalog.Upgrades;
         var sorted = new List<SurvivalUpgradeEffectSO>(upgrades.Count);
         for (int i = 0; i < upgrades.Count; i++)
         {
@@ -203,15 +203,33 @@ public class LobbySurvivalSkillListUI : LobbyViewBase
             }
         }
 
-        // 通常スキル（Common→Rare→Epic→Legendary）のあとに進化スキルを並べて見やすく整理
+        // 通常スキル（Common→Rare→Epic→Legendary / ボス宝箱限定）のあとに進化スキルを並べて見やすく整理
         sorted.Sort((a, b) =>
         {
             int evoCmp = a.IsEvolution.CompareTo(b.IsEvolution);
             if (evoCmp != 0) return evoCmp;
+            int bossCmp = a.BossChestOnly.CompareTo(b.BossChestOnly);
+            if (bossCmp != 0) return bossCmp;
             int rarityCmp = a.Rarity.CompareTo(b.Rarity);
             if (rarityCmp != 0) return rarityCmp;
             return string.CompareOrdinal(a.Title, b.Title);
         });
+
+        if (IsSameEffectList(_builtEffects, sorted))
+        {
+            return;
+        }
+
+        for (int i = 0; i < _spawnedEntries.Count; i++)
+        {
+            if (_spawnedEntries[i] != null)
+            {
+                Destroy(_spawnedEntries[i].gameObject);
+            }
+        }
+        _spawnedEntries.Clear();
+        _builtEffects.Clear();
+        _builtEffects.AddRange(sorted);
 
         for (int i = 0; i < sorted.Count; i++)
         {
@@ -225,5 +243,15 @@ public class LobbySurvivalSkillListUI : LobbyViewBase
         {
             _countText.text = $"ぜん {sorted.Count} しゅるい";
         }
+    }
+
+    private static bool IsSameEffectList(List<SurvivalUpgradeEffectSO> a, List<SurvivalUpgradeEffectSO> b)
+    {
+        if (a.Count != b.Count) return false;
+        for (int i = 0; i < a.Count; i++)
+        {
+            if (a[i] != b[i]) return false;
+        }
+        return true;
     }
 }
