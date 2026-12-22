@@ -577,7 +577,7 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
                         _smgNextFireTime = Time.time + effectiveInterval;
                         const float smgCharge = 0.35f;
                         _shootRange?.CalcChargeAngle(smgCharge);
-                        ExecuteShot(smgCharge, false, false, ignoreKnockback: true, ignoreOverheat: true);
+                        ExecuteShot(smgCharge, false, false, ignoreKnockback: false, ignoreOverheat: true);
                         _overHeat?.AddSmgShotHeat(effectiveInterval, SMG_SECONDS_TO_OVERHEAT);
                         if (IsSpawned && Time.unscaledTime - _lastShotRpcTime >= MIN_SHOT_RPC_INTERVAL)
                         {
