@@ -33,6 +33,10 @@ public class SurvivalWaveHudUI : MonoBehaviour
     [SerializeField] private TMP_Text _scalingBadgeText;
     [SerializeField] private TMP_Text _teamStatsText;
 
+    [Header("マイクラ風レベル・経験値バー表示")]
+    [SerializeField] private Image _expBarFillImage;
+    [SerializeField] private TMP_Text _expLevelNumberText;
+
     [Header("画面中央バナー通知（開始 / ティア上昇 / ボス出現）")]
     [SerializeField] private CanvasGroup _centerBannerGroup;
     [SerializeField] private RectTransform _centerBannerRect;
@@ -46,8 +50,10 @@ public class SurvivalWaveHudUI : MonoBehaviour
 
     private float _vignettePulseTimer;
     private int _currentLevel = 1;
+    private int _displayedExpLevel = -1;
     private int _currentExp;
     private int _expToNextLevel = 5;
+    private float _displayedExpRatio;
 
     private readonly Queue<BannerRequest> _bannerQueue = new Queue<BannerRequest>();
     private bool _isPlayingBanner;
@@ -84,6 +90,21 @@ public class SurvivalWaveHudUI : MonoBehaviour
         _currentLevel = currentLevel;
         _currentExp = currentExp;
         _expToNextLevel = Mathf.Max(1, expToNextLevel);
+
+        if (_displayedExpLevel != _currentLevel)
+        {
+            // レベルアップ時はバーを一度新しい進捗へ即時反映する
+            _displayedExpLevel = _currentLevel;
+            _displayedExpRatio = Mathf.Clamp01((float)_currentExp / _expToNextLevel);
+            if (_expBarFillImage != null)
+            {
+                _expBarFillImage.fillAmount = _displayedExpRatio;
+            }
+            if (_expLevelNumberText != null)
+            {
+                _expLevelNumberText.text = _currentLevel.ToString();
+            }
+        }
 
         if (_waveNumberText != null)
         {
@@ -191,8 +212,25 @@ public class SurvivalWaveHudUI : MonoBehaviour
     private void Update()
     {
         UpdateTeamKillsAndLevelText();
+        UpdateExpLevelBar(Time.unscaledDeltaTime);
         UpdateLowHpVignette();
         UpdateCenterBanner(Time.unscaledDeltaTime);
+    }
+
+    private void UpdateExpLevelBar(float dt)
+    {
+        float targetRatio = Mathf.Clamp01((float)_currentExp / Mathf.Max(1, _expToNextLevel));
+        _displayedExpRatio = Mathf.MoveTowards(_displayedExpRatio, targetRatio, dt * 2.8f);
+
+        if (_expBarFillImage != null)
+        {
+            _expBarFillImage.fillAmount = _displayedExpRatio;
+        }
+        if (_expLevelNumberText != null && _displayedExpLevel != _currentLevel)
+        {
+            _displayedExpLevel = _currentLevel;
+            _expLevelNumberText.text = _currentLevel.ToString();
+        }
     }
 
     private void StartNextBanner()

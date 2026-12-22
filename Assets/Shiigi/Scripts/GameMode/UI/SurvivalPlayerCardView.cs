@@ -50,6 +50,7 @@ public class SurvivalPlayerCardView : MonoBehaviour
     [SerializeField] private TMP_Text _slotLabelText;
     [SerializeField] private TMP_Text _roleTagText;
     [SerializeField] private TMP_Text _playerNameText;
+    [SerializeField] private TMP_Text _levelText;
     [SerializeField] private TMP_Text _currentHpText;
     [SerializeField] private TMP_Text _maxHpText;
 
@@ -67,6 +68,7 @@ public class SurvivalPlayerCardView : MonoBehaviour
     private Color _slotAccentColor = HostGoldTagColor;
     private int _slotIndex;
     private int _lastHp = -1;
+    private int _lastLevel = -1;
     private int _lastSkinId = -999;
     private float _displayedFill = 1f;
     private float _trailFill = 1f;
@@ -87,6 +89,7 @@ public class SurvivalPlayerCardView : MonoBehaviour
         if (targetChanged)
         {
             _lastHp = -1;
+            _lastLevel = -1;
             _lastSkinId = -999;
             _shakeTimer = 0f;
             _flashAlpha = 0f;
@@ -107,6 +110,7 @@ public class SurvivalPlayerCardView : MonoBehaviour
         bool isLocal = IsLocalPlayer();
         RefreshRoleTag(isLocal);
         RefreshPlayerName(slotIndex, isLocal, isDead: false);
+        RefreshLevel(isDead: false, force: true);
         RefreshPortrait(slotIndex, force: true);
         RefreshHealthImmediate(triggerDamageEffect: false);
     }
@@ -117,6 +121,7 @@ public class SurvivalPlayerCardView : MonoBehaviour
         _playerMove = null;
         _skinSync = null;
         _lastHp = -1;
+        _lastLevel = -1;
         _lastSkinId = -999;
     }
 
@@ -168,6 +173,7 @@ public class SurvivalPlayerCardView : MonoBehaviour
         ApplyFrameVisuals(isLocal, isDead || isDowned);
         RefreshRoleTag(isLocal);
         RefreshPlayerName(_slotIndex, isLocal, isDead || isDowned);
+        RefreshLevel(isDead || isDowned, force: false);
 
         if (_portraitImage != null)
         {
@@ -201,6 +207,7 @@ public class SurvivalPlayerCardView : MonoBehaviour
 
         RefreshPlayerName(slotIndex, isLocal, isDead || isDowned);
         RefreshRoleTag(isLocal);
+        RefreshLevel(isDead || isDowned, force: false);
         RefreshPortrait(slotIndex, force: false);
         RefreshKoOverlay(isDead, isDowned);
 
@@ -295,6 +302,19 @@ public class SurvivalPlayerCardView : MonoBehaviour
                 ? LocalGoldOutlineColor
                 : new Color(0.867f, 0.655f, 0.212f, isDead ? 0.35f : 0.82f);
         }
+    }
+
+    private void RefreshLevel(bool isDead, bool force)
+    {
+        if (_levelText == null) return;
+        var state = _target != null ? _target.State : null;
+        int level = state != null ? Mathf.Max(1, state.Level) : 1;
+        if (force || level != _lastLevel)
+        {
+            _lastLevel = level;
+            _levelText.text = $"Lv.{level}";
+        }
+        _levelText.color = isDead ? DeadTextColor : HostGoldTagColor;
     }
 
     private void RefreshRoleTag(bool isLocal)
