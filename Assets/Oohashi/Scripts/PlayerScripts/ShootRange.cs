@@ -44,8 +44,28 @@ public class ShootRange : MonoBehaviour
 
     public float EffectiveMinRange => _minRange * _survivalRangeMultiplier;
     public float EffectiveMaxRange => _maxRange * _survivalRangeMultiplier;
-    public float EffectiveMinAngle => Mathf.Clamp(_minAngle * _survivalSpreadMultiplier, 4f, 150f);
-    public float EffectiveMaxAngle => Mathf.Clamp((_originMaxAngle > 0f ? _originMaxAngle : _maxAngle) * _survivalSpreadMultiplier, 8f, 165f);
+    public float EffectiveMinAngle => ScaleAngleByTangent(_minAngle, _survivalSpreadMultiplier, 4f, 120f);
+    public float EffectiveMaxAngle
+    {
+        get
+        {
+            float baseMaxAngle = _originMaxAngle > 0f ? _originMaxAngle : _maxAngle;
+            // ノーチャージ(90度付近)で角度をそのまま掛けると tan(θ/2) と射程倍率の相乗で横幅・面積が過剰に膨張するため、
+            // 拡大方向のみ控えめに補正し、溜め撃ちとの総面積バランスを保つ
+            float unchargedSpread = _survivalSpreadMultiplier > 1f
+                ? Mathf.Pow(_survivalSpreadMultiplier, 0.25f)
+                : _survivalSpreadMultiplier;
+            return ScaleAngleByTangent(baseMaxAngle, unchargedSpread, 8f, 115f);
+        }
+    }
+
+    private static float ScaleAngleByTangent(float baseAngleDeg, float tanScale, float minDeg, float maxDeg)
+    {
+        float halfRad = Mathf.Deg2Rad * Mathf.Clamp(baseAngleDeg, 1f, 170f) * 0.5f;
+        float scaledTan = Mathf.Tan(halfRad) * Mathf.Max(0.05f, tanScale);
+        float scaledDeg = Mathf.Atan(scaledTan) * Mathf.Rad2Deg * 2f;
+        return Mathf.Clamp(scaledDeg, minDeg, maxDeg);
+    }
 
     public void SetSurvivalShotModifiers(float spreadMultiplier, float rangeMultiplier)
     {
