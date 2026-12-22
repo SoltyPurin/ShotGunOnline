@@ -179,7 +179,7 @@ public abstract class SurvivalUpgradeEffectSO : ScriptableObject, ISurvivalUpgra
     [SerializeField] private List<SurvivalUpgradeEffectSO> _incompatibleUpgrades = new List<SurvivalUpgradeEffectSO>();
     [Tooltip("このスキルが依存する性質タグ（例: フルチャージ前提・オーバーヒート前提）")]
     [SerializeField] private SurvivalUpgradeFeatureFlags _featureFlags = SurvivalUpgradeFeatureFlags.None;
-    [Tooltip("このスキルを所持しているときに競合扱いで除外する性質タグ（例: SMG化は UsesCharge / UsesFullCharge / UsesOverheat をブロック）")]
+    [Tooltip("このスキルを所持しているときに競合扱いで今後の抽選から除外する性質タグ（片方向: 所持後に該当タグのカードが出なくなる）")]
     [SerializeField] private SurvivalUpgradeFeatureFlags _blockedFeatureFlags = SurvivalUpgradeFeatureFlags.None;
     [Tooltip("ここに指定した前提アップグレードをすべて所持しているときのみ抽選候補に出現する")]
     [SerializeField] private List<SurvivalUpgradeEffectSO> _requiredUpgrades = new List<SurvivalUpgradeEffectSO>();
@@ -289,9 +289,9 @@ public abstract class SurvivalUpgradeEffectSO : ScriptableObject, ISurvivalUpgra
                     return false;
                 }
 
-                // 3. 性質タグによるカテゴリ排他（双方向チェック）
-                if ((_blockedFeatureFlags & ownedEffect.FeatureFlags) != SurvivalUpgradeFeatureFlags.None ||
-                    (ownedEffect.BlockedFeatureFlags & _featureFlags) != SurvivalUpgradeFeatureFlags.None)
+                // 3. 性質タグによるカテゴリ排他（片方向: 既に所持しているスキルがブロックしている性質のカードだけを今後除外する）
+                //    ※道中でサンダーストライク等を取っていてもボス宝箱でSMGがちゃんと出現し、SMG取得後から不要カードが出なくなる
+                if ((ownedEffect.BlockedFeatureFlags & _featureFlags) != SurvivalUpgradeFeatureFlags.None)
                 {
                     return false;
                 }
