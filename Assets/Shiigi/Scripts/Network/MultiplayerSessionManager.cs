@@ -232,6 +232,7 @@ public class MultiplayerSessionManager : MonoBehaviour, ILobbySessionService, ID
             {
                 netManager.Shutdown();
             }
+            EnsureTransportShutdownSafely(netManager);
             Destroy(netManager.gameObject);
         }
     }
@@ -292,6 +293,8 @@ public class MultiplayerSessionManager : MonoBehaviour, ILobbySessionService, ID
 
                 if (NetworkManager.Singleton != null)
                 {
+                    // シャットダウン待機がタイムアウトした場合でも UTP の NetworkDriver (NativeCollection) を確実に解放する
+                    EnsureTransportShutdownSafely(NetworkManager.Singleton);
                     Destroy(NetworkManager.Singleton.gameObject);
                 }
             }
@@ -637,10 +640,18 @@ public class MultiplayerSessionManager : MonoBehaviour, ILobbySessionService, ID
         try
         {
             var nm = NetworkManager.Singleton;
-            if (nm != null && (nm.IsListening || nm.IsServer || nm.IsClient))
+            if (nm != null && (nm.IsListening || nm.IsServer || nm.IsClient || nm.ShutdownInProgress))
             {
                 Debug.Log("[MSM]: 直接接続をシャットダウンします。");
-                nm.Shutdown();
+                if (!nm.ShutdownInProgress)
+                {
+                    nm.Shutdown();
+                }
+                float deadline = Time.realtimeSinceStartup + 1.5f;
+                while (nm != null && nm.ShutdownInProgress && Time.realtimeSinceStartup < deadline)
+                {
+                    await UniTask.Yield(PlayerLoopTiming.Update);
+                }
                 await UniTask.Yield(PlayerLoopTiming.Update);
             }
         }
@@ -653,6 +664,23 @@ public class MultiplayerSessionManager : MonoBehaviour, ILobbySessionService, ID
             _isDirectConnectionMode = false;
             _directEndpointLabel = string.Empty;
             GameModeRuntimeContext.ResetToDefault();
+        }
+    }
+
+    private static void EnsureTransportShutdownSafely(NetworkManager netManager)
+    {
+        if (netManager == null) return;
+        try
+        {
+            var transport = netManager.NetworkConfig?.NetworkTransport;
+            if (transport is Unity.Netcode.Transports.UTP.UnityTransport utp && utp.GetNetworkDriver().IsCreated)
+            {
+                utp.Shutdown();
+            }
+        }
+        catch (Exception ex)
+        {
+            Debug.LogWarning($"[MSM]: Transport の強制解放中に例外: {ex.Message}");
         }
     }
 

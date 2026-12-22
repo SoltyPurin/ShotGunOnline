@@ -90,7 +90,10 @@ public class InputChangeState : NetworkBehaviour
         {
             return;
         }
-        if ((_pause != null && _pause.IsPauseing) || _stateManager.PlayerState == PlayerState.Movie)
+        if ((_pause != null && _pause.IsPauseing) ||
+            _stateManager.PlayerState == PlayerState.Movie ||
+            LobbyMovement.IsInputBlocked ||
+            LobbyViewBase.TopActiveView != null)
         {
             return;
         }

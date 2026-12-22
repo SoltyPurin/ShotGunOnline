@@ -25,7 +25,7 @@ public static class LobbyUIInputHelper
     }
 
     /// <summary>
-    /// メニュー開閉トグル操作（Tab / Esc / Start / Select）がこのフレームに押されたか
+    /// メニュー開閉トグル操作（Tab / Esc / Start / Select）がこのフレームに押されたか（ロビー用）
     /// </summary>
     public static bool WasMenuTogglePressedThisFrame()
     {
@@ -37,6 +37,22 @@ public static class LobbyUIInputHelper
 
         var gamepad = Gamepad.current;
         return gamepad != null && (gamepad.startButton.wasPressedThisFrame || gamepad.selectButton.wasPressedThisFrame);
+    }
+
+    /// <summary>
+    /// ゲーム中メニュー開閉トグル操作（Esc / Start[Options/Menu]）がこのフレームに押されたか。
+    /// サバイバルモードのビルド一覧（Tab / Select）と競合しないよう Tab と Select は除外する。
+    /// </summary>
+    public static bool WasInGameMenuTogglePressedThisFrame()
+    {
+        var keyboard = Keyboard.current;
+        if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame)
+        {
+            return true;
+        }
+
+        var gamepad = Gamepad.current;
+        return gamepad != null && gamepad.startButton.wasPressedThisFrame;
     }
 
     /// <summary>
@@ -52,6 +68,21 @@ public static class LobbyUIInputHelper
 
         var gamepad = Gamepad.current;
         return gamepad != null && gamepad.rightTrigger.wasPressedThisFrame;
+    }
+
+    /// <summary>
+    /// メニュー非表示時の準備完了キー（キーボード R / ゲームパッド R2）が現在長押しされているか（ホストのクイック開始用）
+    /// </summary>
+    public static bool IsQuickReadyToggleHeld()
+    {
+        var keyboard = Keyboard.current;
+        if (keyboard != null && keyboard.rKey.isPressed)
+        {
+            return true;
+        }
+
+        var gamepad = Gamepad.current;
+        return gamepad != null && (gamepad.rightTrigger.isPressed || gamepad.rightTrigger.ReadValue() >= 0.5f);
     }
 
     /// <summary>

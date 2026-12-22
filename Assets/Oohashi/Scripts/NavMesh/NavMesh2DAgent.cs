@@ -379,6 +379,13 @@ public class NavMesh2DAgent : Unity.Netcode.NetworkBehaviour
     /// 速度を上げる
     /// </summary>
     /// <param name="speed"></param>
+    public float MoveSpeed => _moveSpeed;
+
+    public void SetMoveSpeed(float speed)
+    {
+        _moveSpeed = Mathf.Max(0f, speed);
+    }
+
     public void SpeedUp(float speed)
     {
         _moveSpeed += speed;

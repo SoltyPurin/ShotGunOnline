@@ -528,12 +528,21 @@ public class ZombiModeSummonEnemy : NetworkBehaviour
     }
 
     /// <summary>
-    /// サバイバルモード専用: ウェーブ・ティアの進行に応じて配置パターン（4方向→8方向→多重包囲リング→群れ包囲）と候補地点数を段階的に拡大する。
+    /// サバイバルモード専用: ステージプレハブ内の SurvivalEnemySpawnPoint が設定されている場合は
+    /// 人数に応じた複数スポーンポイントからランダム範囲内へ出現位置を生成する。
+    /// 未設定時は従来のフォーメーション湧きへフォールバックする。
     /// </summary>
     private void BuildSurvivalFormationPositions(SurvivalModeManager survival)
     {
         int wave = Mathf.Max(1, survival.CurrentWaveNumber);
         int desiredPerPop = Mathf.Max(4, survival.MaxEnemiesPerPop);
+        var locator = survival.ArenaLocator;
+
+        if (TryBuildFromStageSpawnPoints(survival, wave, desiredPerPop, locator))
+        {
+            return;
+        }
+
         float maxRadius = Mathf.Max(3f, _enemySpawnRadius);
         float minRadius = Mathf.Max(2.2f, maxRadius * 0.45f);
 
@@ -542,7 +551,6 @@ public class ZombiModeSummonEnemy : NetworkBehaviour
         int ringCount = wave <= 3 ? 1 : (wave <= 8 ? 2 : 3);
         int candidateCount = Mathf.Max(desiredPerPop, directions * ringCount);
 
-        var locator = survival.ArenaLocator;
         if (locator != null)
         {
             var sampled = new List<Vector3>(candidateCount);
@@ -589,6 +597,68 @@ public class ZombiModeSummonEnemy : NetworkBehaviour
                 _spawnPositions.Add(new Vector2(_center.x + Mathf.Cos(angle) * rad, _center.y + Mathf.Sin(angle) * rad));
             }
         }
+    }
+
+    private bool TryBuildFromStageSpawnPoints(
+        SurvivalModeManager survival,
+        int wave,
+        int desiredPerPop,
+        SurvivalArenaLocator locator)
+    {
+        int playerCount = Mathf.Max(1, SurvivalPlayerAgent.ActiveAgents.Count);
+        var eligiblePoints = new List<SurvivalEnemySpawnPoint>(8);
+
+        var stage = StageController.ActiveStage;
+        if (stage != null && stage.SurvivalEnemySpawnPoints != null && stage.SurvivalEnemySpawnPoints.Count > 0)
+        {
+            var pts = stage.SurvivalEnemySpawnPoints;
+            for (int i = 0; i < pts.Count; i++)
+            {
+                if (pts[i] != null && pts[i].IsEligibleForPlayerCount(playerCount))
+                {
+                    eligiblePoints.Add(pts[i]);
+                }
+            }
+        }
+        else
+        {
+            var found = FindObjectsByType<SurvivalEnemySpawnPoint>(FindObjectsSortMode.None);
+            for (int i = 0; i < found.Length; i++)
+            {
+                if (found[i] != null && found[i].IsEligibleForPlayerCount(playerCount))
+                {
+                    eligiblePoints.Add(found[i]);
+                }
+            }
+        }
+
+        if (eligiblePoints.Count == 0)
+        {
+            return false;
+        }
+
+        // 人数が多いほど同時に使用するスポーンポイント数を増やす（1人:1〜2箇所 / 2人:2箇所 / 3人:3箇所 / 4人+:4箇所）
+        int targetPointCount = playerCount == 1
+            ? (wave >= 4 ? 2 : 1)
+            : Mathf.Clamp(playerCount, 2, 4);
+        int activePointCount = Mathf.Min(eligiblePoints.Count, targetPointCount);
+
+        // ランダムにスポーンポイントを選出（毎回同じ場所ばかりにならないようシャッフル）
+        for (int i = eligiblePoints.Count - 1; i > 0; i--)
+        {
+            int j = Random.Range(0, i + 1);
+            (eligiblePoints[i], eligiblePoints[j]) = (eligiblePoints[j], eligiblePoints[i]);
+        }
+
+        // 選出された複数ポイントへ均等に敵の出現座標を割り振る
+        int candidateCount = Mathf.Max(desiredPerPop, activePointCount * 2);
+        for (int i = 0; i < candidateCount; i++)
+        {
+            var point = eligiblePoints[i % activePointCount];
+            _spawnPositions.Add(point.SampleRandomPosition(locator));
+        }
+
+        return _spawnPositions.Count > 0;
     }
 
     public void AdditionBossInList(GameObject bossObj, int odds)

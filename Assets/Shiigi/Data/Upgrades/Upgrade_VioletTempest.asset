@@ -24,6 +24,9 @@ MonoBehaviour:
   _maxStacks: 3
   _enabled: 1
   _exclusiveGroupId: 
+  _incompatibleUpgrades: []
+  _featureFlags: 2
+  _blockedFeatureFlags: 0
   _requiredUpgrades: []
   _requireMaxStacksOfRequired: 1
   _evolvesFrom: {fileID: 11400000, guid: a2010000000040008000000000000040, type: 2}

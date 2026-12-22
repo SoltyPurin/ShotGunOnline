@@ -50,6 +50,9 @@ public class SurvivalModeManager : MonoBehaviour
         GoldenChainSpark = 6,
         CrimsonNova = 7,
         ZeroShockwave = 8,
+        HealPulse = 9,
+        FlameBurn = 10,
+        FrostChill = 11,
     }
 
     private enum SurvivalSeKind : byte
@@ -64,11 +67,13 @@ public class SurvivalModeManager : MonoBehaviour
     {
         public readonly int DisplayLevel;
         public readonly SurvivalUpgradeRarity MinRarity;
+        public readonly bool BossChestOnly;
 
-        public PendingUpgradePrompt(int displayLevel, SurvivalUpgradeRarity minRarity)
+        public PendingUpgradePrompt(int displayLevel, SurvivalUpgradeRarity minRarity, bool bossChestOnly = false)
         {
             DisplayLevel = displayLevel;
             MinRarity = minRarity;
+            BossChestOnly = bossChestOnly;
         }
     }
 
@@ -552,20 +557,36 @@ public class SurvivalModeManager : MonoBehaviour
         return total;
     }
 
-    public float GetPlayerAttackMultiplier(GameObject attackerObject)
+    public float GetPlayerAttackMultiplier(GameObject attackerObject, EnemyType targetEnemyType = EnemyType.Normal)
     {
         if (attackerObject == null) return 1f;
+        SurvivalPlayerState state = null;
         if (attackerObject.TryGetComponent<SurvivalPlayerAgent>(out var agent))
         {
-            var state = GetPlayerState(agent.OwnerClientId);
-            if (state != null) return state.EffectiveAttackMultiplier;
+            state = GetPlayerState(agent.OwnerClientId);
         }
         else if (attackerObject.TryGetComponent<NetworkObject>(out var netObj))
         {
-            var state = GetPlayerState(netObj.OwnerClientId);
-            if (state != null) return state.EffectiveAttackMultiplier;
+            state = GetPlayerState(netObj.OwnerClientId);
         }
-        return 1f;
+        if (state == null) return 1f;
+
+        float mul = state.EffectiveAttackMultiplier;
+        if (targetEnemyType == EnemyType.Normal)
+        {
+            mul *= Mathf.Max(0.1f, state.Upgrades.NormalEnemyDamageMultiplier);
+        }
+        else
+        {
+            mul *= Mathf.Max(0.1f, state.Upgrades.BossEnemyDamageMultiplier);
+        }
+
+        if (state.Upgrades.HasSmgMode)
+        {
+            mul *= 0.30f;
+        }
+
+        return mul;
     }
 
     public float GetPlayerKnockbackMultiplier(ulong clientId)
@@ -1407,6 +1428,36 @@ public class SurvivalModeManager : MonoBehaviour
         if (!_isGameActive || _hasTriggeredAllDeadEnd || !IsServerAuthority) return;
         Vector3 safePosition = _arenaLocator.ResolveNearestSafeFloorPoint(position, SurvivalPlayerAgent.ActiveAgents);
         int expValue = _experienceSystem.GetExpForEnemy(enemyType);
+
+        // ボス・中ボス撃破時はモンスト風に経験値ソウルを放射状へ大量ドロップし、大ボスは宝箱も出現させる
+        if (enemyType == EnemyType.Boss)
+        {
+            const int bossSoulBurstCount = 14;
+            int expPerSoul = Mathf.Max(2, Mathf.CeilToInt((float)expValue / bossSoulBurstCount));
+            ScatterBonusExpSoulsServer(safePosition, bossSoulBurstCount, expPerSoul);
+
+            // 最終ボス撃破（クリア直前）以外は撃破位置にボーナス宝箱と回復オーブをドロップ
+            bool isFinalBossClear = _hasSpawnedFinalBoss &&
+                (_activeFinalBoss == null ||
+                 (_activeFinalBoss.TryGetComponent<EnemyTakeDamage>(out var fbDmg) && fbDmg.IsDead));
+            if (!isFinalBossClear)
+            {
+                _eventDirector.TrySpawnBossDropChestServer(safePosition, _eventCatalog, _eventContext);
+                Vector3 orbOffset = new Vector3(1.2f, -0.6f, 0f);
+                Vector3 orbPos = _arenaLocator.ResolveNearestSafeFloorPoint(safePosition + orbOffset, SurvivalPlayerAgent.ActiveAgents);
+                TrySpawnHealOrbFromServer(orbPos, EnemyType.Boss);
+            }
+            return;
+        }
+
+        if (enemyType == EnemyType.Middle)
+        {
+            const int midBossSoulBurstCount = 6;
+            int expPerSoul = Mathf.Max(1, Mathf.CeilToInt((float)expValue / midBossSoulBurstCount));
+            ScatterBonusExpSoulsServer(safePosition, midBossSoulBurstCount, expPerSoul);
+            return;
+        }
+
         int soulId = _expSoulSystem.SpawnServer(
             safePosition,
             expValue,
@@ -1547,10 +1598,10 @@ public class SurvivalModeManager : MonoBehaviour
         OnPlayerStatesChanged?.Invoke();
     }
 
-    private void EnqueueLevelUpChoiceLocally(int levelReached, SurvivalUpgradeRarity minRarity = SurvivalUpgradeRarity.Common)
+    private void EnqueueLevelUpChoiceLocally(int levelReached, SurvivalUpgradeRarity minRarity = SurvivalUpgradeRarity.Common, bool bossChestOnly = false)
     {
         PlaySurvivalSeLocal(SurvivalSeKind.LevelUp);
-        _pendingLevelUpChoices.Enqueue(new PendingUpgradePrompt(levelReached, minRarity));
+        _pendingLevelUpChoices.Enqueue(new PendingUpgradePrompt(levelReached, minRarity, bossChestOnly));
         TryShowNextPendingUpgradeChoice();
     }
 
@@ -1573,7 +1624,8 @@ public class SurvivalModeManager : MonoBehaviour
             stacksToUse,
             HandleLocalUpgradeSelected,
             localState,
-            prompt.MinRarity);
+            prompt.MinRarity,
+            prompt.BossChestOnly);
     }
 
     /// <summary>
@@ -2633,7 +2685,7 @@ public class SurvivalModeManager : MonoBehaviour
         }
     }
 
-    private void GrantBonusUpgradeChoiceToPlayerServer(ulong clientId, SurvivalUpgradeRarity minRarity)
+    private void GrantBonusUpgradeChoiceToPlayerServer(ulong clientId, SurvivalUpgradeRarity minRarity, bool bossChestOnly = false)
     {
         if (!IsServerAuthority || !_isGameActive || _hasTriggeredAllDeadEnd) return;
         var state = EnsurePlayerState(clientId);
@@ -2641,7 +2693,7 @@ public class SurvivalModeManager : MonoBehaviour
         BroadcastPlayerStates();
         OnPlayerStatesChanged?.Invoke();
 
-        SendBonusUpgradeToPlayerServer(clientId, state.Level, minRarity);
+        SendBonusUpgradeToPlayerServer(clientId, state.Level, minRarity, bossChestOnly);
     }
 
     private void GrantTeamBonusUpgradeChoiceServer(SurvivalUpgradeRarity minRarity, bool includeIncapacitated)
@@ -2662,14 +2714,14 @@ public class SurvivalModeManager : MonoBehaviour
         OnPlayerStatesChanged?.Invoke();
     }
 
-    private void SendBonusUpgradeToPlayerServer(ulong targetClientId, int displayLevel, SurvivalUpgradeRarity minRarity)
+    private void SendBonusUpgradeToPlayerServer(ulong targetClientId, int displayLevel, SurvivalUpgradeRarity minRarity, bool bossChestOnly = false)
     {
         GrantPendingUpgradeToClient(targetClientId);
         var nm = NetworkManager.Singleton;
         bool isHostLocal = nm == null || !nm.IsListening || (nm.IsHost && targetClientId == nm.LocalClientId);
         if (isHostLocal)
         {
-            EnqueueLevelUpChoiceLocally(displayLevel, minRarity);
+            EnqueueLevelUpChoiceLocally(displayLevel, minRarity, bossChestOnly);
             return;
         }
 
@@ -2677,6 +2729,7 @@ public class SurvivalModeManager : MonoBehaviour
         using var writer = new FastBufferWriter(16, Unity.Collections.Allocator.Temp);
         writer.WriteValueSafe(displayLevel);
         writer.WriteValueSafe((byte)minRarity);
+        writer.WriteValueSafe(bossChestOnly);
         nm.CustomMessagingManager.SendNamedMessage(BonusUpgradeMsg, targetClientId, writer, NetworkDelivery.ReliableSequenced);
     }
 
@@ -2689,7 +2742,12 @@ public class SurvivalModeManager : MonoBehaviour
 
         reader.ReadValueSafe(out int displayLevel);
         reader.ReadValueSafe(out byte rarityByte);
-        EnqueueLevelUpChoiceLocally(displayLevel, (SurvivalUpgradeRarity)rarityByte);
+        bool bossChestOnly = false;
+        if (reader.TryBeginRead(sizeof(bool)))
+        {
+            reader.ReadValueSafe(out bossChestOnly);
+        }
+        EnqueueLevelUpChoiceLocally(displayLevel, (SurvivalUpgradeRarity)rarityByte, bossChestOnly);
     }
 
     private void SendRequestRerollToServer()
@@ -3048,6 +3106,171 @@ public class SurvivalModeManager : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// 回復弾スキル: 射撃の扇形範囲内にいる味方プレイヤー（自分以外）へ弾を当てるとHPを少し回復する。
+    /// </summary>
+    public void TriggerHealingShotServer(
+        ulong shooterClientId,
+        Vector3 origin,
+        Vector2 direction,
+        float chargeRatio01,
+        int healAmount,
+        string skillId,
+        float cooldownSeconds)
+    {
+        if (!IsServerAuthority || !_isGameActive || _hasTriggeredAllDeadEnd) return;
+        if (healAmount <= 0) return;
+
+        var shooterState = GetPlayerState(shooterClientId);
+        if (shooterState == null) return;
+
+        Vector2 dir = direction.sqrMagnitude > 0.0001f ? direction.normalized : Vector2.right;
+        float rangeMul = Mathf.Clamp(shooterState.Upgrades.ShotRangeMultiplier, 0.4f, 2.5f);
+        float spreadMul = Mathf.Clamp(shooterState.Upgrades.ShotSpreadMultiplier, 0.25f, 3.0f);
+        float effectiveRange = Mathf.Lerp(7f, 15f, Mathf.Clamp01(chargeRatio01)) * rangeMul;
+        float halfAngleDeg = Mathf.Clamp(Mathf.Lerp(90f, 25f, Mathf.Clamp01(chargeRatio01)) * spreadMul, 12f, 165f) * 0.5f;
+
+        var agents = SurvivalPlayerAgent.ActiveAgents;
+        bool healedAny = false;
+        bool consumedCd = false;
+
+        for (int i = 0; i < agents.Count; i++)
+        {
+            var allyAgent = agents[i];
+            if (allyAgent == null || allyAgent.OwnerClientId == shooterClientId) continue;
+
+            var allyState = GetPlayerState(allyAgent.OwnerClientId);
+            if (allyState == null || allyState.IsIncapacitated || allyState.CurrentHp >= allyState.MaxHp) continue;
+
+            Vector2 toAlly = (Vector2)allyAgent.transform.position - (Vector2)origin;
+            float dist = toAlly.magnitude;
+            if (dist > effectiveRange + 0.8f) continue;
+
+            if (dist > 0.35f)
+            {
+                float angle = Vector2.Angle(dir, toAlly / dist);
+                if (angle > halfAngleDeg + 8f) continue;
+            }
+
+            if (!consumedCd)
+            {
+                if (!shooterState.TryConsumeSkillCooldown(skillId, cooldownSeconds))
+                {
+                    return;
+                }
+                consumedCd = true;
+            }
+
+            if (allyState.Heal(healAmount))
+            {
+                healedAny = true;
+                allyAgent.ApplyState(allyState);
+                NotifyPlayerHealthChangedServer(allyState.ClientId);
+                PlaySkillVfxLocal(SkillVfxKind.HealPulse, allyAgent.transform.position, allyAgent.transform.position, 1.35f, shooterClientId, 0f);
+                BroadcastSkillVfx(SkillVfxKind.HealPulse, allyAgent.transform.position, allyAgent.transform.position, 1.35f, shooterClientId, 0f);
+            }
+        }
+
+        if (healedAny)
+        {
+            BroadcastPlayerStates();
+            OnPlayerStatesChanged?.Invoke();
+        }
+    }
+
+    /// <summary>
+    /// 炎属性スキル: 命中地点周辺の敵を炎上させ、継続ダメージ（やけど）を付与する。
+    /// </summary>
+    public void TriggerFlameShotServer(
+        Vector3 hitPos,
+        float radius,
+        float durationSeconds,
+        float damagePerTick,
+        float tickInterval,
+        ulong attackerClientId)
+    {
+        if (!IsServerAuthority || !_isGameActive || _hasTriggeredAllDeadEnd) return;
+        float safeRadius = Mathf.Max(1.0f, radius);
+
+        PlaySkillVfxLocal(SkillVfxKind.FlameBurn, hitPos, hitPos, safeRadius, attackerClientId, durationSeconds);
+        BroadcastSkillVfx(SkillVfxKind.FlameBurn, hitPos, hitPos, safeRadius, attackerClientId, durationSeconds);
+
+        var hits = RentOverlapList();
+        var seen = RentHitObjectSet();
+        try
+        {
+            int count = Physics2D.OverlapCircle(hitPos, safeRadius, s_overlapNoFilter, hits);
+            for (int i = 0; i < count; i++)
+            {
+                var col = hits[i];
+                if (col == null) continue;
+                GameObject go = LightweightEnemyHandle.ResolveRootObject(col);
+                if (go == null || go.CompareTag("Player") || !seen.Add(go)) continue;
+                if (!go.TryGetComponent<EnemyTakeDamage>(out var dmg) || dmg.IsDead) continue;
+
+                var status = SurvivalEnemyStatusEffect.EnsureAttached(go);
+                status?.ApplyBurnServer(durationSeconds, damagePerTick, tickInterval, attackerClientId);
+            }
+        }
+        finally
+        {
+            ReturnOverlapList(hits);
+            ReturnHitObjectSet(seen);
+        }
+    }
+
+    /// <summary>
+    /// 氷属性スキル: 命中地点周辺の敵を凍らせ、移動速度低下＋追加氷ダメージを付与する。
+    /// </summary>
+    public void TriggerFrostShotServer(
+        Vector3 hitPos,
+        float radius,
+        float durationSeconds,
+        float slowSpeedMultiplier,
+        float impactDamage,
+        ulong attackerClientId)
+    {
+        if (!IsServerAuthority || !_isGameActive || _hasTriggeredAllDeadEnd) return;
+        float safeRadius = Mathf.Max(1.0f, radius);
+
+        PlaySkillVfxLocal(SkillVfxKind.FrostChill, hitPos, hitPos, safeRadius, attackerClientId, durationSeconds);
+        BroadcastSkillVfx(SkillVfxKind.FrostChill, hitPos, hitPos, safeRadius, attackerClientId, durationSeconds);
+
+        var hits = RentOverlapList();
+        var seen = RentHitObjectSet();
+        try
+        {
+            int count = Physics2D.OverlapCircle(hitPos, safeRadius, s_overlapNoFilter, hits);
+            for (int i = 0; i < count; i++)
+            {
+                var col = hits[i];
+                if (col == null) continue;
+                GameObject go = LightweightEnemyHandle.ResolveRootObject(col);
+                if (go == null || go.CompareTag("Player") || !seen.Add(go)) continue;
+                if (!go.TryGetComponent<EnemyTakeDamage>(out var dmg) || dmg.IsDead) continue;
+
+                var status = SurvivalEnemyStatusEffect.EnsureAttached(go);
+                status?.ApplyFrostServer(durationSeconds, slowSpeedMultiplier);
+                if (impactDamage > 0f)
+                {
+                    dmg.ApplySurvivalSkillDamageServer(impactDamage, attackerClientId);
+                }
+            }
+        }
+        finally
+        {
+            ReturnOverlapList(hits);
+            ReturnHitObjectSet(seen);
+        }
+    }
+
+    public void PlayEnemyStatusTickVfxServer(SkillVfxKind vfxKind, Vector3 pos, float radius, ulong attackerClientId)
+    {
+        if (!IsServerAuthority || !_isGameActive) return;
+        PlaySkillVfxLocal(vfxKind, pos, pos, radius, attackerClientId, 0f);
+        BroadcastSkillVfx(vfxKind, pos, pos, radius, attackerClientId, 0f);
+    }
+
     private void OnReportShotReceived(ulong senderId, FastBufferReader reader)
     {
         if (!IsServerAuthority || !_isGameActive || _hasTriggeredAllDeadEnd) return;
@@ -3341,6 +3564,78 @@ public class SurvivalModeManager : MonoBehaviour
                 SurvivalExplosionRingVfx.Spawn(posA, radius, new Color(1.0f, 0.30f, 0.16f, 0.95f));
                 PlayBombEffectAndSeLocal(posA, 0.72f);
                 break;
+
+            case SkillVfxKind.HealPulse:
+                SurvivalExplosionRingVfx.Spawn(posA, radius, new Color(0.32f, 0.96f, 0.56f, 0.90f));
+                break;
+
+            case SkillVfxKind.FlameBurn:
+                SurvivalExplosionRingVfx.Spawn(posA, radius, new Color(1.0f, 0.38f, 0.10f, 0.72f));
+                if (extraParam > 0.1f)
+                {
+                    ApplyBurnVisualToEnemiesInRadiusLocal(posA, radius, extraParam);
+                }
+                break;
+
+            case SkillVfxKind.FrostChill:
+                SurvivalExplosionRingVfx.Spawn(posA, radius, new Color(0.42f, 0.88f, 1.0f, 0.72f));
+                if (extraParam > 0.1f)
+                {
+                    ApplyFrostVisualToEnemiesInRadiusLocal(posA, radius, extraParam);
+                }
+                break;
+        }
+    }
+
+    private void ApplyBurnVisualToEnemiesInRadiusLocal(Vector3 center, float radius, float durationSeconds)
+    {
+        float safeRadius = Mathf.Max(1.0f, radius);
+        var hits = RentOverlapList();
+        var seen = RentHitObjectSet();
+        try
+        {
+            int count = Physics2D.OverlapCircle(center, safeRadius, s_overlapNoFilter, hits);
+            for (int i = 0; i < count; i++)
+            {
+                var col = hits[i];
+                if (col == null) continue;
+                GameObject go = LightweightEnemyHandle.ResolveRootObject(col);
+                if (go == null || go.CompareTag("Player") || !seen.Add(go)) continue;
+                if (!go.TryGetComponent<EnemyTakeDamage>(out var dmg) || dmg.IsDead) continue;
+
+                SurvivalEnemyStatusEffect.EnsureAttached(go)?.PlayBurnVisualLocal(durationSeconds);
+            }
+        }
+        finally
+        {
+            ReturnOverlapList(hits);
+            ReturnHitObjectSet(seen);
+        }
+    }
+
+    private void ApplyFrostVisualToEnemiesInRadiusLocal(Vector3 center, float radius, float durationSeconds)
+    {
+        float safeRadius = Mathf.Max(1.0f, radius);
+        var hits = RentOverlapList();
+        var seen = RentHitObjectSet();
+        try
+        {
+            int count = Physics2D.OverlapCircle(center, safeRadius, s_overlapNoFilter, hits);
+            for (int i = 0; i < count; i++)
+            {
+                var col = hits[i];
+                if (col == null) continue;
+                GameObject go = LightweightEnemyHandle.ResolveRootObject(col);
+                if (go == null || go.CompareTag("Player") || !seen.Add(go)) continue;
+                if (!go.TryGetComponent<EnemyTakeDamage>(out var dmg) || dmg.IsDead) continue;
+
+                SurvivalEnemyStatusEffect.EnsureAttached(go)?.PlayFrostVisualLocal(durationSeconds);
+            }
+        }
+        finally
+        {
+            ReturnOverlapList(hits);
+            ReturnHitObjectSet(seen);
         }
     }
 

@@ -29,6 +29,7 @@ public class LobbyHamburgerMenuUI : MonoBehaviour
     [SerializeField] private Button _matchingButton;
     [SerializeField] private TMP_Text _matchingButtonText;
     [SerializeField] private Button _editNameButton;
+    [SerializeField] private Button _survivalSkillListButton;
     [SerializeField] private Button _returnToTitleButton;
 
     [Header("アニメーション設定")]
@@ -41,6 +42,7 @@ public class LobbyHamburgerMenuUI : MonoBehaviour
 
     public event Action OnMatchingMenuRequested;
     public event Action OnEditNameRequested;
+    public event Action OnSurvivalSkillListRequested;
     public event Action OnReturnToTitleRequested;
     public event Action OnCloseRequested;
 
@@ -78,6 +80,12 @@ public class LobbyHamburgerMenuUI : MonoBehaviour
         {
             _editNameButton.onClick.AddListener(() => OnEditNameRequested?.Invoke());
             UIButtonSound.ConfigureButton(_editNameButton, UIButtonType.SubAction);
+        }
+
+        if (_survivalSkillListButton != null)
+        {
+            _survivalSkillListButton.onClick.AddListener(() => OnSurvivalSkillListRequested?.Invoke());
+            UIButtonSound.ConfigureButton(_survivalSkillListButton, UIButtonType.SubAction);
         }
 
         if (_returnToTitleButton != null)
@@ -270,6 +278,32 @@ public class LobbyHamburgerMenuUI : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// マルチプレイゲーム中メニュー用のプロフィール・ステータス表示を更新する。
+    /// ボタンラベルはプレハブ側の設定を維持する。
+    /// </summary>
+    public void RefreshInGameState(string statusLabel, int skinId = 0, bool isOnline = true)
+    {
+        RefreshPlayerName(PlayerProfileStore.PlayerName);
+        RefreshPlayerSkin(skinId);
+
+        Color statusColor = isOnline ? _inRoomColor : _offlineColor;
+        string resolvedLabel = string.IsNullOrWhiteSpace(statusLabel)
+            ? (isOnline ? "プレイ中" : "オフライン")
+            : statusLabel;
+
+        if (_statusText != null)
+        {
+            _statusText.text = resolvedLabel;
+            _statusText.color = statusColor;
+        }
+
+        if (_statusIndicator != null)
+        {
+            _statusIndicator.color = statusColor;
+        }
+    }
+
     public void RefreshPlayerSkin(int skinId)
     {
         if (_playerPortraitImage == null) return;
@@ -300,16 +334,28 @@ public class LobbyHamburgerMenuUI : MonoBehaviour
     {
         if (_matchingButton != null && _matchingButton.gameObject.activeInHierarchy && _matchingButton.IsInteractable()) return _matchingButton;
         if (_editNameButton != null && _editNameButton.gameObject.activeInHierarchy && _editNameButton.IsInteractable()) return _editNameButton;
+        if (_survivalSkillListButton != null && _survivalSkillListButton.gameObject.activeInHierarchy && _survivalSkillListButton.IsInteractable()) return _survivalSkillListButton;
         if (_returnToTitleButton != null && _returnToTitleButton.gameObject.activeInHierarchy && _returnToTitleButton.IsInteractable()) return _returnToTitleButton;
         return null;
     }
 
+    public void SetSurvivalSkillListButtonVisible(bool visible)
+    {
+        if (_survivalSkillListButton == null) return;
+        if (_survivalSkillListButton.gameObject.activeSelf != visible)
+        {
+            _survivalSkillListButton.gameObject.SetActive(visible);
+        }
+        RebuildNavigation();
+    }
+
     private void RebuildNavigation()
     {
-        var buttons = new List<Button>(3);
-        if (_matchingButton != null) buttons.Add(_matchingButton);
-        if (_editNameButton != null) buttons.Add(_editNameButton);
-        if (_returnToTitleButton != null) buttons.Add(_returnToTitleButton);
+        var buttons = new List<Button>(4);
+        if (_matchingButton != null && _matchingButton.gameObject.activeSelf) buttons.Add(_matchingButton);
+        if (_editNameButton != null && _editNameButton.gameObject.activeSelf) buttons.Add(_editNameButton);
+        if (_survivalSkillListButton != null && _survivalSkillListButton.gameObject.activeSelf) buttons.Add(_survivalSkillListButton);
+        if (_returnToTitleButton != null && _returnToTitleButton.gameObject.activeSelf) buttons.Add(_returnToTitleButton);
 
         for (int i = 0; i < buttons.Count; i++)
         {

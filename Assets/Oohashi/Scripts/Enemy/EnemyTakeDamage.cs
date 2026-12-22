@@ -525,7 +525,7 @@ public class EnemyTakeDamage : NetworkBehaviour
                 damage = Mathf.Max(damage, _minDamage);
                 if (SurvivalModeManager.Instance != null && _lastAttackerPlayer != null)
                 {
-                    damage *= SurvivalModeManager.Instance.GetPlayerAttackMultiplier(_lastAttackerPlayer);
+                    damage *= SurvivalModeManager.Instance.GetPlayerAttackMultiplier(_lastAttackerPlayer, _enemyType);
                 }
                 float nextHp = CurrentHpValue - (int)damage;
                 SetCurrentHpServer(nextHp);

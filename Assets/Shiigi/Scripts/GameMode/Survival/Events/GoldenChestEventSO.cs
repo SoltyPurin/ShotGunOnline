@@ -35,11 +35,22 @@ public class GoldenChestEventSO : SurvivalWorldEventDefinitionSO
         return new GoldenChestEventRuntime(this, eventInstanceId, catalogIndex);
     }
 
+    /// <summary>
+    /// ボス撃破位置に護衛なし・即時開封可能なボーナス宝箱を出現させるためのランタイムを生成する。
+    /// </summary>
+    public ISurvivalWorldEventRuntime CreateBossDropRuntime(int eventInstanceId, int catalogIndex, Vector3 fixedPosition)
+    {
+        return new GoldenChestEventRuntime(this, eventInstanceId, catalogIndex, fixedPosition, isBossDrop: true);
+    }
+
     private sealed class GoldenChestEventRuntime : ISurvivalWorldEventRuntime
     {
         private const float SyncIntervalSeconds = 0.12f;
 
         private readonly GoldenChestEventSO _def;
+        private readonly bool _useFixedPosition;
+        private readonly Vector3 _fixedPosition;
+        private readonly bool _isBossDrop;
         private Vector3 _position;
         private float _progress01;
         private float _remainingSeconds;
@@ -53,18 +64,30 @@ public class GoldenChestEventSO : SurvivalWorldEventDefinitionSO
         public Vector3 ActivePosition => _position;
         public bool IsFinished { get; private set; }
 
-        public GoldenChestEventRuntime(GoldenChestEventSO def, int instanceId, int catalogIndex)
+        public GoldenChestEventRuntime(
+            GoldenChestEventSO def,
+            int instanceId,
+            int catalogIndex,
+            Vector3? fixedPosition = null,
+            bool isBossDrop = false)
         {
             _def = def;
             EventInstanceId = instanceId;
             CatalogIndex = catalogIndex;
+            _useFixedPosition = fixedPosition.HasValue;
+            _fixedPosition = fixedPosition ?? Vector3.zero;
+            _isBossDrop = isBossDrop;
         }
 
         public bool TryStartServer(SurvivalEventContext context, IReadOnlyList<Vector3> otherActiveEventPositions)
         {
             if (context == null || context.ArenaLocator == null) return false;
 
-            if (!context.ArenaLocator.TrySampleEventPosition(
+            if (_useFixedPosition)
+            {
+                _position = context.ArenaLocator.ResolveNearestSafeFloorPoint(_fixedPosition, context.ActiveAgents);
+            }
+            else if (!context.ArenaLocator.TrySampleEventPosition(
                     context.ActiveAgents,
                     otherActiveEventPositions,
                     out _position,
@@ -83,7 +106,7 @@ public class GoldenChestEventSO : SurvivalWorldEventDefinitionSO
             _capturerClientId = 0;
             IsFinished = false;
 
-            if (_def.GuardEnemyCount > 0)
+            if (!_isBossDrop && _def.GuardEnemyCount > 0)
             {
                 context.SpawnEventEnemyBurst(
                     _position,
@@ -93,10 +116,14 @@ public class GoldenChestEventSO : SurvivalWorldEventDefinitionSO
                     EventInstanceId);
             }
 
-            context.ShowBannerAllServer(
-                string.IsNullOrEmpty(_def.DisplayTitle) ? "ゴールデンたからばこ しゅつげん!" : _def.DisplayTitle,
-                string.IsNullOrEmpty(_def.DisplaySubTitle) ? "せんちゃく1めい! ちかづいてあけろ!" : _def.DisplaySubTitle,
-                styleType: 1);
+            string bannerTitle = _isBossDrop
+                ? "ボスげきは ボーナスたからばこ!"
+                : (string.IsNullOrEmpty(_def.DisplayTitle) ? "ゴールデンたからばこ しゅつげん!" : _def.DisplayTitle);
+            string bannerSub = _isBossDrop
+                ? "せんちゃく1めい! ボスげんていレアのうりょく!"
+                : (string.IsNullOrEmpty(_def.DisplaySubTitle) ? "せんちゃく1めい! ちかづいてあけろ!" : _def.DisplaySubTitle);
+
+            context.ShowBannerAllServer(bannerTitle, bannerSub, styleType: 1);
 
             Publish(context, SurvivalWorldEventPhase.Started);
             return true;
@@ -118,7 +145,8 @@ public class GoldenChestEventSO : SurvivalWorldEventDefinitionSO
                     _progress01 = 0f;
                 }
 
-                _progress01 = Mathf.Clamp01(_progress01 + dt / Mathf.Max(0.25f, _def.OpenHoldSeconds));
+                float holdSec = _isBossDrop ? Mathf.Min(_def.OpenHoldSeconds, 0.9f) : _def.OpenHoldSeconds;
+                _progress01 = Mathf.Clamp01(_progress01 + dt / Mathf.Max(0.25f, holdSec));
                 if (_progress01 >= 1f)
                 {
                     CompleteServer(context, _capturerClientId);
@@ -163,7 +191,14 @@ public class GoldenChestEventSO : SurvivalWorldEventDefinitionSO
             _progress01 = 1f;
             _capturerClientId = winnerClientId;
 
-            context.GrantBonusUpgradeChoiceServer(winnerClientId, _def.RewardMinRarity);
+            if (_isBossDrop)
+            {
+                context.GrantBonusUpgradeChoiceServer(winnerClientId, SurvivalUpgradeRarity.Legendary, bossChestOnly: true);
+            }
+            else
+            {
+                context.GrantBonusUpgradeChoiceServer(winnerClientId, _def.RewardMinRarity, bossChestOnly: false);
+            }
             if (_def.BonusSoulScatterCount > 0)
             {
                 context.ScatterExpSoulsServer(_position, _def.BonusSoulScatterCount, _def.ExpPerSoul);
@@ -172,8 +207,8 @@ public class GoldenChestEventSO : SurvivalWorldEventDefinitionSO
             string winnerName = $"P{winnerClientId + 1}";
 
             context.ShowBannerAllServer(
-                "ゴールデンたからばこ かいふう!",
-                $"{winnerName} が Epicきょうかをかくとく!",
+                _isBossDrop ? "ボスたからばこ かいふう!" : "ゴールデンたからばこ かいふう!",
+                _isBossDrop ? $"{winnerName} が げんていレアのうりょくをかくとく!" : $"{winnerName} が Epicきょうかをかくとく!",
                 styleType: 1);
 
             Publish(context, SurvivalWorldEventPhase.Completed);

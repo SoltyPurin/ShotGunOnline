@@ -127,6 +127,20 @@ public class ThrottledUnityTransport : UnityTransport
     {
         _isTransportActive = false;
         ReturnAllQueuedBuffers();
+
+        // NetworkManager.Shutdown() 完了前に通信エラー等で破棄された場合でも、
+        // UnityTransport 内部の NetworkDriver (NativeCollection) がリークしないよう確実に解放する。
+        try
+        {
+            if (GetNetworkDriver().IsCreated)
+            {
+                base.Shutdown();
+            }
+        }
+        catch (Exception ex)
+        {
+            Debug.LogWarning($"[ThrottledUnityTransport]: OnDestroy 時の安全シャットダウン中に例外: {ex.Message}");
+        }
     }
 
     private void ReturnAllQueuedBuffers()

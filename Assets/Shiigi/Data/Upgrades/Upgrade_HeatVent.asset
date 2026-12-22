@@ -23,6 +23,9 @@ MonoBehaviour:
   _maxStacks: 3
   _enabled: 1
   _exclusiveGroupId: 
+  _incompatibleUpgrades: []
+  _featureFlags: 4
+  _blockedFeatureFlags: 0
   _requiredUpgrades: []
   _baseRadius: 4
   _radiusPerExtraStack: 1

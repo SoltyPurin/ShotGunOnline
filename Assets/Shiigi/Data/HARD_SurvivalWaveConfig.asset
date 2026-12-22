@@ -32,9 +32,17 @@ MonoBehaviour:
     EnemyDamageMultiplier: 1
     EnemyTable:
     - EnemyPrefab: {fileID: 7256754549358920131, guid: ff4a2ca87682717429a58049636dc4bc, type: 3}
-      Weight: 75
+      Weight: 40
+      MaxAliveCount: 0
     - EnemyPrefab: {fileID: 6051647038802059879, guid: e662486bc77fbe64b93f75c9dd98e9f8, type: 3}
-      Weight: 25
+      Weight: 26
+      MaxAliveCount: 0
+    - EnemyPrefab: {fileID: 3504431810625641781, guid: 8597da2827a750148921f06db33cb7ab, type: 3}
+      Weight: 17
+      MaxAliveCount: 1
+    - EnemyPrefab: {fileID: 6475060805928063372, guid: 937520ba7fa6acb45bb35c6833671480, type: 3}
+      Weight: 17
+      MaxAliveCount: 1
   - TierName: TIER 2
     PopIntervalSeconds: 18
     MaxEnemiesPerPop: 8
@@ -44,11 +52,20 @@ MonoBehaviour:
     EnemyDamageMultiplier: 1.15
     EnemyTable:
     - EnemyPrefab: {fileID: 7256754549358920131, guid: ff4a2ca87682717429a58049636dc4bc, type: 3}
-      Weight: 45
-    - EnemyPrefab: {fileID: 6051647038802059879, guid: e662486bc77fbe64b93f75c9dd98e9f8, type: 3}
       Weight: 30
+      MaxAliveCount: 0
+    - EnemyPrefab: {fileID: 6051647038802059879, guid: e662486bc77fbe64b93f75c9dd98e9f8, type: 3}
+      Weight: 24
+      MaxAliveCount: 0
     - EnemyPrefab: {fileID: 2167174491847743548, guid: f5aee0f3721db734b9683d46a7f33df6, type: 3}
-      Weight: 25
+      Weight: 16
+      MaxAliveCount: 0
+    - EnemyPrefab: {fileID: 3504431810625641781, guid: 8597da2827a750148921f06db33cb7ab, type: 3}
+      Weight: 15
+      MaxAliveCount: 2
+    - EnemyPrefab: {fileID: 6475060805928063372, guid: 937520ba7fa6acb45bb35c6833671480, type: 3}
+      Weight: 15
+      MaxAliveCount: 2
   - TierName: TIER 3
     PopIntervalSeconds: 20
     MaxEnemiesPerPop: 9
@@ -58,13 +75,20 @@ MonoBehaviour:
     EnemyDamageMultiplier: 1.3
     EnemyTable:
     - EnemyPrefab: {fileID: 7256754549358920131, guid: ff4a2ca87682717429a58049636dc4bc, type: 3}
-      Weight: 25
+      Weight: 20
+      MaxAliveCount: 0
     - EnemyPrefab: {fileID: 6051647038802059879, guid: e662486bc77fbe64b93f75c9dd98e9f8, type: 3}
-      Weight: 25
+      Weight: 20
+      MaxAliveCount: 0
     - EnemyPrefab: {fileID: 2167174491847743548, guid: f5aee0f3721db734b9683d46a7f33df6, type: 3}
-      Weight: 25
+      Weight: 22
+      MaxAliveCount: 0
     - EnemyPrefab: {fileID: 3504431810625641781, guid: 8597da2827a750148921f06db33cb7ab, type: 3}
-      Weight: 25
+      Weight: 20
+      MaxAliveCount: 2
+    - EnemyPrefab: {fileID: 6475060805928063372, guid: 937520ba7fa6acb45bb35c6833671480, type: 3}
+      Weight: 18
+      MaxAliveCount: 2
   - TierName: TIER 4
     PopIntervalSeconds: 24
     MaxEnemiesPerPop: 10

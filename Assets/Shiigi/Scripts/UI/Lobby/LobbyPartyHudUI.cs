@@ -27,8 +27,19 @@ public class LobbyPartyHudUI : MonoBehaviour
     [Tooltip("コントローラー操作時（R2ボタン）に表示するヒントアイコン画像")]
     [SerializeField] private Sprite _gamepadReadyHintSprite;
 
+    [Header("ホスト長押し開始ゲージ（シーン上で配置）")]
+    [SerializeField] private Image _hostStartHoldFillImage;
+    [SerializeField] private Image _hostStartHoldBarImage;
+    [SerializeField] private Color _readyActionNormalColor = new Color(0.984f, 0.953f, 0.886f, 1f);
+    [SerializeField] private Color _hostStartReadyColor = new Color(1f, 0.88f, 0.45f, 1f);
+    [SerializeField] private Color _hostStartWaitingColor = new Color(0.72f, 0.68f, 0.60f, 0.75f);
+
     private bool _showReadyHint;
     private bool _isLocalReady;
+    private bool _isLocalHost;
+    private bool _canHostStartGame;
+    private int _displayPlayerCount;
+    private float _hostStartHoldProgress;
     private float _countdownSeconds = -1f;
 
     private void Awake()
@@ -120,10 +131,18 @@ public class LobbyPartyHudUI : MonoBehaviour
             }
         }
 
-        _showReadyHint = !isDedicated && !session.IsHost && session.CurrentPlayer != null;
-        _isLocalReady = _showReadyHint && SessionPlayerPropertyHelper.IsPlayerReady(session.CurrentPlayer);
+        _isLocalHost = !isDedicated && session.IsHost;
+        _canHostStartGame = _isLocalHost && SessionPlayerPropertyHelper.CanHostStartGame(session);
+        _displayPlayerCount = displayPlayerCount;
+        _showReadyHint = !isDedicated && session.CurrentPlayer != null;
+        _isLocalReady = !_isLocalHost && _showReadyHint && SessionPlayerPropertyHelper.IsPlayerReady(session.CurrentPlayer);
         _countdownSeconds = -1f;
+        if (!_canHostStartGame)
+        {
+            _hostStartHoldProgress = 0f;
+        }
         RefreshReadyHintVisuals();
+        ApplyHostStartHoldProgressVisuals();
     }
 
     /// <summary>
@@ -183,10 +202,57 @@ public class LobbyPartyHudUI : MonoBehaviour
             }
         }
 
+        _isLocalHost = false;
+        _canHostStartGame = false;
+        _displayPlayerCount = memberCount;
+        _hostStartHoldProgress = 0f;
         _showReadyHint = true;
         _isLocalReady = localIsReady;
         _countdownSeconds = countdownSeconds;
         RefreshReadyHintVisuals();
+        ApplyHostStartHoldProgressVisuals();
+    }
+
+    /// <summary>
+    /// ホストの長押しゲーム開始ゲージの進捗（0.0〜1.0）を更新する。
+    /// </summary>
+    public void SetHostStartHoldProgress(float normalizedProgress)
+    {
+        float clamped = Mathf.Clamp01(normalizedProgress);
+        if (Mathf.Approximately(_hostStartHoldProgress, clamped)) return;
+
+        _hostStartHoldProgress = clamped;
+        ApplyHostStartHoldProgressVisuals();
+    }
+
+    private void ApplyHostStartHoldProgressVisuals()
+    {
+        bool showGauge = _showReadyHint && _isLocalHost && _canHostStartGame && _hostStartHoldProgress > 0.001f;
+        ApplyProgressToImage(_hostStartHoldFillImage, showGauge, _hostStartHoldProgress);
+        ApplyProgressToImage(_hostStartHoldBarImage, showGauge, _hostStartHoldProgress);
+    }
+
+    private static void ApplyProgressToImage(Image image, bool visible, float progress)
+    {
+        if (image == null) return;
+
+        if (image.gameObject.activeSelf != visible)
+        {
+            image.gameObject.SetActive(visible);
+        }
+
+        if (!visible) return;
+
+        if (image.sprite != null && image.type == Image.Type.Filled)
+        {
+            image.fillAmount = progress;
+        }
+        else
+        {
+            var rt = image.rectTransform;
+            rt.anchorMin = new Vector2(0f, rt.anchorMin.y);
+            rt.anchorMax = new Vector2(progress, rt.anchorMax.y);
+        }
     }
 
     private void HandleInputModeChanged(bool _)
@@ -206,6 +272,7 @@ public class LobbyPartyHudUI : MonoBehaviour
         bool usingGamepad = LobbyInputDeviceTracker.IsUsingGamepad;
         Sprite hintSprite = usingGamepad ? _gamepadReadyHintSprite : _keyboardReadyHintSprite;
         bool hasSprite = hintSprite != null;
+        bool isHostWaiting = _isLocalHost && !_canHostStartGame;
 
         if (_readyHintIconImage != null)
         {
@@ -213,6 +280,9 @@ public class LobbyPartyHudUI : MonoBehaviour
             if (hasSprite)
             {
                 _readyHintIconImage.sprite = hintSprite;
+                Color c = _readyHintIconImage.color;
+                c.a = isHostWaiting ? 0.35f : 1f;
+                _readyHintIconImage.color = c;
             }
         }
 
@@ -228,10 +298,29 @@ public class LobbyPartyHudUI : MonoBehaviour
 
         if (_readyHintActionText != null)
         {
-            string baseLabel = _isLocalReady ? "準備を取り消す" : "準備完了";
-            _readyHintActionText.text = _countdownSeconds >= 0f
-                ? $"{baseLabel} ({Mathf.CeilToInt(_countdownSeconds)}s)"
-                : baseLabel;
+            if (_isLocalHost)
+            {
+                if (_canHostStartGame)
+                {
+                    _readyHintActionText.text = "長押しでゲーム開始";
+                    _readyHintActionText.color = _hostStartReadyColor;
+                }
+                else
+                {
+                    _readyHintActionText.text = _displayPlayerCount <= 1
+                        ? "参加者を待機中..."
+                        : "準備完了を待機中...";
+                    _readyHintActionText.color = _hostStartWaitingColor;
+                }
+            }
+            else
+            {
+                string baseLabel = _isLocalReady ? "準備を取り消す" : "準備完了";
+                _readyHintActionText.text = _countdownSeconds >= 0f
+                    ? $"{baseLabel} ({Mathf.CeilToInt(_countdownSeconds)}s)"
+                    : baseLabel;
+                _readyHintActionText.color = _readyActionNormalColor;
+            }
         }
     }
 }

@@ -14,6 +14,20 @@ public enum SurvivalUpgradeRarity : byte
 }
 
 /// <summary>
+/// スキルが依存するゲームプレイ性質のフラグ。
+/// 特定ビルド（例: SMG化）が噛み合わないカテゴリのスキルを自動的に競合・抽選除外するために使用する。
+/// </summary>
+[Flags]
+public enum SurvivalUpgradeFeatureFlags
+{
+    None = 0,
+    UsesCharge = 1 << 0,
+    UsesFullCharge = 1 << 1,
+    UsesOverheat = 1 << 2,
+    UsesNoCharge = 1 << 3,
+}
+
+/// <summary>
 /// レアリティに応じた表示ラベル・標準アクセントカラー・重み倍率を返すヘルパー。
 /// </summary>
 public static class SurvivalUpgradeRarityUtility
@@ -98,7 +112,11 @@ public interface ISurvivalUpgradeEffect
     int Weight { get; }
     int MaxStacks { get; }
     bool Enabled { get; }
+    bool BossChestOnly { get; }
     string ExclusiveGroupId { get; }
+    IReadOnlyList<SurvivalUpgradeEffectSO> IncompatibleUpgrades { get; }
+    SurvivalUpgradeFeatureFlags FeatureFlags { get; }
+    SurvivalUpgradeFeatureFlags BlockedFeatureFlags { get; }
     IReadOnlyList<SurvivalUpgradeEffectSO> RequiredUpgrades { get; }
 
     string GetDisplayTitle(int currentStacks);
@@ -151,10 +169,18 @@ public abstract class SurvivalUpgradeEffectSO : ScriptableObject, ISurvivalUpgra
     [Tooltip("最大取得回数（0 で無制限）")]
     [Min(0)] [SerializeField] private int _maxStacks = 0;
     [SerializeField] private bool _enabled = true;
+    [Tooltip("true の場合、ボス撃破時のボーナス宝箱からのみ抽選される専用レアスキルになる")]
+    [SerializeField] private bool _bossChestOnly = false;
 
-    [Header("ビルド構築条件（排他・前提・進化）")]
+    [Header("ビルド構築条件（排他・競合・前提・進化）")]
     [Tooltip("同じグループIDを持つ他の強化を1つでも取得すると、同グループの別カードは出現しなくなる（例: shot_shape）")]
     [SerializeField] private string _exclusiveGroupId = string.Empty;
+    [Tooltip("個別に競合・排他にするスキル（片側に設定するだけで双方向に抽選除外される）")]
+    [SerializeField] private List<SurvivalUpgradeEffectSO> _incompatibleUpgrades = new List<SurvivalUpgradeEffectSO>();
+    [Tooltip("このスキルが依存する性質タグ（例: フルチャージ前提・オーバーヒート前提）")]
+    [SerializeField] private SurvivalUpgradeFeatureFlags _featureFlags = SurvivalUpgradeFeatureFlags.None;
+    [Tooltip("このスキルを所持しているときに競合扱いで今後の抽選から除外する性質タグ（片方向: 所持後に該当タグのカードが出なくなる）")]
+    [SerializeField] private SurvivalUpgradeFeatureFlags _blockedFeatureFlags = SurvivalUpgradeFeatureFlags.None;
     [Tooltip("ここに指定した前提アップグレードをすべて所持しているときのみ抽選候補に出現する")]
     [SerializeField] private List<SurvivalUpgradeEffectSO> _requiredUpgrades = new List<SurvivalUpgradeEffectSO>();
     [Tooltip("true の場合、前提カードが最大レベル（MaxStacks）に達している時のみ出現する")]
@@ -182,7 +208,11 @@ public abstract class SurvivalUpgradeEffectSO : ScriptableObject, ISurvivalUpgra
 
     public int MaxStacks => _maxStacks;
     public bool Enabled => _enabled;
+    public bool BossChestOnly => _bossChestOnly;
     public string ExclusiveGroupId => _exclusiveGroupId;
+    public IReadOnlyList<SurvivalUpgradeEffectSO> IncompatibleUpgrades => _incompatibleUpgrades;
+    public SurvivalUpgradeFeatureFlags FeatureFlags => _featureFlags;
+    public SurvivalUpgradeFeatureFlags BlockedFeatureFlags => _blockedFeatureFlags;
     public IReadOnlyList<SurvivalUpgradeEffectSO> RequiredUpgrades => _requiredUpgrades;
     public bool RequireMaxStacksOfRequired => _requireMaxStacksOfRequired;
     public SurvivalUpgradeEffectSO EvolvesFrom => _evolvesFrom;
@@ -235,16 +265,33 @@ public abstract class SurvivalUpgradeEffectSO : ScriptableObject, ISurvivalUpgra
             return false;
         }
 
-        // 排他グループ判定: 自分以外の同グループカードを既に1枚以上所持していたら提示不可
-        if (!string.IsNullOrEmpty(_exclusiveGroupId) && ownedIndexStacks != null && catalog != null)
+        // 排他グループ・個別競合リスト・性質タグによる競合判定（双方向）
+        if (ownedIndexStacks != null && catalog != null)
         {
             foreach (var kv in ownedIndexStacks)
             {
                 if (kv.Key == selfCatalogIndex || kv.Value <= 0) continue;
                 ISurvivalUpgradeEffect ownedEffect = catalog.FindByIndex(kv.Key);
-                if (ownedEffect != null &&
+                if (ownedEffect == null) continue;
+
+                // 1. 同一排他グループ
+                if (!string.IsNullOrEmpty(_exclusiveGroupId) &&
                     !string.IsNullOrEmpty(ownedEffect.ExclusiveGroupId) &&
                     string.Equals(ownedEffect.ExclusiveGroupId, _exclusiveGroupId, StringComparison.Ordinal))
+                {
+                    return false;
+                }
+
+                // 2. 個別競合リスト（双方向チェック: どちらかのリストに相手が入っていれば排他）
+                if (ContainsUpgrade(_incompatibleUpgrades, ownedEffect) ||
+                    ContainsUpgrade(ownedEffect.IncompatibleUpgrades, this))
+                {
+                    return false;
+                }
+
+                // 3. 性質タグによるカテゴリ排他（片方向: 既に所持しているスキルがブロックしている性質のカードだけを今後除外する）
+                //    ※道中でサンダーストライク等を取っていてもボス宝箱でSMGがちゃんと出現し、SMG取得後から不要カードが出なくなる
+                if ((ownedEffect.BlockedFeatureFlags & _featureFlags) != SurvivalUpgradeFeatureFlags.None)
                 {
                     return false;
                 }
@@ -282,6 +329,16 @@ public abstract class SurvivalUpgradeEffectSO : ScriptableObject, ISurvivalUpgra
         }
 
         return true;
+    }
+
+    private static bool ContainsUpgrade(IReadOnlyList<SurvivalUpgradeEffectSO> list, ISurvivalUpgradeEffect target)
+    {
+        if (list == null || target == null) return false;
+        for (int i = 0; i < list.Count; i++)
+        {
+            if (ReferenceEquals(list[i], target)) return true;
+        }
+        return false;
     }
 
     /// <summary>
