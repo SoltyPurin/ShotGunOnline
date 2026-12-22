@@ -35,20 +35,33 @@ public class OverHeat : MonoBehaviour
     }
     //オーバーヒート中か否か
     private bool _isOverHeating = false;
-    //サバイバルモード用: オーバーヒート中の冷却速度倍率（1未満で冷却時間が長くなる）
-    private float _survivalOverHeatCoolSpeedMultiplier = 1.0f;
+    //サバイバルモード用: オーバーヒート持続時間の明示上書き（0以下で通常計算）
+    private float _survivalOverHeatDurationOverride = 0f;
 
-    public void SetSurvivalOverHeatCoolSpeedMultiplier(float multiplier)
+    public void SetSurvivalOverHeatDurationOverride(float durationSeconds)
     {
-        _survivalOverHeatCoolSpeedMultiplier = Mathf.Clamp(multiplier, 0.25f, 3.0f);
+        _survivalOverHeatDurationOverride = Mathf.Max(0f, durationSeconds);
     }
 
     /// <summary>
-    /// オーバーヒートゲージを加算する（通常1、SMG連射時は軽量加算）
+    /// オーバーヒートゲージを加算する（通常1）
     /// </summary>
     public void ShotCountPlus(float amount = 1f)
     {
         _initHeatGage += Mathf.Max(0f, amount);
+    }
+
+    /// <summary>
+    /// SMG連射用: プレハブの冷却速度・最大ゲージ値に合わせて、指定秒数連続発射でオーバーヒートするよう1発分の熱を加算する。
+    /// </summary>
+    public void AddSmgShotHeat(float shotIntervalSeconds, float targetSecondsToOverheat = 30f)
+    {
+        if (_isOverHeating) return;
+        float safeInterval = Mathf.Max(0.02f, shotIntervalSeconds);
+        float safeTargetSec = Mathf.Max(1f, targetSecondsToOverheat);
+        float coolPerSecond = Mathf.Max(0f, _substructionMultiplier);
+        float requiredHeatPerSecond = coolPerSecond + (_maxHeatValue / safeTargetSec);
+        _initHeatGage += requiredHeatPerSecond * safeInterval;
     }
 
     private void FixedUpdate()
@@ -57,8 +70,10 @@ public class OverHeat : MonoBehaviour
         //オバヒゲージが0以上の時に減算していく
         if (_initHeatGage >= 0)
         {
-            float coolScale = _isOverHeating ? _survivalOverHeatCoolSpeedMultiplier : 1.0f;
-            _initHeatGage -= Time.fixedDeltaTime * _substructionMultiplier * coolScale;
+            float coolPerSecond = (_isOverHeating && _survivalOverHeatDurationOverride > 0.05f)
+                ? (_maxHeatValue / _survivalOverHeatDurationOverride)
+                : _substructionMultiplier;
+            _initHeatGage -= Time.fixedDeltaTime * coolPerSecond;
         }
 
         //現在のオバヒゲージが最大値以上になってなおかつオバヒ中でないときに実行

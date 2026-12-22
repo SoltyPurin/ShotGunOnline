@@ -74,7 +74,8 @@ public class SurvivalEnemyStatusEffect : MonoBehaviour
     // --- ローカル演出（共通キャッシュ） ---
     private readonly List<CachedBodyRenderer> _bodyRenderers = new List<CachedBodyRenderer>(4);
     private bool _cachedBodyRenderers;
-    private float _visualRadius = 0.55f;
+    private Vector2 _bodyLocalOffset = Vector2.zero;
+    private Vector2 _bodyWorldSize = Vector2.one;
     private int _vfxSortingOrder = 15;
 
     // --- ローカル燃焼ビジュアル ---
@@ -313,7 +314,6 @@ public class SurvivalEnemyStatusEffect : MonoBehaviour
         _bodyRenderers.Clear();
 
         int maxOrder = 10;
-        float maxBoundsExtent = 0.45f;
 
         SpriteRenderer[] renderers = GetComponentsInChildren<SpriteRenderer>(true);
         for (int i = 0; i < renderers.Length; i++)
@@ -327,7 +327,7 @@ public class SurvivalEnemyStatusEffect : MonoBehaviour
             if (lower.Contains("shadow") || lower.Contains("dust") || lower.Contains("hp") ||
                 lower.Contains("bar") || lower.Contains("aura") || lower.Contains("orb") ||
                 lower.Contains("flame") || lower.Contains("fire") || lower.Contains("frost") ||
-                lower.Contains("ice"))
+                lower.Contains("ice") || lower.Contains("effect") || lower.Contains("death"))
             {
                 continue;
             }
@@ -342,48 +342,52 @@ public class SurvivalEnemyStatusEffect : MonoBehaviour
             {
                 maxOrder = sr.sortingOrder;
             }
-
-            if (sr.sprite != null && sr.enabled && sr.gameObject.activeInHierarchy)
-            {
-                float ext = Mathf.Max(sr.bounds.extents.x, sr.bounds.extents.y);
-                if (ext > maxBoundsExtent && ext < 5.0f)
-                {
-                    maxBoundsExtent = ext;
-                }
-            }
-        }
-
-        // 物理コライダーがある場合は敵本体の実寸として優先参照する（非表示エフェクトによる誤計測を防止）
-        float measuredRadius = maxBoundsExtent;
-        if (TryGetComponent<Collider2D>(out var rootCol) && rootCol.enabled)
-        {
-            float colExt = Mathf.Max(rootCol.bounds.extents.x, rootCol.bounds.extents.y);
-            if (colExt > 0.15f && colExt < 6.0f)
-            {
-                measuredRadius = colExt;
-            }
-        }
-
-        float minRadius;
-        float maxRadius;
-        if (GetComponent<BossHP>() != null)
-        {
-            minRadius = 2.0f;
-            maxRadius = 3.4f;
-        }
-        else if (GetComponent<MediumArmorTakeDamage>() != null)
-        {
-            minRadius = 1.0f;
-            maxRadius = 1.65f;
-        }
-        else
-        {
-            minRadius = 0.35f;
-            maxRadius = 0.72f;
         }
 
         _vfxSortingOrder = maxOrder + 3;
-        _visualRadius = Mathf.Clamp(measuredRadius * 0.90f, minRadius, maxRadius);
+        RefreshRenderedBodyBounds();
+    }
+
+    /// <summary>
+    /// 現在実際に描画されている敵本体スプライトのワールド空間サイズと中心オフセットを計測する。
+    /// </summary>
+    private void RefreshRenderedBodyBounds()
+    {
+        bool hasBounds = false;
+        Bounds combined = default;
+
+        for (int i = 0; i < _bodyRenderers.Count; i++)
+        {
+            var sr = _bodyRenderers[i].Renderer;
+            if (sr == null || !sr.enabled || !sr.gameObject.activeInHierarchy || sr.sprite == null) continue;
+
+            Bounds b = sr.bounds;
+            if (b.size.x < 0.05f || b.size.y < 0.05f) continue;
+
+            if (!hasBounds)
+            {
+                combined = b;
+                hasBounds = true;
+            }
+            else
+            {
+                combined.Encapsulate(b);
+            }
+        }
+
+        if (hasBounds)
+        {
+            _bodyWorldSize = new Vector2(
+                Mathf.Clamp(combined.size.x, 0.45f, 8.0f),
+                Mathf.Clamp(combined.size.y, 0.45f, 8.0f));
+            Vector3 offset = combined.center - transform.position;
+            _bodyLocalOffset = new Vector2(offset.x, offset.y);
+        }
+        else
+        {
+            _bodyWorldSize = Vector2.one;
+            _bodyLocalOffset = Vector2.zero;
+        }
     }
 
     private void EnsureFlameWispsCreated()
@@ -415,8 +419,6 @@ public class SurvivalEnemyStatusEffect : MonoBehaviour
             }
 
             float spreadRatio = (i - (FlameWispCount - 1) * 0.5f) / Mathf.Max(1f, FlameWispCount * 0.5f);
-            float baseX = spreadRatio * _visualRadius * 0.78f;
-            float baseY = -_visualRadius * 0.30f + ((i % 2) * _visualRadius * 0.28f);
 
             _flameWisps[i] = new FlameWisp
             {
@@ -425,10 +427,10 @@ public class SurvivalEnemyStatusEffect : MonoBehaviour
                 Phase = (i / (float)FlameWispCount) + Random.Range(0f, 0.25f),
                 CycleSpeed = Random.Range(1.75f, 2.55f),
                 AnimFps = Random.Range(9.5f, 12.5f),
-                BaseX = baseX,
-                BaseY = baseY,
-                RiseHeight = _visualRadius * Random.Range(0.75f, 1.15f),
-                BaseScale = Mathf.Clamp(_visualRadius * Random.Range(0.76f, 1.02f), 0.48f, 3.6f),
+                BaseX = spreadRatio * 0.36f,
+                BaseY = -0.32f + ((i % 2) * 0.16f),
+                RiseHeight = Random.Range(0.45f, 0.68f),
+                BaseScale = Random.Range(0.40f, 0.54f),
             };
         }
     }
@@ -448,7 +450,7 @@ public class SurvivalEnemyStatusEffect : MonoBehaviour
         // 1. 敵の体を包む半透明の氷塊オーバーレイ
         var crystalObj = new GameObject("FrostCrystalOverlay");
         crystalObj.transform.SetParent(_frostContainer.transform, false);
-        crystalObj.transform.localPosition = new Vector3(0f, -_visualRadius * 0.05f, 0f);
+        crystalObj.transform.localPosition = Vector3.zero;
 
         _frostCrystalTransform = crystalObj.transform;
         _frostCrystalRenderer = crystalObj.AddComponent<SpriteRenderer>();
@@ -486,10 +488,10 @@ public class SurvivalEnemyStatusEffect : MonoBehaviour
                 Transform = shardObj.transform,
                 Renderer = sr,
                 Phase = i * 2.1f + Random.Range(0f, 1.5f),
-                BaseX = Mathf.Cos(angle) * _visualRadius * 0.92f,
-                BaseY = Mathf.Sin(angle) * _visualRadius * 0.72f + _visualRadius * 0.1f,
-                DriftRadius = _visualRadius * 0.14f,
-                BaseScale = Mathf.Clamp(_visualRadius * Random.Range(0.58f, 0.82f), 0.36f, 2.4f),
+                BaseX = Mathf.Cos(angle) * 0.52f,
+                BaseY = Mathf.Sin(angle) * 0.44f,
+                DriftRadius = 0.08f,
+                BaseScale = Random.Range(0.32f, 0.44f),
             };
         }
     }
@@ -499,11 +501,15 @@ public class SurvivalEnemyStatusEffect : MonoBehaviour
         _burnVisualTime += dt;
         if (_flameContainer == null || _flameWisps == null) return;
 
+        RefreshRenderedBodyBounds();
         ApplyUnscaledContainerTransform(_flameContainer.transform);
 
         Sprite[] frames = GetFlameFrames();
         int frameCount = frames != null ? frames.Length : 0;
         float fadeOut = Mathf.Clamp01(_burnVisualRemaining / 0.35f);
+        float bodyW = _bodyWorldSize.x;
+        float bodyH = _bodyWorldSize.y;
+        float minDim = Mathf.Min(bodyW, bodyH);
 
         for (int i = 0; i < _flameWisps.Length; i++)
         {
@@ -517,12 +523,14 @@ public class SurvivalEnemyStatusEffect : MonoBehaviour
             }
 
             float life = Mathf.Repeat(_burnVisualTime * w.CycleSpeed + w.Phase, 1f);
-            float swayX = Mathf.Sin((_burnVisualTime * 9.5f) + i * 2.3f) * (_visualRadius * 0.14f);
-            w.Transform.localPosition = new Vector3(w.BaseX + swayX, w.BaseY + life * w.RiseHeight, 0f);
+            float swayX = Mathf.Sin((_burnVisualTime * 9.5f) + i * 2.3f) * (bodyW * 0.08f);
+            float posX = _bodyLocalOffset.x + (w.BaseX * bodyW) + swayX;
+            float posY = _bodyLocalOffset.y + (w.BaseY * bodyH) + (life * w.RiseHeight * bodyH);
+            w.Transform.localPosition = new Vector3(posX, posY, 0f);
 
             float envelope = Mathf.Sin(life * Mathf.PI);
             float flicker = 0.84f + 0.24f * Mathf.Sin(_burnVisualTime * 24f + i * 3.1f);
-            float scale = w.BaseScale * Mathf.Lerp(0.65f, 1.15f, envelope) * flicker;
+            float scale = Mathf.Clamp(minDim * w.BaseScale, 0.28f, 2.6f) * Mathf.Lerp(0.68f, 1.14f, envelope) * flicker;
             w.Transform.localScale = new Vector3(scale, scale, 1f);
 
             Color c = Color.white;
@@ -536,11 +544,15 @@ public class SurvivalEnemyStatusEffect : MonoBehaviour
         _frostVisualTime += dt;
         if (_frostContainer == null || _frostCrystalRenderer == null) return;
 
+        RefreshRenderedBodyBounds();
         ApplyUnscaledContainerTransform(_frostContainer.transform);
 
+        float bodyW = _bodyWorldSize.x;
+        float bodyH = _bodyWorldSize.y;
+        float minDim = Mathf.Min(bodyW, bodyH);
         float fadeOut = Mathf.Clamp01(_frostVisualRemaining / 0.35f);
         // 氷が溶ける直前（残り0.45秒）はわずかにブルブル震えて割れる感じを出す
-        float shakeAmp = _frostVisualRemaining < 0.45f ? 0.045f * (1f - _frostVisualRemaining / 0.45f) : 0f;
+        float shakeAmp = _frostVisualRemaining < 0.45f ? (minDim * 0.045f) * (1f - _frostVisualRemaining / 0.45f) : 0f;
         float shakeX = shakeAmp > 0f ? Mathf.Sin(_frostVisualTime * 55f) * shakeAmp : 0f;
 
         Sprite[] crystalFrames = GetFrostCrystalFrames();
@@ -552,11 +564,13 @@ public class SurvivalEnemyStatusEffect : MonoBehaviour
 
         if (_frostCrystalTransform != null)
         {
-            float crystalScale = Mathf.Clamp(_visualRadius * 1.65f, 0.72f, 6.2f);
             float popIn = Mathf.Clamp01(_frostVisualTime / 0.10f);
-            float s = crystalScale * Mathf.Lerp(0.75f, 1.0f, popIn);
-            _frostCrystalTransform.localPosition = new Vector3(shakeX, -_visualRadius * 0.05f, 0f);
-            _frostCrystalTransform.localScale = new Vector3(s, s, 1f);
+            float popMul = Mathf.Lerp(0.75f, 1.0f, popIn);
+            // StatusFrostCrystalAnim は 16x16 / PPU16 = ワールド 1.0x1.0 なので、描画スプライト実寸に直接合わせる
+            float scaleX = Mathf.Clamp(bodyW * 1.12f, 0.55f, 7.5f) * popMul;
+            float scaleY = Mathf.Clamp(bodyH * 1.12f, 0.55f, 7.5f) * popMul;
+            _frostCrystalTransform.localPosition = new Vector3(_bodyLocalOffset.x + shakeX, _bodyLocalOffset.y, 0f);
+            _frostCrystalTransform.localScale = new Vector3(scaleX, scaleY, 1f);
         }
 
         Color crystalColor = Color.white;
@@ -579,12 +593,15 @@ public class SurvivalEnemyStatusEffect : MonoBehaviour
                 sh.Renderer.sprite = shardFrames[idx];
             }
 
-            float ox = Mathf.Cos(_frostVisualTime * 2.2f + sh.Phase) * sh.DriftRadius;
-            float oy = Mathf.Sin(_frostVisualTime * 2.8f + sh.Phase) * sh.DriftRadius;
-            sh.Transform.localPosition = new Vector3(sh.BaseX + ox, sh.BaseY + oy, 0f);
+            float ox = Mathf.Cos(_frostVisualTime * 2.2f + sh.Phase) * (sh.DriftRadius * bodyW);
+            float oy = Mathf.Sin(_frostVisualTime * 2.8f + sh.Phase) * (sh.DriftRadius * bodyH);
+            sh.Transform.localPosition = new Vector3(
+                _bodyLocalOffset.x + (sh.BaseX * bodyW) + ox,
+                _bodyLocalOffset.y + (sh.BaseY * bodyH) + oy,
+                0f);
 
             float twinkle = 0.72f + 0.35f * Mathf.Sin(_frostVisualTime * 9.5f + sh.Phase);
-            float scale = sh.BaseScale * twinkle;
+            float scale = Mathf.Clamp(minDim * sh.BaseScale, 0.24f, 1.8f) * twinkle;
             sh.Transform.localScale = new Vector3(scale, scale, 1f);
 
             Color sc = Color.white;
@@ -719,21 +736,21 @@ public class SurvivalEnemyStatusEffect : MonoBehaviour
     private static Sprite[] GetFlameFrames()
     {
         if (s_flameFrames != null && s_flameFrames.Length > 0) return s_flameFrames;
-        s_flameFrames = LoadSlicedFrames(FlameSheetResourcePath, 4, new Vector2(0.5f, 0.15f), 12f);
+        s_flameFrames = LoadSlicedFrames(FlameSheetResourcePath, 4, new Vector2(0.5f, 0.15f), 14f);
         return s_flameFrames;
     }
 
     private static Sprite[] GetFrostCrystalFrames()
     {
         if (s_frostCrystalFrames != null && s_frostCrystalFrames.Length > 0) return s_frostCrystalFrames;
-        s_frostCrystalFrames = LoadSlicedFrames(FrostCrystalResourcePath, 3, new Vector2(0.5f, 0.48f), 14f);
+        s_frostCrystalFrames = LoadSlicedFrames(FrostCrystalResourcePath, 3, new Vector2(0.5f, 0.5f), 16f);
         return s_frostCrystalFrames;
     }
 
     private static Sprite[] GetFrostShardFrames()
     {
         if (s_frostShardFrames != null && s_frostShardFrames.Length > 0) return s_frostShardFrames;
-        s_frostShardFrames = LoadSlicedFrames(FrostShardResourcePath, 2, new Vector2(0.5f, 0.5f), 10f);
+        s_frostShardFrames = LoadSlicedFrames(FrostShardResourcePath, 2, new Vector2(0.5f, 0.5f), 16f);
         return s_frostShardFrames;
     }
 

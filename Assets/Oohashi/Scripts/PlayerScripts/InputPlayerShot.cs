@@ -202,8 +202,8 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
     private const float SECOND_STAGE_MAX_CHARGE = 2.0f;
     private const float SMG_FIRE_INTERVAL = 0.16f;
     private const float SMG_MIN_FIRE_INTERVAL = 0.095f;
-    private const float SMG_HEAT_PER_SHOT = 0.21f;
-    private const float SMG_OVERHEAT_COOL_SPEED_MULTIPLIER = 1.50f;
+    private const float SMG_SECONDS_TO_OVERHEAT = 30.0f;
+    private const float SMG_OVERHEAT_DURATION_SECONDS = 3.0f;
 
     public bool HasTwoStageUltCharge => _hasTwoStageUltCharge;
     public float SecondStageChargeRatio01 => Mathf.Clamp01(_secondStageChargeTime / SECOND_STAGE_MAX_CHARGE);
@@ -233,7 +233,7 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
         _hasTwoStageUltCharge = hasTwoStageUltCharge;
         _hasSmgMode = hasSmgMode;
         _hasAutoCharge = hasAutoCharge;
-        _overHeat?.SetSurvivalOverHeatCoolSpeedMultiplier(hasSmgMode ? SMG_OVERHEAT_COOL_SPEED_MULTIPLIER : 1.0f);
+        _overHeat?.SetSurvivalOverHeatDurationOverride(hasSmgMode ? SMG_OVERHEAT_DURATION_SECONDS : 0f);
         if (!_hasTwoStageUltCharge)
         {
             _secondStageChargeTime = 0f;
@@ -578,7 +578,7 @@ public class InputPlayerShot : Unity.Netcode.NetworkBehaviour
                         const float smgCharge = 0.35f;
                         _shootRange?.CalcChargeAngle(smgCharge);
                         ExecuteShot(smgCharge, false, false, ignoreKnockback: true, ignoreOverheat: true);
-                        _overHeat?.ShotCountPlus(SMG_HEAT_PER_SHOT);
+                        _overHeat?.AddSmgShotHeat(effectiveInterval, SMG_SECONDS_TO_OVERHEAT);
                         if (IsSpawned && Time.unscaledTime - _lastShotRpcTime >= MIN_SHOT_RPC_INTERVAL)
                         {
                             _lastShotRpcTime = Time.unscaledTime;
