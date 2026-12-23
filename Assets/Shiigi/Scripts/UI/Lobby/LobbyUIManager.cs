@@ -40,7 +40,7 @@ public class LobbyUIManager : MonoBehaviour
     [SerializeField] private GameObject _menuToggleHamburgerIcon;
     [SerializeField] private GameObject _menuToggleCloseIcon;
     [SerializeField] private string _titleSceneName = "Title";
-    [Tooltip("ホストが準備完了キー(R / R2)を長押ししてゲーム開始するまでの秒数")]
+    [Tooltip("ホストが準備完了キー(R / △)を長押ししてゲーム開始するまでの秒数")]
     [SerializeField] private float _hostQuickStartHoldDuration = 1.0f;
 
     [Header("プレイヤー名変更設定")]
@@ -564,7 +564,7 @@ public class LobbyUIManager : MonoBehaviour
             return;
         }
 
-        // ホスト時は準備完了キー（R / R2）長押しでゲーム開始
+        // ホスト時は準備完了キー（R / △）長押しでゲーム開始
         if (session.IsHost)
         {
             if (_isBusyOperation || _isStartingGame || !SessionPlayerPropertyHelper.CanHostStartGame(session))

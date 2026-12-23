@@ -24,7 +24,7 @@ public class LobbyPartyHudUI : MonoBehaviour
     [SerializeField] private Text _readyHintActionText;
     [Tooltip("キーボード操作時（Rキー）に表示するヒントアイコン画像")]
     [SerializeField] private Sprite _keyboardReadyHintSprite;
-    [Tooltip("コントローラー操作時（R2ボタン）に表示するヒントアイコン画像")]
+    [Tooltip("コントローラー操作時（△ / Yボタン）に表示するヒントアイコン画像")]
     [SerializeField] private Sprite _gamepadReadyHintSprite;
 
     [Header("ホスト長押し開始ゲージ（シーン上で配置）")]
@@ -293,7 +293,7 @@ public class LobbyPartyHudUI : MonoBehaviour
 
         if (_readyHintFallbackText != null)
         {
-            _readyHintFallbackText.text = usingGamepad ? "R2" : "R";
+            _readyHintFallbackText.text = usingGamepad ? "△" : "R";
         }
 
         if (_readyHintActionText != null)
