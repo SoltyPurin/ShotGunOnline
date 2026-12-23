@@ -200,16 +200,40 @@ public class LobbyUIManager : MonoBehaviour
 
     private void ApplyInitialReadyLobbyState(bool immediate)
     {
+        var activeSession = _sessionService != null
+            ? _sessionService.CurrentSession
+            : MultiplayerSessionManager.Instance?.CurrentSession;
+
         if (DirectLobbyReadySync.IsDirectReadyActive ||
-            (_directConnectionService != null && _directConnectionService.IsDirectConnectionMode))
+            (_directConnectionService != null && _directConnectionService.IsDirectConnectionMode) ||
+            activeSession != null)
         {
             TransitionTo(LobbyUIState.InRoom, immediate: immediate);
             UpdateRoomUI();
+
+            // リザルト画面等から既存のルームへ戻った際、前回試合の Ready 状態を自動で解除する
+            if (activeSession != null &&
+                !activeSession.IsHost &&
+                activeSession.CurrentPlayer != null &&
+                SessionPlayerPropertyHelper.IsPlayerReady(activeSession.CurrentPlayer))
+            {
+                ResetLocalReadyOnLobbyReturnAsync().Forget();
+            }
         }
         else
         {
             TransitionTo(LobbyUIState.Discover, immediate: immediate);
         }
+    }
+
+    private async UniTaskVoid ResetLocalReadyOnLobbyReturnAsync()
+    {
+        var service = _sessionService != null ? _sessionService : MultiplayerSessionManager.Instance;
+        if (service == null || service.CurrentSession == null) return;
+
+        await service.SetReadyStatusAsync(false);
+        if (this == null) return;
+        UpdateRoomUI();
     }
 
     private async UniTaskVoid PlayStartupTransitionAndWaitNetworkAsync()
