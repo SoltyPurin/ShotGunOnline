@@ -102,9 +102,9 @@ public class NetworkSceneTransitionHandler : IDisposable
     }
 
     /// <summary>
-    /// ホストがゲームを開始し、全クライアントへゲームモードIDと共に通知した上で対応するゲームシーンへ遷移する
+    /// ホストがゲームを開始し、全クライアントへゲームモードID・フレンドリーファイア設定と共に通知した上で対応するゲームシーンへ遷移する
     /// </summary>
-    public void StartMultiplayGame(NetworkManager networkManager, string targetSceneName = null, string gameModeId = null)
+    public void StartMultiplayGame(NetworkManager networkManager, string targetSceneName = null, string gameModeId = null, bool? friendlyFireEnabled = null)
     {
         if (networkManager != null && networkManager.IsServer && !_isTransitioning)
         {
@@ -112,11 +112,12 @@ public class NetworkSceneTransitionHandler : IDisposable
             _activeTargetSceneName = string.IsNullOrWhiteSpace(targetSceneName) ? _defaultGameSceneName : targetSceneName.Trim();
             CancelPendingTransition();
             _transitionCts = new CancellationTokenSource();
-            StartMultiplayGameAsync(networkManager, _activeTargetSceneName, gameModeId, _transitionCts.Token).Forget();
+            bool resolvedFriendlyFire = friendlyFireEnabled ?? GameModeRuntimeContext.IsFriendlyFireEnabled;
+            StartMultiplayGameAsync(networkManager, _activeTargetSceneName, gameModeId, resolvedFriendlyFire, _transitionCts.Token).Forget();
         }
     }
 
-    private async UniTaskVoid StartMultiplayGameAsync(NetworkManager networkManager, string targetSceneName, string gameModeId, CancellationToken ct)
+    private async UniTaskVoid StartMultiplayGameAsync(NetworkManager networkManager, string targetSceneName, string gameModeId, bool friendlyFireEnabled, CancellationToken ct)
     {
         try
         {
@@ -124,14 +125,17 @@ public class NetworkSceneTransitionHandler : IDisposable
                 ? GameModeRuntimeContext.CurrentModeId
                 : gameModeId.Trim();
 
-            Debug.Log($"[MSM] ホストがゲームを開始: 即時通知を送信し、シーン遷移を実行します (Scene={targetSceneName}, Mode={resolvedModeId})");
+            Debug.Log($"[MSM] ホストがゲームを開始: 即時通知を送信し、シーン遷移を実行します (Scene={targetSceneName}, Mode={resolvedModeId}, FF={(friendlyFireEnabled ? "ON" : "OFF")})");
             FreezeWatchdogLogger.Checkpoint("NetworkSceneTransitionHandler: ゲーム開始通知送信");
 
             if (networkManager.CustomMessagingManager != null)
             {
                 var fixedModeId = new FixedString64Bytes(resolvedModeId);
-                using var writer = new FastBufferWriter(FastBufferWriter.GetWriteSize(fixedModeId), Allocator.Temp);
+                byte friendlyFireByte = (byte)(friendlyFireEnabled ? 1 : 0);
+                int writeSize = FastBufferWriter.GetWriteSize(fixedModeId) + FastBufferWriter.GetWriteSize(friendlyFireByte);
+                using var writer = new FastBufferWriter(writeSize, Allocator.Temp);
                 writer.WriteValueSafe(fixedModeId);
+                writer.WriteValueSafe(friendlyFireByte);
 
                 var clientIds = networkManager.ConnectedClientsIds;
                 _nonHostClientIdsBuffer.Clear();
@@ -243,6 +247,12 @@ public class NetworkSceneTransitionHandler : IDisposable
                         _activeTargetSceneName = mode.SceneName;
                     }
                 }
+
+                if (reader.TryBeginRead(1))
+                {
+                    reader.ReadValueSafe(out byte friendlyFireByte);
+                    GameModeRuntimeContext.SetFriendlyFireEnabled(friendlyFireByte != 0);
+                }
             }
             catch (Exception ex)
             {
@@ -250,7 +260,7 @@ public class NetworkSceneTransitionHandler : IDisposable
             }
         }
 
-        Debug.Log($"[MSM] ホストからのゲーム開始通知を受信しました (Sender: {senderClientId}, Mode: {GameModeRuntimeContext.CurrentModeId})");
+        Debug.Log($"[MSM] ホストからのゲーム開始通知を受信しました (Sender: {senderClientId}, Mode: {GameModeRuntimeContext.CurrentModeId}, FF: {(GameModeRuntimeContext.IsFriendlyFireEnabled ? "ON" : "OFF")})");
         PrepareSceneForUnload();
         NotifyGameStartingOnce();
     }

@@ -454,6 +454,15 @@ public class MultiplayerSessionManager : MonoBehaviour, ILobbySessionService, ID
     }
 
     /// <summary>
+    /// セッションのフレンドリーファイア有効/無効を更新する（ホスト専用）
+    /// </summary>
+    public UniTask UpdateSessionFriendlyFireAsync(bool enabled)
+    {
+        EnsureSubsystemsInitialized();
+        return _sessionService.UpdateSessionFriendlyFireAsync(enabled);
+    }
+
+    /// <summary>
     /// ホストがゲームを開始する（選択中ゲームモードに対応するシーンへ遷移）
     /// </summary>
     public void StartMultiplayGame()
@@ -470,7 +479,11 @@ public class MultiplayerSessionManager : MonoBehaviour, ILobbySessionService, ID
         {
             _sessionService.UpdateSessionGameStatusAsync(true).Forget();
         }
-        _sceneTransitionHandler.StartMultiplayGame(NetworkManager.Singleton, targetSceneName, modeId);
+        _sceneTransitionHandler.StartMultiplayGame(
+            NetworkManager.Singleton,
+            targetSceneName,
+            modeId,
+            GameModeRuntimeContext.IsFriendlyFireEnabled);
     }
 
     /// <summary>
