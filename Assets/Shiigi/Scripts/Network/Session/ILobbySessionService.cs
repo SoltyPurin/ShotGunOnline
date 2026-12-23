@@ -36,6 +36,7 @@ public interface ISessionMetadataUpdater
     UniTask UpdatePlayerSkinIdAsync(int skinId);
     UniTask UpdateSessionGameStatusAsync(bool isInGame);
     UniTask UpdateSessionGameModeAsync(string gameModeId);
+    UniTask UpdateSessionFriendlyFireAsync(bool enabled);
 }
 
 /// <summary>

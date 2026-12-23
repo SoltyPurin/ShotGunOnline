@@ -23,6 +23,7 @@ public static class SessionPlayerPropertyHelper
     public const string TickRatePropertyKey = "TickRate";
     public const string GameStatusPropertyKey = "GameStatus";
     public const string GameModeIdPropertyKey = "GameModeId";
+    public const string FriendlyFirePropertyKey = "FriendlyFire";
     public const string AppVersionPropertyKey = "AppVersion";
     public const string DedicatedServerPropertyKey = "IsDedicatedServer";
     public const PropertyIndex AppVersionPropertyIndex = PropertyIndex.String1;
@@ -55,7 +56,8 @@ public static class SessionPlayerPropertyHelper
         string gameModeId = null,
         string appVersion = null,
         bool isDedicatedServer = false,
-        uint tickRate = RelayConnectionHandler.DefaultTickRate)
+        uint tickRate = RelayConnectionHandler.DefaultTickRate,
+        bool friendlyFireEnabled = false)
     {
         var gameStatusValue = isInGame ? GameStatusInGameValue : GameStatusWaitingValue;
         var resolvedMode = GameModeCatalogSO.Instance.GetModeById(gameModeId);
@@ -66,6 +68,7 @@ public static class SessionPlayerPropertyHelper
             ? GetCurrentAppVersion()
             : appVersion.Trim();
         uint safeTickRate = tickRate >= 10 && tickRate <= 120 ? tickRate : RelayConnectionHandler.DefaultTickRate;
+        var friendlyFireValue = friendlyFireEnabled ? TrueValue : FalseValue;
 
         var properties = new Dictionary<string, SessionProperty>
         {
@@ -73,6 +76,7 @@ public static class SessionPlayerPropertyHelper
             { TickRatePropertyKey, new SessionProperty(safeTickRate.ToString(), VisibilityPropertyOptions.Public) },
             { GameStatusPropertyKey, new SessionProperty(gameStatusValue, VisibilityPropertyOptions.Public) },
             { GameModeIdPropertyKey, new SessionProperty(resolvedModeId, VisibilityPropertyOptions.Public) },
+            { FriendlyFirePropertyKey, new SessionProperty(friendlyFireValue, VisibilityPropertyOptions.Public) },
             { AppVersionPropertyKey, new SessionProperty(resolvedAppVersion, VisibilityPropertyOptions.Public, AppVersionPropertyIndex) }
         };
 
@@ -222,6 +226,44 @@ public static class SessionPlayerPropertyHelper
     {
         var mode = GetSessionGameMode(sessionInfo);
         return mode != null ? mode.DisplayName : "通常モード";
+    }
+
+    /// <summary>
+    /// ルーム情報（ISessionInfo）のフレンドリーファイア設定を取得する（未設定時は false）
+    /// </summary>
+    public static bool IsSessionFriendlyFireEnabled(ISessionInfo sessionInfo)
+    {
+        if (sessionInfo?.Properties != null &&
+            sessionInfo.Properties.TryGetValue(FriendlyFirePropertyKey, out var prop) &&
+            !string.IsNullOrWhiteSpace(prop?.Value))
+        {
+            return string.Equals(prop.Value, TrueValue, StringComparison.OrdinalIgnoreCase);
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// 参加中セッション（ISession）のフレンドリーファイア設定を取得する（未設定時は false）
+    /// </summary>
+    public static bool IsSessionFriendlyFireEnabled(ISession session)
+    {
+        if (session?.Properties != null &&
+            session.Properties.TryGetValue(FriendlyFirePropertyKey, out var prop) &&
+            !string.IsNullOrWhiteSpace(prop?.Value))
+        {
+            return string.Equals(prop.Value, TrueValue, StringComparison.OrdinalIgnoreCase);
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// フレンドリーファイア設定用のセッションプロパティを生成する
+    /// </summary>
+    public static SessionProperty CreateFriendlyFireProperty(bool enabled)
+    {
+        return new SessionProperty(enabled ? TrueValue : FalseValue, VisibilityPropertyOptions.Public);
     }
 
     /// <summary>
