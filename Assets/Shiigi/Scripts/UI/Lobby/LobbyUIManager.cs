@@ -65,6 +65,7 @@ public class LobbyUIManager : MonoBehaviour
     private bool _isBusyOperation;
     private bool _isUpdatingReady;
     private bool _isUpdatingGameMode;
+    private bool _isUpdatingFriendlyFire;
     private bool _isEditingPlayerName;
     private bool _isStartingGame;
     private bool _isStartupWaiting;
@@ -127,6 +128,7 @@ public class LobbyUIManager : MonoBehaviour
             _roomUI.OnReadyToggleRequested += HandleToggleReadyRequested;
             _roomUI.OnStartGameRequested += StartGame;
             _roomUI.OnGameModeChangeRequested += HandleGameModeChangeRequested;
+            _roomUI.OnFriendlyFireChangeRequested += HandleFriendlyFireChangeRequested;
         }
 
         if (_sessionService != null)
@@ -516,6 +518,7 @@ public class LobbyUIManager : MonoBehaviour
             _roomUI.OnReadyToggleRequested -= HandleToggleReadyRequested;
             _roomUI.OnStartGameRequested -= StartGame;
             _roomUI.OnGameModeChangeRequested -= HandleGameModeChangeRequested;
+            _roomUI.OnFriendlyFireChangeRequested -= HandleFriendlyFireChangeRequested;
         }
 
         if (_sessionService != null)
@@ -1282,6 +1285,7 @@ public class LobbyUIManager : MonoBehaviour
     private void HandleLeaveRoomRequested() => RunBusyOperationAsync(LeaveRoomCoreAsync).Forget();
     private void HandleToggleReadyRequested() => ToggleReadyStateAsync().Forget();
     private void HandleGameModeChangeRequested(string gameModeId) => ChangeGameModeAsync(gameModeId).Forget();
+    private void HandleFriendlyFireChangeRequested(bool enabled) => ChangeFriendlyFireAsync(enabled).Forget();
 
     private async UniTask RefreshRoomListCoreAsync()
     {
@@ -1553,6 +1557,28 @@ public class LobbyUIManager : MonoBehaviour
         finally
         {
             _isUpdatingGameMode = false;
+        }
+    }
+
+    private async UniTaskVoid ChangeFriendlyFireAsync(bool enabled)
+    {
+        if (_isUpdatingFriendlyFire || _isBusyOperation || _isStartingGame) return;
+
+        var session = _sessionService?.CurrentSession;
+        if (session == null || !session.IsHost) return;
+
+        _isUpdatingFriendlyFire = true;
+        try
+        {
+            await _sessionService.UpdateSessionFriendlyFireAsync(enabled);
+        }
+        finally
+        {
+            _isUpdatingFriendlyFire = false;
+            if (this != null)
+            {
+                UpdateRoomUI();
+            }
         }
     }
 

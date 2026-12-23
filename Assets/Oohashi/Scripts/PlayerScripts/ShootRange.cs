@@ -236,19 +236,21 @@ public class ShootRange : MonoBehaviour
                 continue;
             }
 
-            // ロビー（MP_GameManager不在時）では他プレイヤーに対してダメージなしのノックバックのみ与える
-            //if (MP_GameManager.Instance == null)
-            //{
-                PlayerKnockBack targetPlayerKb = hit.GetComponentInParent<PlayerKnockBack>();
-                if (targetPlayerKb != null && targetPlayerKb.gameObject != this.gameObject)
+            // ロビー集会所（試合外）では常に他プレイヤーへ吹き飛ばしノックバック可能。
+            // 試合中（MP_GameManager / SurvivalModeManager 稼働中）はロビーのフレンドリーファイア設定に従う。
+            PlayerKnockBack targetPlayerKb = hit.GetComponentInParent<PlayerKnockBack>();
+            if (targetPlayerKb != null && targetPlayerKb.gameObject != this.gameObject)
+            {
+                bool isInGameMatch = MP_GameManager.Instance != null || SurvivalModeManager.Instance != null;
+                if (!isInGameMatch || GameModeRuntimeContext.IsFriendlyFireEnabled)
                 {
                     if (_hitPlayers.Add(targetPlayerKb))
                     {
                         PlayerHitObject(targetPlayerKb, chargeTime, isCritical);
                     }
                     _isHit = true;
-                    continue;
-                //}
+                }
+                continue;
             }
 
             if (!_hitTargets.Add(hitObject))

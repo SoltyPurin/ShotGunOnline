@@ -860,6 +860,27 @@ public class LobbySessionService : ILobbySessionService, IDisposable
         }
     }
 
+    public async UniTask UpdateSessionFriendlyFireAsync(bool enabled)
+    {
+        if (_currentSession == null || !_currentSession.IsHost) return;
+
+        try
+        {
+            GameModeRuntimeContext.SetFriendlyFireEnabled(enabled);
+
+            var hostSession = _currentSession.AsHost();
+            hostSession.SetProperty(
+                SessionPlayerPropertyHelper.FriendlyFirePropertyKey,
+                SessionPlayerPropertyHelper.CreateFriendlyFireProperty(enabled));
+            await hostSession.SavePropertiesAsync();
+            OnSessionChanged?.Invoke();
+        }
+        catch (Exception ex)
+        {
+            Debug.LogWarning($"[MSM]: フレンドリーファイア設定の更新に失敗しました: {ex.Message}");
+        }
+    }
+
     private async UniTask SaveCurrentPlayerPropertiesAsync(Dictionary<string, PlayerProperty> properties)
     {
         if (_currentSession?.CurrentPlayer == null) return;
