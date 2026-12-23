@@ -45,6 +45,7 @@ jobs:
           targetPlatform: StandaloneWindows64
           buildName: SuperShotGun
           buildsPath: build
+          versioning: None
 
       - name: Push build to itch.io via butler
         env:
