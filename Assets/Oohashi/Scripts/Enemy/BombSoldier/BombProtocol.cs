@@ -74,7 +74,7 @@ public class BombProtocol : NetworkBehaviour
     {
         get { return _isExplosion; }
     }
-
+    private bool _isChangedBodyType = false;
     private void Start()
     {
         FindManagers();
@@ -87,6 +87,13 @@ public class BombProtocol : NetworkBehaviour
         if (_takeDamage == null)
         {
             _takeDamage = GetComponent<BombTakeDamage>();
+        }
+
+        Rigidbody2D rb = GetComponent<Rigidbody2D>();
+        if(rb.bodyType != RigidbodyType2D.Dynamic)
+        {
+            rb.bodyType = RigidbodyType2D.Dynamic;
+            _isChangedBodyType = true;
         }
     }
 
@@ -116,12 +123,25 @@ public class BombProtocol : NetworkBehaviour
         {
             ColPlayerBomb();
         }
-    }
+
+        if (_isChangedBodyType)
+        {
+            return;
+        }
+
+        Rigidbody2D rb = GetComponent<Rigidbody2D>();
+        rb.bodyType = RigidbodyType2D.Dynamic;
+        if(rb.bodyType == RigidbodyType2D.Dynamic)
+        {
+            _isChangedBodyType = true;
+        }
+
+   }
 
     private void OnCollisionEnter2D(Collision2D collision)
     {
+        Debug.Log($"[Bomb] 接触相手:{collision.gameObject.name} (Tag:{collision.gameObject.tag}) / isExplosion:{_isExplosion} / isBlowing:{_isBlowing} / HasServerAuthority:{HasServerAuthority}");
         if (_isExplosion) return;
-
         //プレイヤーに接触したときの自爆処理
         if (collision.gameObject.CompareTag(PLAYERTAGNAME))
         {
@@ -143,11 +163,14 @@ public class BombProtocol : NetworkBehaviour
         }
         else
         {
+            Debug.Log("爆弾吹き飛び中");
             //吹き飛び中にプレイヤー以外に接触したら爆発
             if (_isBlowing)
             {
+                Debug.Log("プレイヤー以外に接触");
                 if (HasServerAuthority)
                 {
+                    Debug.Log("サーバー");
                     _isExplosion = true;
                     BombCircleCheck();
                     if (_takeDamage != null)
