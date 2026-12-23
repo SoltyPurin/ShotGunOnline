@@ -9,6 +9,7 @@ using UnityEngine.UI;
 public class CanvasResolutionInitializer : MonoBehaviour
 {
     private const string ResultSceneName = "ResultScene";
+    private const string SurvivalResultSceneName = "SurvivalResultScene";
     private static readonly Vector2 ReferenceResolution = new Vector2(1920f, 1080f);
     private static CanvasResolutionInitializer s_instance;
 
@@ -104,7 +105,8 @@ public class CanvasResolutionInitializer : MonoBehaviour
     /// </summary>
     private static void AdjustFullScreenOverlayImages(Canvas canvas)
     {
-        if (canvas.gameObject.scene.name == ResultSceneName)
+        if (canvas.gameObject.scene.name == ResultSceneName ||
+            canvas.gameObject.scene.name == SurvivalResultSceneName)
         {
             return;
         }

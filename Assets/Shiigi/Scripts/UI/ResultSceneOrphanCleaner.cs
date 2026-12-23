@@ -7,6 +7,7 @@ using UnityEngine.SceneManagement;
 public static class ResultSceneOrphanCleaner
 {
     private const string ResultSceneName = "ResultScene";
+    private const string SurvivalResultSceneName = "SurvivalResultScene";
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     private static void RegisterSceneHook()
@@ -17,7 +18,7 @@ public static class ResultSceneOrphanCleaner
 
     private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
-        if (scene.name == ResultSceneName)
+        if (scene.name == ResultSceneName || scene.name == SurvivalResultSceneName)
         {
             CleanupOrphans();
         }
