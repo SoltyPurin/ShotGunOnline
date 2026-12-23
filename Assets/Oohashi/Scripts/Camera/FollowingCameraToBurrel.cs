@@ -18,6 +18,11 @@ public class FollowingCameraToBurrel : MonoBehaviour
     [SerializeField] private float _maxSize = 20.0f;
     [SerializeField] private float _minSize = 10.0f;
     [SerializeField] private float _movieSize = 8.0f;
+    [SerializeField, Header("ゾンビモードの時の最大視野角")]
+    private float _zombiModeMaxFOV = 30;
+    [SerializeField, Header("ゾンビモードの時の最低視野角")]
+    private float _zombiModeMinFOV =15;
+
     private float _zoomSpeed = 10.0f;
     private PlayerStateManager _playerState = default;
 
@@ -104,7 +109,8 @@ public class FollowingCameraToBurrel : MonoBehaviour
         if (FindAnyObjectByType<SurvivalModeManager>())
         {
             StartCoroutine(RegisterPlayer());
-            _maxSize = 120;
+            _maxSize = _zombiModeMaxFOV;
+            _minSize = _zombiModeMinFOV;
             //_minSize = 10;
         }
 
@@ -229,16 +235,11 @@ public class FollowingCameraToBurrel : MonoBehaviour
             }
             UpdateBossSharedCameraTarget(_midiumBoss.transform.position);
         }
-        else if (_isZombiMode)
-        {
-            UpdateZombiModeCameraTarget();
-        }
         else
         {
             Vector3 targetPosition = _burrel.transform.position;
             targetPosition.z = transform.position.z;
-
-            transform.position = Vector3.Lerp(transform.position, targetPosition, _followSpeed * Time.deltaTime);
+                transform.position = Vector3.Lerp(transform.position, targetPosition, _followSpeed * Time.deltaTime);
             if (_camera != null)
             {
                 _camera.orthographicSize = Mathf.Lerp(_camera.orthographicSize, _minSize, Time.deltaTime * _zoomSpeed);
@@ -277,18 +278,18 @@ public class FollowingCameraToBurrel : MonoBehaviour
     /// </summary>
     private void UpdateZombiModeCameraTarget()
     {
-        CheckAndUnlockDeathPlayer();
-        Vector3 targetPosition = ReturnAllPlayersCenter();
-        targetPosition.z = transform.position.z;
-        transform.position = Vector3.Lerp(transform.position, targetPosition, _bossFollowSpeed * Time.deltaTime);
-        Vector3 toCamera = transform.position - MostFarPlayerPos();
-        toCamera.z = 0f;
-        float distance = toCamera.magnitude;
-        if( _camera != null)
-        {
-            float targetSize = Mathf.Clamp(distance * 1.5f, _minSize, _maxSize);
-            _camera.orthographicSize = Mathf.Lerp(_camera.orthographicSize, targetSize, Time.deltaTime * _zoomSpeed);
-        }
+        //CheckAndUnlockDeathPlayer();
+        //Vector3 targetPosition = ReturnAllPlayersCenter();
+        //targetPosition.z = transform.position.z;
+        //transform.position = Vector3.Lerp(transform.position, targetPosition, _bossFollowSpeed * Time.deltaTime);
+        //Vector3 toCamera = transform.position - MostFarPlayerPos();
+        //toCamera.z = 0f;
+        //float distance = toCamera.magnitude;
+        //if( _camera != null)
+        //{
+        //    float targetSize = Mathf.Clamp(distance * 1.5f, _minSize, _maxSize);
+        //    _camera.orthographicSize = Mathf.Lerp(_camera.orthographicSize, targetSize, Time.deltaTime * _zoomSpeed);
+        //}
     }
 
     /// <summary>
