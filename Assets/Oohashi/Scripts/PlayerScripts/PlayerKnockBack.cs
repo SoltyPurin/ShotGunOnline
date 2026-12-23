@@ -18,6 +18,8 @@ public class PlayerKnockBack : NetworkBehaviour
 
     [SerializeField, Header("プレイヤーのアニメーション再生スクリプト")]
     private PlayerAnimation _animation = default;
+    [SerializeField, Header("FFの吹き飛びの乗算値")]
+    private float _ffBlowMultiplier = 2;
 
     private Rigidbody2D _rigidBody = default;
 
@@ -98,7 +100,7 @@ public class PlayerKnockBack : NetworkBehaviour
         _minusDiretion = diff.sqrMagnitude > 0.0001f ? diff.normalized : Vector2.right;
 
         float chargeRatio = Mathf.Clamp01(chargeTime / 2f);
-        _force = isCritical ? 25.0f : Mathf.Lerp(chargeTime, 27.0f, chargeRatio);
+        _force = Mathf.Lerp(chargeTime, chargeTime * _ffBlowMultiplier, chargeRatio);
         SetKnockBackState(EvaluateStateFromForce(chargeTime));
         if (!IsServer && IsSpawned)
         {
