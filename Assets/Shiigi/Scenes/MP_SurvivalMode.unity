@@ -35985,7 +35985,7 @@ PrefabInstance:
       objectReference: {fileID: 1592384699}
     - target: {fileID: 4857914789793552881, guid: f6cc869eb23d4ca4aa507de903e09185, type: 3}
       propertyPath: _nextSceneName
-      value: ResultScene
+      value: SurvivalResultScene
       objectReference: {fileID: 0}
     - target: {fileID: 4857914789793552881, guid: f6cc869eb23d4ca4aa507de903e09185, type: 3}
       propertyPath: _stageSequence
@@ -36244,7 +36244,7 @@ PrefabInstance:
       objectReference: {fileID: 2070275301819873927, guid: ec828f60d44aba348964cd42b8408008, type: 2}
     - target: {fileID: 9023249199071913800, guid: 5465abb5690b9ac45bc3ff0e07dfa7df, type: 3}
       propertyPath: _nextScene
-      value: ResultScene
+      value: SurvivalResultScene
       objectReference: {fileID: 0}
     - target: {fileID: 9023249199071913800, guid: 5465abb5690b9ac45bc3ff0e07dfa7df, type: 3}
       propertyPath: _bgmControll

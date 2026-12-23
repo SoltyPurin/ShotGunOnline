@@ -332,6 +332,15 @@ public class NetworkSceneTransitionHandler : IDisposable
         {
             _isTransitioning = false;
             _hasNotifiedGameStarting = false;
+
+            // リザルト画面への遷移開始時、RPC遅延等でまだ全SpriteRenderer停止が走っていないクライアントの安全策として即停止する
+            if (sceneEvent.SceneEventType == SceneEventType.Load &&
+                !SceneTransitionManager.IsSceneTransitioning &&
+                (string.Equals(sceneEvent.SceneName, "ResultScene", StringComparison.Ordinal) ||
+                 string.Equals(sceneEvent.SceneName, "SurvivalResultScene", StringComparison.Ordinal)))
+            {
+                SceneTransitionManager.DisableAllSceneRenderersAndBehaviours();
+            }
         }
 
         if (sceneEvent.SceneEventType == SceneEventType.Load && isTargetScene)

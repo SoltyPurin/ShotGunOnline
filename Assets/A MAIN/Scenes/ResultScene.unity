@@ -5042,6 +5042,7 @@ GameObject:
   - component: {fileID: 2077962023}
   - component: {fileID: 2077962022}
   - component: {fileID: 2077962024}
+  - component: {fileID: 2077962025}
   m_Layer: 0
   m_Name: EventSystem
   m_TagString: Untagged
@@ -5110,6 +5111,18 @@ MonoBehaviour:
   m_PointerBehavior: 0
   m_CursorLockBehavior: 0
   m_ScrollDeltaPerTick: 6
+--- !u!114 &2077962025
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2077962020}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4b4dc48d87121db4484ebadef0a856e6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ClickDetect
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

@@ -56,7 +56,7 @@ public static class LobbyUIInputHelper
     }
 
     /// <summary>
-    /// メニュー非表示時の準備完了トグル操作（キーボード R / ゲームパッド R2）がこのフレームに押されたか
+    /// メニュー非表示時の準備完了トグル操作（キーボード R / ゲームパッド北ボタン[△/Y]）がこのフレームに押されたか
     /// </summary>
     public static bool WasQuickReadyTogglePressedThisFrame()
     {
@@ -67,11 +67,11 @@ public static class LobbyUIInputHelper
         }
 
         var gamepad = Gamepad.current;
-        return gamepad != null && gamepad.rightTrigger.wasPressedThisFrame;
+        return gamepad != null && gamepad.buttonNorth.wasPressedThisFrame;
     }
 
     /// <summary>
-    /// メニュー非表示時の準備完了キー（キーボード R / ゲームパッド R2）が現在長押しされているか（ホストのクイック開始用）
+    /// メニュー非表示時の準備完了キー（キーボード R / ゲームパッド北ボタン[△/Y]）が現在長押しされているか（ホストのクイック開始用）
     /// </summary>
     public static bool IsQuickReadyToggleHeld()
     {
@@ -82,7 +82,7 @@ public static class LobbyUIInputHelper
         }
 
         var gamepad = Gamepad.current;
-        return gamepad != null && (gamepad.rightTrigger.isPressed || gamepad.rightTrigger.ReadValue() >= 0.5f);
+        return gamepad != null && gamepad.buttonNorth.isPressed;
     }
 
     /// <summary>

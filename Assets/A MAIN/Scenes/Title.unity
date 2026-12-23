@@ -1748,6 +1748,7 @@ GameObject:
   - component: {fileID: 380605828}
   - component: {fileID: 380605831}
   - component: {fileID: 380605832}
+  - component: {fileID: 380605833}
   m_Layer: 5
   m_Name: Exit
   m_TagString: Untagged
@@ -1916,6 +1917,18 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   _seManager: {fileID: 5071352384635248834}
+--- !u!114 &380605833
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 380605826}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4b4dc48d87121db4484ebadef0a856e6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ClickDetect
 --- !u!1 &400483392
 GameObject:
   m_ObjectHideFlags: 0
@@ -5903,7 +5916,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   _graceTime: 3
   _moveScene: {fileID: 2051239131}
-  _reset: {fileID: 1797821246}
   _hardObjcet: {fileID: 1377774138}
   _hardStageSE: {fileID: 8300000, guid: eaa0a3ca74e80e74eb6a0582243249f6, type: 3}
   _returnNormalSE: {fileID: 8300000, guid: defcfae42b3cdd04ea878c02143cac58, type: 3}
@@ -6854,6 +6866,7 @@ GameObject:
   - component: {fileID: 1383300386}
   - component: {fileID: 1383300385}
   - component: {fileID: 1383300387}
+  - component: {fileID: 1383300388}
   m_Layer: 0
   m_Name: EventSystem
   m_TagString: Untagged
@@ -6922,6 +6935,18 @@ MonoBehaviour:
   m_PointerBehavior: 0
   m_CursorLockBehavior: 0
   m_ScrollDeltaPerTick: 6
+--- !u!114 &1383300388
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1383300383}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4b4dc48d87121db4484ebadef0a856e6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ClickDetect
 --- !u!1 &1428142465
 GameObject:
   m_ObjectHideFlags: 0
@@ -8592,17 +8617,6 @@ MonoBehaviour:
   - {x: 0.5, y: -0.5, z: 0}
   - {x: 0.5, y: 0.5, z: 0}
   - {x: -0.5, y: 0.5, z: 0}
---- !u!114 &1797821246 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 4637769017587975227, guid: f6bb585ed7172d245a4223ef898548c1, type: 3}
-  m_PrefabInstance: {fileID: 841037270}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 50108ce37e4f9874585addf6f4b097b1, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
 --- !u!1 &1814569828
 GameObject:
   m_ObjectHideFlags: 0
