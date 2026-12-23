@@ -56833,7 +56833,7 @@ MonoBehaviour:
   _readyHintFallbackText: {fileID: 1990000422}
   _readyHintActionText: {fileID: 1990000426}
   _keyboardReadyHintSprite: {fileID: -4716602535706096335, guid: 29ac54e0620dbea43ad50600c67ea74c, type: 3}
-  _gamepadReadyHintSprite: {fileID: 1187379557152126636, guid: 29ac54e0620dbea43ad50600c67ea74c, type: 3}
+  _gamepadReadyHintSprite: {fileID: 7179352014698049699, guid: 29ac54e0620dbea43ad50600c67ea74c, type: 3}
   _hostStartHoldFillImage: {fileID: 1990000433}
   _hostStartHoldBarImage: {fileID: 1990000437}
   _readyActionNormalColor: {r: 0.984, g: 0.953, b: 0.886, a: 1}

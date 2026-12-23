@@ -52,6 +52,7 @@ public class LobbyHamburgerMenuUI : MonoBehaviour
     private bool _hasCapturedOpenPos;
     private Vector2 _openAnchoredPosition;
     private Sequence _animSequence;
+    private readonly DPadRepeatNavigator _dpadNavigator = new();
 
     private void Awake()
     {
@@ -113,6 +114,23 @@ public class LobbyHamburgerMenuUI : MonoBehaviour
     {
         PlayerProfileStore.OnProfileChanged += HandleProfileChanged;
         RefreshPlayerName(PlayerProfileStore.PlayerName);
+    }
+
+    private void Update()
+    {
+        bool canNavigate = _isOpen &&
+                           gameObject.activeInHierarchy &&
+                           LobbyViewBase.TopActiveView == null &&
+                           (_drawerCanvasGroup == null || _drawerCanvasGroup.interactable);
+        _dpadNavigator.Process(
+            canNavigate,
+            IsTransformInsideMenu,
+            GetDefaultFocusTarget);
+    }
+
+    private void OnDisable()
+    {
+        _dpadNavigator.Reset();
     }
 
     private void OnDestroy()
@@ -337,6 +355,17 @@ public class LobbyHamburgerMenuUI : MonoBehaviour
         if (_survivalSkillListButton != null && _survivalSkillListButton.gameObject.activeInHierarchy && _survivalSkillListButton.IsInteractable()) return _survivalSkillListButton;
         if (_returnToTitleButton != null && _returnToTitleButton.gameObject.activeInHierarchy && _returnToTitleButton.IsInteractable()) return _returnToTitleButton;
         return null;
+    }
+
+    private bool IsTransformInsideMenu(Transform target)
+    {
+        return target != null && target.IsChildOf(transform);
+    }
+
+    private GameObject GetDefaultFocusTarget()
+    {
+        Button target = GetFirstInteractableButton();
+        return target != null ? target.gameObject : null;
     }
 
     public void SetSurvivalSkillListButtonVisible(bool visible)

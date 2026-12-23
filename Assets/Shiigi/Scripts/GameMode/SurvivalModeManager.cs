@@ -200,6 +200,7 @@ public class SurvivalModeManager : MonoBehaviour
 
     private int _currentWaveNumber = 1;
     private int _bestWaveNumber = 1;
+    private float _matchStartUnscaledTime = 0f;
     private float _popRemainingSeconds = 5f;
     private float _popIntervalSeconds = 5f;
     private bool _isSpawnerPaused;
@@ -488,7 +489,7 @@ public class SurvivalModeManager : MonoBehaviour
     }
 
     /// <summary>
-    /// シーン遷移直前に呼び出し、サバイバル固有の更新・イベント・ネットワーク受信・コルーチンを完全停止する。
+    /// シーン遷移直前に呼び出し、サバイバル固有の更新・イベント・ネットワーク受信・コルーチンを完全停止する
     /// </summary>
     public void PrepareForSceneTransition()
     {
@@ -784,6 +785,8 @@ public class SurvivalModeManager : MonoBehaviour
         _hasTriggeredAllDeadEnd = false;
         _hasInitialWavePopped = false;
         _currentWaveNumber = 1;
+        _matchStartUnscaledTime = Time.unscaledTime;
+        SurvivalResultSnapshot.Clear();
         _experienceSystem.Reset();
         _playerStates.Clear();
         _pendingUpgradeGrants.Clear();
@@ -1805,6 +1808,7 @@ public class SurvivalModeManager : MonoBehaviour
             bool isNewRecord = _currentWaveNumber > previousBest || (_currentWaveNumber == _bestWaveNumber && _currentWaveNumber > 1);
             UpdateBestWaveIfHigher(_currentWaveNumber);
 
+            BroadcastPlayerStates();
             ShowResultLocal(_currentWaveNumber, _bestWaveNumber, isNewRecord);
             BroadcastShowResult(_currentWaveNumber, _bestWaveNumber, isNewRecord);
 
@@ -1830,6 +1834,7 @@ public class SurvivalModeManager : MonoBehaviour
         UpdateBestWaveIfHigher(_currentWaveNumber);
 
         ShowBannerAllServer("SURVIVAL CLEAR!", "さいしゅうボス げきは!", 1);
+        BroadcastPlayerStates();
         ShowResultLocal(_currentWaveNumber, _bestWaveNumber, isNewRecord, isClear: true);
         BroadcastShowResult(_currentWaveNumber, _bestWaveNumber, isNewRecord, isClear: true);
 
@@ -1853,6 +1858,15 @@ public class SurvivalModeManager : MonoBehaviour
         {
             ScoreData._scoreData.SetSurvivalWaveRecord(reachedWave, bestWave);
         }
+        float elapsedSeconds = _matchStartUnscaledTime > 0f
+            ? Mathf.Max(0f, Time.unscaledTime - _matchStartUnscaledTime)
+            : 0f;
+        SurvivalResultSnapshot.CaptureFromCurrentMatch(
+            reachedWave,
+            bestWave,
+            isNewRecord,
+            isClear,
+            elapsedSeconds);
         if (!isClear)
         {
             StopBgmLocal();

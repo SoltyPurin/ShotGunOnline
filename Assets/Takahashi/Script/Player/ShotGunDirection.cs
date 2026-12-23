@@ -13,9 +13,15 @@ public class ShotGunDirection : MonoBehaviour
     [SerializeField, Header("プレイヤーのスプライト")]
     private SpriteRenderer _playerSprite = default;
 
+    [SerializeField, Header("マズル・チャージエフェクトの基準(GunBurrel)")]
+    private Transform _gunBarrel = default;
+
     private int _playerSpriteOrderInLayer = default;
     private Vector3 _baseShotgunScale = Vector3.one;
+    private Vector3 _baseShotgunLocalPos = Vector3.zero;
+    private Vector3 _baseGunBarrelLocalPos = Vector3.zero;
     private bool _hasCachedBaseScale = false;
+    private bool _hasCachedGunBarrel = false;
     private float _survivalGunScaleMultiplier = 1f;
 
     private void Awake()
@@ -39,7 +45,26 @@ public class ShotGunDirection : MonoBehaviour
         if (!_hasCachedBaseScale && _shotGun != null)
         {
             _baseShotgunScale = _shotGun.transform.localScale;
+            _baseShotgunLocalPos = _shotGun.transform.localPosition;
             _hasCachedBaseScale = true;
+        }
+
+        if (!_hasCachedGunBarrel)
+        {
+            if (_gunBarrel == null)
+            {
+                _gunBarrel = transform.Find("GunBurrel");
+                if (_gunBarrel == null && _shotGun != null && _shotGun.transform.parent != null)
+                {
+                    _gunBarrel = _shotGun.transform.parent.Find("GunBurrel");
+                }
+            }
+
+            if (_gunBarrel != null)
+            {
+                _baseGunBarrelLocalPos = _gunBarrel.localPosition;
+                _hasCachedGunBarrel = true;
+            }
         }
     }
 
@@ -58,6 +83,12 @@ public class ShotGunDirection : MonoBehaviour
         if (_shotGun != null && _hasCachedBaseScale)
         {
             _shotGun.transform.localScale = _baseShotgunScale * _survivalGunScaleMultiplier;
+        }
+
+        if (_gunBarrel != null && _hasCachedGunBarrel && _hasCachedBaseScale)
+        {
+            Vector3 offsetFromGunPivot = _baseGunBarrelLocalPos - _baseShotgunLocalPos;
+            _gunBarrel.localPosition = _baseShotgunLocalPos + offsetFromGunPivot * _survivalGunScaleMultiplier;
         }
     }
 

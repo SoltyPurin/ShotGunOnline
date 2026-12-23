@@ -53,6 +53,8 @@ public class SceneTransitionManager : MonoBehaviour
     private float _timer = 0;
     private bool _sceneLoadTransition = false;
     private int _despawnFrame = -1;
+    private float _despawnUnscaledTime = -1f;
+    private const float PostDespawnWaitSeconds = 0.35f;
 
     /// <summary>
     /// シーン遷移・アンロード処理中かどうか（各コンポーネントが OnDisable/OnDestroy で
@@ -116,6 +118,7 @@ public class SceneTransitionManager : MonoBehaviour
         _timer = 0;
         _sceneLoadTransition = false;
         _despawnFrame = -1;
+        _despawnUnscaledTime = -1f;
         _state = TransitionState.FadeOut;
 
         // 遷移待機中に回復床の新規 Spawn / Despawn(true) が起きないよう停止する
@@ -185,12 +188,13 @@ public class SceneTransitionManager : MonoBehaviour
             _timer = 0;
             FreezeWatchdogLogger.Checkpoint("SceneTransitionManager.SceneTransition: シーン遷移時間到達");
 
-            // Despawn 後に数フレーム待機してから LoadScene する (破棄キューのフラッシュと非同期シーンロードの競合対策)
+            // Despawn 後に数フレーム＋RTT分の猶予を待機してから LoadScene する
+            // (破棄キューのフラッシュおよび全クライアントへの PrepareAllClientsForSceneUnloadClientRpc 到着を担保)
             if (_sceneLoadTransition)
             {
-                if (Time.frameCount < _despawnFrame + 6)
+                if (Time.frameCount < _despawnFrame + 6 ||
+                    (Time.unscaledTime - _despawnUnscaledTime) < PostDespawnWaitSeconds)
                 {
-                    // 破棄処理・RPC処理完了から最低6フレーム待機してUnityのDelayedCallManagerを安全に完了させる
                     _timer = _sceneTransitionTime;
                     return;
                 }
@@ -200,6 +204,7 @@ public class SceneTransitionManager : MonoBehaviour
             }
             _sceneLoadTransition = true;
             _despawnFrame = Time.frameCount;
+            _despawnUnscaledTime = Time.unscaledTime;
             Debug.Log("[SceneTransition] 遷移開始: 全端末の描画停止と残存ネットワークオブジェクトの同期解除を開始します");
 
             if (NetworkManager.Singleton != null && NetworkManager.Singleton.IsServer)
@@ -317,6 +322,7 @@ public class SceneTransitionManager : MonoBehaviour
         }
 
         DisableBehavioursAndCoroutines<FollowingCameraToBurrel>();
+        DisableBehavioursAndCoroutines<SurvivalEnemyStatusEffect>();
 
         foreach (ParticleSystem ps in FindObjectsByType<ParticleSystem>(FindObjectsInactive.Include))
         {

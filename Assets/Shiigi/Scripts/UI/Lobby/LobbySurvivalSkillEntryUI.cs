@@ -46,6 +46,10 @@ public class LobbySurvivalSkillEntryUI : MonoBehaviour
             {
                 _metaText.text = $"しんか元: {effect.EvolvesFrom.Title}  /  {maxLabel}";
             }
+            else if (effect.BossChestOnly)
+            {
+                _metaText.text = $"ボスたからばこ限定  /  {maxLabel}";
+            }
             else
             {
                 string rarityLabel = SurvivalUpgradeRarityUtility.GetDisplayLabel(effect.Rarity);

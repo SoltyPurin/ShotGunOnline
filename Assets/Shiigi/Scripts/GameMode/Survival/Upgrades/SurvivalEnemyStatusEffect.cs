@@ -120,21 +120,16 @@ public class SurvivalEnemyStatusEffect : MonoBehaviour
 
     private void OnDestroy()
     {
-        StopAllVisualsImmediate();
-        if (_flameContainer != null)
-        {
-            Destroy(_flameContainer);
-            _flameContainer = null;
-            _flameWisps = null;
-        }
-        if (_frostContainer != null)
-        {
-            Destroy(_frostContainer);
-            _frostContainer = null;
-            _frostCrystalRenderer = null;
-            _frostCrystalTransform = null;
-            _frostShards = null;
-        }
+        // シーンアンロード中に OnDestroy から SpriteRenderer 付き子オブジェクトを手動 Destroy すると
+        // Unity 内部でデッドロックする原因になるため、参照クリアのみ行い破棄は親／シーンアンロードへ委ねる
+        _isBurnVisualActive = false;
+        _isFrostVisualActive = false;
+        _flameContainer = null;
+        _flameWisps = null;
+        _frostContainer = null;
+        _frostCrystalRenderer = null;
+        _frostCrystalTransform = null;
+        _frostShards = null;
     }
 
     public void ApplyBurnServer(float durationSeconds, float damagePerTick, float tickInterval, ulong attackerClientId)
@@ -177,6 +172,7 @@ public class SurvivalEnemyStatusEffect : MonoBehaviour
     /// </summary>
     public void PlayBurnVisualLocal(float durationSeconds)
     {
+        if (SceneTransitionManager.IsSceneTransitioning) return;
         if (_takeDamage == null) _takeDamage = GetComponent<EnemyTakeDamage>();
         if (_takeDamage != null && _takeDamage.IsDead) return;
 
@@ -201,6 +197,7 @@ public class SurvivalEnemyStatusEffect : MonoBehaviour
     /// </summary>
     public void PlayFrostVisualLocal(float durationSeconds)
     {
+        if (SceneTransitionManager.IsSceneTransitioning) return;
         if (_takeDamage == null) _takeDamage = GetComponent<EnemyTakeDamage>();
         if (_takeDamage != null && _takeDamage.IsDead) return;
 
@@ -222,6 +219,11 @@ public class SurvivalEnemyStatusEffect : MonoBehaviour
 
     private void Update()
     {
+        if (SceneTransitionManager.IsSceneTransitioning)
+        {
+            return;
+        }
+
         var survival = SurvivalModeManager.Instance;
         if (survival == null || !survival.IsGameActive)
         {
